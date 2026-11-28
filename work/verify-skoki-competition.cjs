@@ -99,13 +99,15 @@ assert.equal(el('panel-title').textContent,'Kwalifikacje');
 assert.equal(el('competition-rows').children.length,51);
 assert.equal(el('cpu-panel').hidden,true);
 assert(run(`(() => {
+  const presentation=cpuShow;
+  cpuShow??={time:0};
   const draw=render,snow=drawSnow,wind=updateWind,time=cpuShow.time;
   let calls=0;
   try {
     render=drawSnow=updateWind=()=>{calls++;};
     frame(1000);
     return calls===0&&cpuShow.time===time;
-  } finally {render=draw;drawSnow=snow;updateWind=wind;}
+  } finally {render=draw;drawSnow=snow;updateWind=wind;cpuShow=presentation;}
 })()`));
 next();
 assert.equal(run('competition.stage'),'first');
