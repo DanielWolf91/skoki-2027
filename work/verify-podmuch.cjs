@@ -571,6 +571,16 @@ el('show-venue').events.click();
 assert.equal(el('menu-camera-name').textContent,'Strefa wyników');
 assert(vm.runInContext("eventBoards.length===2&&eventScreenFaces.length>160&&Math.abs(viewGoal().plannedAim[0]-resultsVenue().x)<1",context));
 assert(vm.runInContext("!mesh.some(f=>f.color==='#afc0cc'&&f.list[0][2]>0&&f.list.some(p=>p[0]>baseExitX-exitHalfGap&&p[0]<baseExitX+exitHalfGap))",context));
+assert(vm.runInContext(`(() => {
+  const previous=activeHill;
+  prepareHill(zakopane);
+  const timber=worldFaces.some(face=>face.color==='#a57a53');
+  prepareHill(starterHills.find(hill=>hill.id==='planica'));
+  const alpine=worldFaces.some(face=>face.material===3&&face.color==='#e1e9ef')&&
+    worldFaces.filter(face=>face.color==='#80a9ad').length>10;
+  prepareHill(previous);
+  return timber&&alpine;
+})()`,context));
 
 el('menu-hill').events.click();
 el('new-hill-name').value='Dolina próbna';
@@ -688,11 +698,22 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const sensitiveRelease=s.pitch===released;
   while(s.state==='flight'&&!s.landHint) {steerFlight();simulate(step);}
   updateHUD();
+  const cue=$('phase').textContent==='Telemark teraz'&&!$('telemark-track').hidden&&$('touch').dataset.cue==='land';
   tap(style==='both'?'land-both':'action');
-  return {style,lowered,sensitiveRelease,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
+  updateHUD();
+  return {style,lowered,sensitiveRelease,cue,hiddenAfterPress:$('telemark-track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
 })`,context);
-assert(touches.every(t=>t.lowered&&t.sensitiveRelease&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
+assert(touches.every(t=>t.lowered&&t.sensitiveRelease&&t.cue&&t.hiddenAfterPress&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
   JSON.stringify(touches));
+assert(vm.runInContext(`(() => {
+  const early=crowdReaction({state:'flight',tick:2,flightStart:1,x:xAtDistance(activeHill.k*.4)});
+  const late=crowdReaction({state:'flight',tick:3,flightStart:1,x:xAtDistance(activeHill.k)});
+  const landing={state:'outrun',tick:5,outStart:4,landing:'Telemark',distance:activeHill.hs};
+  return crowdReaction({state:'inrun'})===0&&late>early&&
+    crowdReaction({...landing,crowdRecord:true})>crowdReaction(landing)&&
+    crowdReaction(landing)>crowdReaction({...landing,landing:'Upadek'})&&
+    crowdReaction({...landing,tick:10})===0;
+})()`,context));
 
 (async()=>{
   await vm.runInContext(`window.DeviceOrientationEvent={requestPermission:async()=>'denied'};toggleTilt()`,context);

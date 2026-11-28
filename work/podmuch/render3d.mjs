@@ -506,17 +506,8 @@ function makeCrowd(faces,scene) {
   const mesh=new Mesh(draw.geometry,material);
   mesh.receiveShadow=true;
   scene.add(mesh);
-  let seenLanding=null;
-  return {update(actor,time) {
-    let reaction=0;
-    if(actor.outStart===undefined) seenLanding=null;
-    else {
-      if(seenLanding===null) seenLanding=time;
-      const age=time-seenLanding;
-      const strength=actor.landing==='Telemark'?1:actor.landing==='Upadek'?.24:.73;
-      reaction=strength*clamp(age*5,0,1)*(1-clamp((age-2.8)/3.4,0,1));
-    }
-    clock.set(time,reaction,actor.wind,0);
+  return {update(actor,time,cheer) {
+    clock.set(time,cheer,actor.wind,0);
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
@@ -686,7 +677,7 @@ export async function create({faces,asset,reference,lamps,terrain}) {
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness);
-    crowd.update(actor,time);
+    crowd.update(actor,time,hill.cheer??0);
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
     if(useEffects) {
       try {
