@@ -133,6 +133,8 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 @media(max-width:650px){.metrics{top:62px;right:10px}}
 @media(max-width:485px){.metrics{top:96px;right:max(10px,env(safe-area-inset-right))}}
 @media(any-pointer:coarse) and (max-height:500px) and (orientation:landscape){.metrics{top:57px;right:max(11px,env(safe-area-inset-right))}}
+.game:not([data-broadcast="start"]):has(#intro[hidden]) .metrics{top:max(12px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+@media(prefers-reduced-motion:no-preference){.metrics{transition:top 280ms ease-out,right 280ms ease-out}}
 .record-list{display:grid;gap:4px;margin:13px 0}
 .record-list div{display:flex;justify-content:space-between;gap:8px;border-radius:7px;background:#1b3842;padding:7px 9px;font-size:.85rem}
 .record-list [data-current]{background:#254d55}
