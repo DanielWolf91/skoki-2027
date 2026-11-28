@@ -36,7 +36,11 @@ dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"])::ba
 .broadcast-start,.broadcast-result{--tv-dark:#08333b;--tv-teal:#0d5358;--tv-mint:#b8f4e5;--tv-light:#eefaf7;--tv-text:#153c42}.broadcast-start{position:absolute;left:clamp(14px,3.5vw,46px);right:clamp(14px,3.5vw,46px);bottom:102px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;pointer-events:none}.tv-id,.tv-start-status,.broadcast-result{box-shadow:0 9px 32px #08273258}.tv-id{min-width:min(320px,42vw);max-width:min(410px,50vw);padding:12px 16px;border-left:5px solid #65dfc4;border-radius:10px;background:var(--tv-dark)}.tv-name{display:flex;align-items:center;gap:9px;min-width:0}.tv-name strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(1rem,2.3vw,1.5rem)}.tv-name small{color:var(--tv-mint);font-weight:800}.tv-id p{margin-top:3px;color:#c6e4e0;font-size:.78rem}.tv-start-status{width:min(282px,46vw);padding:7px 10px 9px;background:var(--tv-dark);border-radius:10px}.tv-start-status .start-signal{margin:0 -3px 5px;padding:5px 7px;border-radius:6px;background:var(--tv-teal);color:#eafff6;font-size:.70rem}.tv-start-status .start-signal b{margin-left:auto;font-size:.93rem}.tv-metric{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px 2px;color:#d1e9e6;font-size:.73rem}.tv-metric strong{color:white;text-align:right}.tv-metric output{color:white;text-align:right}
 .broadcast-result{position:absolute;z-index:2;left:50%;bottom:42px;transform:translateX(-50%);display:grid;width:min(1090px,calc(100% - 34px));max-height:calc(100dvh - 130px);overflow:auto;border-radius:13px;background:var(--tv-light);color:var(--tv-text)}.tv-result-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 14px;background:#0b4c54;color:#f3fffd}.tv-result-meta{display:flex;align-items:center;gap:12px;font-size:.75rem;font-weight:750;color:#d8f7ec;white-space:nowrap}.tv-result-summary{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(225px,1fr);gap:12px;padding:9px 13px 6px}.tv-judging{min-width:0}.tv-judging h2{margin:0 0 5px;font-size:.71rem;letter-spacing:.07em;text-transform:uppercase}.tv-judges{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0;padding:0;list-style:none}.tv-judge{min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:5px;padding:5px 6px;border-radius:6px;background:#d3f2ea}.tv-judge small{font-size:.65rem;font-weight:800}.tv-judge strong{grid-column:1/-1;text-align:right;font-size:1rem;color:#0a5258;font-variant-numeric:tabular-nums}.tv-judge.excluded{background:#e0e9e8;color:#426066}.tv-judge.excluded strong{color:#536c70;text-decoration:line-through;text-decoration-thickness:2px}.tv-style{margin:4px 0 0;color:#31595b;font-size:.69rem}.tv-result-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-self:start;border-left:1px solid #bed8d1;padding-left:10px}.tv-total{min-width:0;padding:7px 8px;border-radius:6px}.tv-total:last-child{background:#0d5960;color:#f4fffd}.tv-total span{display:block;font-size:.65rem;font-weight:800;letter-spacing:.055em;text-transform:uppercase}.tv-total strong{font-size:clamp(1.15rem,3.2vw,2rem);line-height:1.14;white-space:nowrap;font-variant-numeric:tabular-nums}.tv-result-actions{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 13px 8px}.tv-result-actions p{color:#31595b;margin:0 auto 0 0;font-size:.70rem}.tv-result-actions button{padding:4px 8px;font-size:.73rem;white-space:nowrap}.tv-result-actions .primary{background:#0d5960;color:white}
 .flag{position:relative;display:inline-block;width:22px;height:14px;flex:none;border:1px solid #5e838988;border-radius:2px;box-sizing:border-box;font-size:0;background-color:white}.tv-name .flag{width:32px;height:20px}.flag[data-flag="POL"]{background:linear-gradient(#fff 50%,#db2144 50%)}.flag[data-flag="AUT"]{background:linear-gradient(#de2946 33.33%,#fff 33.33% 66.66%,#de2946 66.66%)}.flag[data-flag="GER"]{background:linear-gradient(#17191e 33.33%,#d8273a 33.33% 66.66%,#ffc942 66.66%)}.flag[data-flag="NOR"]{background:linear-gradient(to right,transparent 31%,#1c3b70 31% 43%,transparent 43%),linear-gradient(transparent 40%,#1c3b70 40% 60%,transparent 60%),linear-gradient(to right,transparent 24%,#fff 24% 50%,transparent 50%),linear-gradient(transparent 30%,#fff 30% 70%,transparent 70%),#ce2644}.flag[data-flag="SLO"]{background:linear-gradient(#fff 33.33%,#2354ae 33.33% 66.66%,#de2946 66.66%)}.flag[data-flag="SLO"]::after{content:"";position:absolute;left:21%;top:16%;width:36%;height:52%;background:linear-gradient(135deg,#fff 38%,#2354ae 39% 83%,#de2946 84%);clip-path:polygon(0 0,100% 0,83% 69%,50% 100%,17% 69%)}.flag[data-flag="SUI"]{width:14px;background:#db2438}.tv-name .flag[data-flag="SUI"]{width:20px}.flag[data-flag="SUI"]::after{content:"";position:absolute;inset:16%;background:#fff;clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}.flag[data-flag="FRA"]{background:linear-gradient(to right,#183b88 33.33%,#fff 33.33% 66.66%,#e43645 66.66%)}.flag[data-flag="ITA"]{background:linear-gradient(to right,#1c9057 33.33%,#fff 33.33% 66.66%,#dc3049 66.66%)}
-.game:is([data-broadcast="result"],[data-broadcast="podium"]) .metrics{display:none}
+.game:is([data-broadcast="result"],[data-broadcast="podium"],[data-broadcast="record-replay"]) .metrics{display:none}
+#replay-panel[data-record]{bottom:max(51px,calc(44px + env(safe-area-inset-bottom)));padding:9px 11px;border-top:3px solid #65dfc4;background:#102c36f7}
+#replay-panel[data-record] .replay-phase{min-height:1.35em;font-size:.87rem;font-weight:750;color:#e1f6ef}
+#replay-panel[data-record] #replay-close{color:#122e37;background:#b8f4e5}
+@media(max-height:500px) and (orientation:landscape){#replay-panel[data-record]{bottom:max(39px,calc(32px + env(safe-area-inset-bottom)));padding:6px 9px}}
 @media(max-width:850px){.broadcast-start{bottom:92px}.game[data-broadcast="start"] .hud{bottom:176px}.tv-result-actions p{display:none}}
 @media(max-width:650px){.broadcast-start{gap:7px;bottom:99px}.tv-id{min-width:0;padding:8px 7px}.tv-name{gap:5px}.tv-name .flag{width:22px;height:14px}.tv-name small{font-size:.67rem}.tv-id p{font-size:.66rem}.tv-start-status{padding-inline:6px}.tv-metric{font-size:.64rem}.game[data-broadcast="start"] .hud{bottom:181px}.broadcast-result{width:calc(100% - 20px);bottom:54px;max-height:calc(100dvh - 152px)}.tv-result-head,.tv-result-summary{padding-inline:8px}.tv-result-meta{gap:5px;font-size:.62rem}.tv-result-summary{grid-template-columns:1fr;gap:5px}.tv-result-totals{grid-row:1;border:0;padding:0}.tv-total{padding:4px 7px;background:#dfefeb}.tv-judge{padding-inline:4px;gap:3px}.tv-judge .flag{width:16px;height:11px}.tv-judge .flag[data-flag="SUI"]{width:11px}.tv-judge small{font-size:.59rem}.tv-judge strong{font-size:.9rem}.tv-result-actions{padding-inline:8px;flex-wrap:wrap;justify-content:flex-start}.tv-result-actions button{padding:4px 6px}.tv-result-actions kbd{display:none}}
 @media(max-width:480px){.tv-result-head{flex-wrap:wrap;gap:5px}.tv-result-head .tv-name{width:100%}.tv-result-meta{width:100%;justify-content:space-between;white-space:normal}.tv-id .tv-name small{display:none}}
@@ -231,7 +235,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
     <div class="tv-result-actions"><p id="feedback"></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
   </section>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
-    <div class="replay-heading"><strong>Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
+    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
     <div class="replay-phase" id="replay-phase"></div>
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-landing">Lądowanie</button><button id="replay-close">Wynik</button></div>
@@ -1015,6 +1019,7 @@ function finish() {
     const leader=competition?table?.some(row=>row.bib===competition.active.bib&&row.place===1):isBest;
     afterJump=exitSequence(s,Boolean(leader));
   }
+  if(isBest&&openReplay(true)) return;
   if(competitionRoundComplete()) showCompetitionTable();
 }
 const exitWalkingSpeed=2.18;
@@ -1625,9 +1630,35 @@ function replayFrame(time) {
   }
   return actor;
 }
+function recordReplayClips(frames) {
+  const first=frames[0].tick,last=frames.at(-1).tick,takeoff=s.flightStart,landing=s.outStart;
+  if(!(first<takeoff&&takeoff<landing&&landing<last&&Number.isFinite(s.takeoffSpeed))) return null;
+  const cut=(takeoff+landing)/2;
+  const start=Math.max(first,takeoff-.46),end=Math.min(cut,takeoff+.48);
+  const landingStart=Math.max(cut,landing-.60),landingEnd=Math.min(last,landing+.86);
+  return {
+    start,takeoffLength:end-start,takeoffAt:takeoff-start,
+    landingStart,landingLength:landingEnd-landingStart,landingAt:landing-landingStart
+  };
+}
 function updateReplay() {
-  replay.actor=replayFrame(replay.time);
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
+  $('replay-time').textContent=clock;
+  $('replay-seek').value=String(replay.time);
+  $('replay-toggle').textContent=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
+  if(replay.clips) {
+    const {start,takeoffLength,landingStart}=replay.clips;
+    const landingShot=replay.time>=takeoffLength;
+    if(replay.landingShot!==landingShot) cameraReset=true;
+    replay.landingShot=landingShot;
+    replay.actor=replayFrame(landingShot?landingStart+(replay.time-takeoffLength):start+replay.time);
+    const caption=landingShot?
+      `${replay.actor.tick>=s.outStart?s.landing:'Lądowanie'} · ${num(s.distance)} m`:
+      `Wybicie z boku · ${Math.round(s.takeoffSpeed*3.6)} km/h na progu`;
+    if($('replay-phase').textContent!==caption) $('replay-phase').textContent=caption;
+    return;
+  }
+  replay.actor=replayFrame(replay.time);
   const phase=({inrun:'Rozbieg',flight:'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
   const takeoff=s.takeoffTime??s.flightStart;
   const early=Math.round(Math.max(0,(s.takeoffLead-perfectTakeoffWindow)*1000));
@@ -1636,27 +1667,33 @@ function updateReplay() {
       early?`${early} ms za wcześnie`:'trafiony próg'}`):'';
   const landingScore=replay.time>=s.outStart&&s.landingLead!==null&&s.landingLead!==undefined?
     `${Math.max(0,Math.round(s.landingLead*1000))} ms do kontaktu`:'';
-  $('replay-time').textContent=clock;
-  $('replay-seek').value=String(replay.time);
   $('replay-phase').textContent=[phase,landingScore,score].filter(Boolean).join(' · ');
-  $('replay-toggle').textContent=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
   showSpeed(replay.actor);
 }
-function openReplay() {
-  if(s.state!=='result'||!recording?.frames.length) return;
-  replay={time:0,duration:recording.frames.at(-1).tick,rate:1,playing:true};
+function openReplay(record=false) {
+  if(s.state!=='result'||!recording?.frames.length) return false;
+  const clips=record?recordReplayClips(recording.frames):null;
+  if(record&&!clips) return false;
+  const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
+  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips};
   $('result').hidden=true;
-  broadcastMode(null);
+  broadcastMode(record?'record-replay':null);
   $('replay-panel').hidden=false;
-  $('replay-rate').value='1';
+  if(record) $('replay-panel').dataset.record='';
+  else delete $('replay-panel').dataset.record;
+  $('replay-title').textContent=record?'Powtórka rekordu':'Powtórka';
+  $('replay-close').textContent=record?'Pomiń powtórkę':'Wynik';
+  $('replay-rate').value=String(replay.rate);
   $('replay-seek').max=String(replay.duration);
   cameraReset=true;
   updateConditions();
   updateReplay();
-  $('replay-toggle').focus?.();
+  $(record?'replay-close':'replay-toggle').focus?.();
+  return true;
 }
 function closeReplay() {
   if(!replay) return;
+  const record=!!replay.clips;
   replay=null;
   $('replay-panel').hidden=true;
   $('result').hidden=false;
@@ -1664,7 +1701,8 @@ function closeReplay() {
   showSpeed(s);
   cameraReset=true;
   updateConditions();
-  $('watch-replay').focus?.();
+  if(record&&competitionRoundComplete()) showCompetitionTable();
+  else $(record?'again':'watch-replay').focus?.();
 }
 function seekReplay(time) {
   if(!replay) return;
@@ -1678,6 +1716,11 @@ function toggleReplay() {
   if(replay.time>=replay.duration) seekReplay(0);
   replay.playing=!replay.playing;
   updateReplay();
+}
+function seekReplayMoment(landing) {
+  const clips=replay?.clips;
+  seekReplay(clips?(landing?clips.takeoffLength+clips.landingAt:clips.takeoffAt):
+    (landing?s.outStart:s.takeoffTime??s.flightStart));
 }
 function showSpeed(actor) {
   const live=stage?.dataset.metrics==='compact';
@@ -3427,6 +3470,13 @@ function cameraInMotion() {
 function gateCameraBlend(actor) {
   return 1-smooth(0,.85,actor.tick);
 }
+function recordReplayView(actor,landing) {
+  const {x,y,z}=actor;
+  const plannedEye=landing?[x+5.35,y+2.35,z-6.2]:[x+.65,y+2.2,z-8.4];
+  const plannedAim=landing?[x-.55,y+.58,z]:[x+.46,y+.56,z];
+  plannedEye[1]=Math.max(plannedEye[1],snowfield(plannedEye[0],plannedEye[2])+1.2);
+  return {plannedEye,plannedAim,focal:clamp(width/height*(landing?.89:.80),.35,landing?1.0:.93)};
+}
 function viewGoal(actor=s,settings=cameraSettings) {
   if(actor.ceremony) {
     const {x,y,z,prop}=resultsVenue();
@@ -3593,6 +3643,7 @@ function render(elapsed,blend=1,visualTime=0) {
     pitch:mix(s.previous.pitch,s.pitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s);
   const panorama=menuPanorama();
+  const recordReplay=!!replay?.clips;
   const view=panorama?2:cameraSettings.view;
   const reset=s.camReset||cameraReset||!lastCameraActor;
   if(framing.view!==view) cameraSettling=.85;
@@ -3604,10 +3655,11 @@ function render(elapsed,blend=1,visualTime=0) {
   framing.angle=wrapAngle(framing.angle+wrapAngle(cameraSettings.angle-framing.angle)*animation);
   const preview=panorama?{view,zoom:100,height:0,angle:-22*smooth(.2,1.15,panoramaRemaining)}:null;
   panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
-  const {plannedEye,plannedAim,focal:scale}=viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
+  const {plannedEye,plannedAim,focal:scale}=recordReplay?recordReplayView(actor,replay.landingShot):
+    viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   // Follow the interpolated skier directly. Ease only changes of framing, so
   // the camera cannot trail several metres behind at the end of the inrun.
-  if(!reset&&!fixedView(framing.view)) {
+  if(!reset&&(recordReplay||!fixedView(framing.view))) {
     const dx=actor.x-lastCameraActor.x,dy=actor.y-lastCameraActor.y,dz=actor.z-lastCameraActor.z;
     eye[0]+=dx;eye[1]+=dy;aim[0]+=dx;aim[1]+=dy;
     eye[2]+=dz;aim[2]+=dz;
@@ -3635,8 +3687,8 @@ function render(elapsed,blend=1,visualTime=0) {
     windView.x=forward[0];windView.z=forward[2];
   }
   shownFocal=mix(shownFocal,scale,k);
-  shownCenterX=mix(shownCenterX,panorama&&width>900?.62:.50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0),k);
-  shownCenterY=mix(shownCenterY,panorama?.32:view===0?.43:.46,k);
+  shownCenterX=mix(shownCenterX,recordReplay?.50:panorama&&width>900?.62:.50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0),k);
+  shownCenterY=mix(shownCenterY,recordReplay?.37:panorama?.32:view===0?.43:.46,k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
   const rig=gpu?.usesRig?{}:null;
   const model=actor.hidden?[]:skier(actor,rig);
@@ -3947,7 +3999,7 @@ for(const [id,style] of [['action','telemark'],['land-both','both']]) {
 for(const id of ['start','again']) $(id).addEventListener('click',e=>{
   document.activeElement?.blur();action('telemark',e?.timeStamp??null);
 });
-$('watch-replay').addEventListener('click',openReplay);
+$('watch-replay').addEventListener('click',()=>openReplay());
 $('cpu-skip').addEventListener('click',()=>skipCpuJump());
 $('cpu-close').addEventListener('click',()=>skipCpuJump(true));
 $('cpu-table').addEventListener('click',showCompetitionTable);
@@ -3959,8 +4011,8 @@ $('replay-close').addEventListener('click',closeReplay);
 $('replay-toggle').addEventListener('click',toggleReplay);
 $('replay-seek').addEventListener('input',e=>seekReplay(Number(e.target.value)));
 $('replay-rate').addEventListener('change',e=>{if(replay) replay.rate=Number(e.target.value);});
-$('replay-takeoff').addEventListener('click',()=>seekReplay(s.takeoffTime??s.flightStart));
-$('replay-landing').addEventListener('click',()=>seekReplay(s.outStart));
+$('replay-takeoff').addEventListener('click',()=>seekReplayMoment(false));
+$('replay-landing').addEventListener('click',()=>seekReplayMoment(true));
 $('reset').addEventListener('click',resetAttempt);
 $('return-menu').addEventListener('click',returnToMenu);
 function updateModeMenu() {
@@ -4348,8 +4400,11 @@ function frame(time) {
   } else if(replay) {
     if(replayMoving) {
       replay.time=Math.min(replay.duration,replay.time+elapsed*replay.rate);
-      if(replay.time>=replay.duration) replay.playing=false;
-      updateReplay();
+      if(replay.clips&&replay.time>=replay.duration) closeReplay();
+      else {
+        if(replay.time>=replay.duration) replay.playing=false;
+        updateReplay();
+      }
     }
     accumulator=0;
   } else if(s.state==='waiting'&&!$('panel').open) {
@@ -4368,7 +4423,7 @@ function frame(time) {
   if(cameraReset||s.camReset||((cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
-    render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,replay?.time??time*.001);
+    render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,replay?.actor.tick??time*.001);
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
   }
@@ -4377,7 +4432,7 @@ function frame(time) {
   updateWind(shownActor);
   updateFlightAudio(shownActor,(!$('panel').open&&!document.hidden)&&(!replay||replayMoving));
   const weather=replay?recording.conditions:conditions;
-  if(weather.weather==='snow') drawSnow(replay?.time??time/1000,shownActor,weather);
+  if(weather.weather==='snow') drawSnow(replay?.actor.tick??time/1000,shownActor,weather);
   else snowClock=null;
   if(frameSamples&&previousTime) {
     if(frameSamples.length===1800) frameSamples.splice(0,300);
