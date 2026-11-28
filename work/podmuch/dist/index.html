@@ -19,8 +19,8 @@
 .settings-row input[type=checkbox]{width:auto;margin-right:6px;accent-color:var(--accent)}.location{min-width:0}.location span{display:block;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .editor-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.editor-actions{display:flex;gap:8px;flex-wrap:wrap}.editor-error{color:#ffad9d;margin-top:8px}.return-menu{width:100%;font-size:.82rem;margin-top:8px}
 canvas{cursor:grab}canvas:active{cursor:grabbing}
-dialog:is([data-kind="camera"],[data-kind="conditions"])::backdrop{background:#08192438;backdrop-filter:none}
-@media(min-width:800px){dialog:is([data-kind="camera"],[data-kind="conditions"]){margin-left:clamp(18px,4vw,65px);width:345px}}
+dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"])::backdrop{background:#08192438;backdrop-filter:none}
+@media(min-width:800px){dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"]){margin-left:clamp(18px,4vw,65px);width:345px}}
 @media(max-width:650px){.card{padding:17px;bottom:73px}}
 @media(max-width:485px){.top{grid-template-columns:1fr 1fr}.location{text-align:right}.top-actions{grid-column:1/-1;justify-self:start}}
 @media(max-height:475px){.card{padding:12px;bottom:45px}.card h1{font-size:1.8rem}.card .primary{margin-top:6px}}
@@ -116,6 +116,9 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .menu-options .flag{width:18px;height:12px}
 .menu-card .menu-footer{position:sticky;bottom:0;background:#102630;padding:12px 0 15px}
 .menu-card .primary{margin:0;min-height:48px}
+.menu-hill-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;margin-top:9px;padding:7px 9px;border-left:3px solid #65dfc4;border-radius:5px;background:#1c3b46}
+.menu-hill-summary strong{flex:1 1 100%;overflow-wrap:anywhere;font-size:.9rem}
+.menu-hill-summary span{color:#cde3e6;font-size:.74rem;font-variant-numeric:tabular-nums}
 .metrics{position:absolute;top:94px;right:clamp(16px,3.5vw,50px);width:206px;max-width:calc(100% - 32px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);overflow:hidden;border:1px solid #b8d9dc;border-radius:11px;background:#e8f6f5;color:#123f49;box-shadow:0 6px 20px #061f3250;font-variant-numeric:tabular-nums}
 .metrics-cell{display:grid;min-width:0;align-content:center;row-gap:2px;padding:5px 8px 6px}
 .metrics-label{display:block;color:#315b63;font-size:.66rem;font-weight:750;line-height:1.13;white-space:nowrap}
@@ -134,7 +137,17 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 @media(max-width:485px){.metrics{top:96px;right:max(10px,env(safe-area-inset-right))}}
 @media(any-pointer:coarse) and (max-height:500px) and (orientation:landscape){.metrics{top:57px;right:max(11px,env(safe-area-inset-right))}}
 .game:not([data-broadcast="start"]):has(#intro[hidden]) .metrics{top:max(12px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+.game[data-metrics="compact"] .metrics{width:174px;grid-template-columns:minmax(0,1fr) auto}
+.game[data-metrics="compact"] .metrics :is(.wind-cell,.speed-cell){grid-column:auto;display:flex;align-items:center;padding:5px 8px}
+.game[data-metrics="compact"] .wind-cell{border-bottom:0}
+.game[data-metrics="compact"] .speed-cell{border-left:1px solid #aecfd2}
+.game[data-metrics="compact"] .wind-reading{gap:4px}
+.game[data-metrics="compact"] .wind-graphic{gap:0}
+.game[data-metrics="compact"] .metrics-value{font-size:.81rem}
+.game[data-metrics="compact"] .metrics-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.game[data-metrics="compact"] .metrics :is(.wind-skier,.wind-target,#takeoff-result){display:none}
 @media(prefers-reduced-motion:no-preference){.metrics{transition:top 280ms ease-out,right 280ms ease-out}}
+.game:has(#intro:not([hidden])) .metrics{display:none}
 .record-list{display:grid;gap:4px;margin:13px 0}
 .record-list div{display:flex;justify-content:space-between;gap:8px;border-radius:7px;background:#1b3842;padding:7px 9px;font-size:.85rem}
 .record-list [data-current]{background:#254d55}
@@ -142,7 +155,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 @media(max-width:690px){.mode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.menu-card{padding:14px 15px 0}}
 @media(min-width:540px){.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.menu-options{grid-template-columns:repeat(3,minmax(0,1fr))}.menu-options:has(#menu-hill[hidden]) #menu-records{grid-column:span 2}}
 @media(min-width:486px) and (max-width:690px) and (min-height:501px){.menu-card{max-height:calc(100dvh - 221px)}}
-@media(max-width:485px){.game:has(#intro:not([hidden])) .metrics{display:none}.menu-card{max-height:calc(100dvh - 130px);bottom:calc(41px + env(safe-area-inset-bottom))}}
+@media(max-width:485px){.menu-card{max-height:calc(100dvh - 130px);bottom:calc(41px + env(safe-area-inset-bottom))}}
 @media(max-height:500px) and (orientation:landscape){.game .menu-card{width:min(530px,calc(100% - 28px));max-height:calc(100dvh - 100px);padding-top:12px}.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
@@ -162,7 +175,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
     <div class="location"><span id="hill-name">Wielka Krokiew</span><small id="hill-details">K125 / HS140</small></div>
     <nav class="top-actions" aria-label="Gra"><button id="camera" aria-label="Kamera i grafika">Kamera</button><button id="conditions" aria-label="Pogoda i pora dnia">Pogoda</button><button id="guide">Sterowanie</button><button id="records">Rekordy</button></nav>
   </header>
-  <section class="metrics" aria-label="Parametry skoku">
+  <section class="metrics" id="jump-metrics" aria-label="Parametry skoku">
     <div class="metrics-cell wind-cell">
       <span class="metrics-label" id="wind-direction"></span>
       <div class="wind-reading">
@@ -183,6 +196,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   </section>
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
+    <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span></div>
     <fieldset class="mode-setup" id="game-mode"><legend>Tryb gry</legend>
       <div class="mode-grid">
         <label><input type="radio" name="game-mode" value="training" checked>Trening</label>
@@ -199,11 +213,11 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
     </fieldset>
     <div class="menu-options">
       <button id="menu-athlete"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
-      <button id="menu-hill"><small>Skocznie</small><b id="menu-hill-name">Wielka Krokiew</b></button>
+      <button id="menu-hill"><small>Skocznie</small><b>Wybierz skocznię</b></button>
       <button id="menu-weather"><small>Pogoda i pora dnia</small><b id="menu-conditions"></b></button>
       <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
       <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>
-      <button id="menu-records"><small>Rekordy skoczni</small><b id="menu-record"></b></button>
+      <button id="menu-records"><small>Rekordy skoczni</small><b>Wszystkie skocznie</b></button>
     </div>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
@@ -487,7 +501,8 @@ function hillRecord(hill) {
 function refreshMenu() {
   $('hill-name').textContent=activeHill.name;
   $('hill-details').textContent=`K${activeHill.k} / HS${activeHill.hs}`;
-  $('menu-hill-name').textContent=`${activeHill.name} · HS${activeHill.hs}`;
+  $('menu-hill-name').textContent=activeHill.name;
+  $('menu-hill-size').textContent=`K${activeHill.k} / HS${activeHill.hs}`;
   updateModeMenu();
   $('menu-athlete-name').textContent=athlete.name;
   $('menu-athlete-flag').dataset.flag=athlete.country;
@@ -495,7 +510,7 @@ function refreshMenu() {
   $('menu-camera-name').textContent=cameraNames[cameraSettings.view];
   best=hillRecord(activeHill);
   $('best').textContent=best?`${num(best)} m`:'—';
-  $('menu-record').textContent=best?`${num(best)} m · ${activeHill.name}`:'Wszystkie skocznie';
+  $('menu-hill-record').textContent=best?`Rekord ${num(best)} m`:'Brak rekordu';
 }
 
 const windView={x:1,z:0};
@@ -556,11 +571,27 @@ function updateWindTarget(actor) {
   }
   if($('wind-target-value').textContent!==value) $('wind-target-value').textContent=value;
 }
+let metricsAnimation;
+function expandMetrics() {
+  metricsAnimation?.cancel();
+  delete stage.dataset.metrics;
+}
+function compactMetrics() {
+  const panel=$('jump-metrics');
+  const height=panel.offsetHeight,width=panel.offsetWidth;
+  stage.dataset.metrics='compact';
+  if(panel.offsetHeight<height) {
+    metricsAnimation=panel.animate?.({
+      height:[`${height}px`,`${panel.offsetHeight}px`],width:[`${width}px`,`${panel.offsetWidth}px`]
+    },{duration:210,easing:'ease-out'});
+  }
+}
 function broadcastMode(mode) {
   const beforeStart=mode==='start';
   $('game-header').hidden=!beforeStart;
   $('broadcast-start').hidden=!beforeStart;
   if(!stage) return;
+  if(mode||s.state==='ready'||replay) expandMetrics();
   if(mode) stage.dataset.broadcast=mode;
   else delete stage.dataset.broadcast;
 }
@@ -639,6 +670,7 @@ function setPhase(state) {
     flight:'Koryguj pochylenie w locie. Przy zeskoku przygotuj telemark.'
   })[state]||'';
   if(state==='inrun') {
+    if(stage&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stage.dataset.metrics='compact';
     recording={frames:[],conditions:{...conditions},athlete:{...currentJumper()}};
     recordFrame();
   }
@@ -661,6 +693,7 @@ function start(stamp=null) {
   }
   if(cameraSettings.view===6) useCamera(jumpingView);
   $('intro').hidden=true;
+  cameraReset=true;
   $('hud').hidden=false;
   $('touch').hidden=false;
   s.waited=0;
@@ -899,6 +932,7 @@ function simulate(stepSize) {
       s.touchdownPose=airPose(s);
       s.touchdownX=s.x;
       s.touchdownZ=s.z;
+      s.touchdownSpeed=s.v;
       s.touchdownVZ=s.vz;
       if(!hard) s.runout=runoutPlan();
       s.outStart=s.tick;
@@ -950,7 +984,7 @@ function finish() {
     best=s.distance;
     remember('podmuch-record-'+activeHill.id,best);
     $('best').textContent=`${num(best)} m`;
-    $('menu-record').textContent=`${num(best)} m · ${activeHill.name}`;
+    $('menu-hill-record').textContent=`Rekord ${num(best)} m`;
     updateRecordLine();
   }
   $('landing').textContent=isBest?`${s.landing} · rekord osobisty`:s.landing;
@@ -1516,7 +1550,7 @@ function cpuActor() {
   const age=time-approach-flight,brake=1-Math.exp(-age*1.5);
   const x=Math.min(runoutEnd-2.3,end+launchSpeed*brake/1.5);
   return {...base,state:'outrun',x,y:terrain(x),vx:launchSpeed*(1-brake),vy:0,v:launchSpeed*(1-brake),
-    takeoffSpeed,outStart:approach+flight,touchdownX:end,touchdownZ:0,touchdownPose:poses.approach,
+    takeoffSpeed,outStart:approach+flight,touchdownX:end,touchdownZ:0,touchdownSpeed:launchSpeed,touchdownPose:poses.approach,
     landing:row.fall?'Upadek':'Telemark',brake};
 }
 function openPodium() {
@@ -1646,8 +1680,9 @@ function toggleReplay() {
   updateReplay();
 }
 function showSpeed(actor) {
-  const speed=`${Math.round((actor.takeoffSpeed??actor.v)*3.6)} km/h`;
-  const label=actor.takeoffSpeed===undefined?'Prędkość':'Prędkość na progu';
+  const live=stage?.dataset.metrics==='compact';
+  const speed=`${Math.round((live?actor.v:actor.takeoffSpeed??actor.v)*3.6)} km/h`;
+  const label=live||actor.takeoffSpeed===undefined?'Prędkość':'Prędkość na progu';
   if($('speed').textContent!==speed) $('speed').textContent=speed;
   if($('speed-label').textContent!==label) $('speed-label').textContent=label;
 }
@@ -1664,6 +1699,7 @@ function updateTouchActions() {
   if($('touch').dataset.cue!==cue) $('touch').dataset.cue=cue;
 }
 function updateHUD() {
+  if(s.tick>=.30&&stage&&!stage.dataset.broadcast&&!stage.dataset.metrics) compactMetrics();
   showSpeed(s);
   updateTouchActions();
   if(s.state==='waiting') {
@@ -3354,27 +3390,36 @@ const spraySamples=Array.from({length:32},(_,i)=>({
   lift:1.35+2.3*((i*7)%29)/29,size:.025+.039*((i*19)%17)/17
 }));
 function snowSpray(actor,geometry) {
-  if(actor.outStart===undefined) return;
+  if(actor.exitAge!==undefined||actor.outStart===undefined) return;
   const age=actor.tick-actor.outStart;
   const braking=age>1.1&&actor.brake>.07;
   if(age>.79&&!braking) return;
+  const impact=clamp(.55+(actor.touchdownSpeed??actor.v)*.024+(actor.landingImpact??0)*.036,.72,1.7);
+  const strength=braking?clamp(actor.v/17,.30,1.25)*actor.brake:impact;
+  const spread=braking?1+strength*.40:actor.landing==='Telemark'?.72:1.25;
   for(const sample of spraySamples) {
     const life=.35+sample.size*5,t=braking?(actor.tick*.62+sample.delay*9.3)%life:age-sample.delay;
     if(t<=0||t>=life) continue;
     const fade=smooth(0,.065,t)*(1-smooth(life*.44,life,t));
-    const size=sample.size*fade*(braking?actor.brake:1);
-    const x=braking?actor.x-t*(actor.v*.54+sample.back):actor.touchdownX-.48+t*(actor.vx*.62-sample.back);
-    const z=(braking?actor.z:actor.touchdownZ)+Math.sign(sample.side)*.27+sample.side*t;
-    const y=terrain(x)+.045+Math.max(0,t*sample.lift-4.5*t*t);
+    const size=sample.size*fade*strength;
+    const x=braking?actor.x-t*(actor.v*.54+sample.back):actor.touchdownX-.48+t*((actor.touchdownSpeed??actor.v)*.62-sample.back);
+    const edge=Math.sign(sample.side);
+    const fan=braking?(actor.runout?.plow?edge:Math.sign(actor.yaw)||edge)*strength*3.4:0;
+    const z=(braking?actor.z:actor.touchdownZ)+edge*.27+t*(sample.side*spread+fan);
+    const y=terrain(x)+.045+Math.max(0,t*sample.lift*strength-4.5*t*t);
     const top=[x,y+size*1.9,z],left=[x-size,y,z-size],right=[x+size,y,z-size],back=[x,y,z+size];
     face([left,right,top],'#edf5f9',geometry);
     face([right,back,top],'#d6e2ea',geometry);
     face([back,left,top],'#e4eef5',geometry);
   }
 }
-let cameraReset=true,lastCameraActor=null,cameraSettling=0,shownFocal=0,shownCenterX=.5,shownCenterY=.46;
+let cameraReset=true,lastCameraActor=null,cameraSettling=0,shownFocal=0,shownCenterX=.5,shownCenterY=.46,panoramaRemaining=0;
 const framing={...cameraSettings};
+function menuPanorama() {
+  return !$('intro').hidden&&!draftOutfit&&!($('panel').open&&$('panel').dataset.kind==='camera');
+}
 function cameraInMotion() {
+  if(menuPanorama()) return panoramaRemaining>0||cameraSettling>0||framing.view!==2;
   return cameraSettling>0||framing.view!==cameraSettings.view||
     Math.abs(wrapAngle(cameraSettings.angle-framing.angle))>.015||
     Math.abs(cameraSettings.height-framing.height)>.007||Math.abs(cameraSettings.zoom-framing.zoom)>.035;
@@ -3513,21 +3558,25 @@ if(window.PodmuchGraphics&&window.PodmuchAthlete) {
   legacyRenderer();
 }
 function drawSkiTraces(actor,into) {
-  if(actor.outStart===undefined||!recording||actor.landing==='Upadek') return;
+  if(actor.outStart===undefined||!recording) return;
   const frames=recording.frames;
-  let last={x:actor.x,z:actor.z,brake:actor.brake||0};
-  for(let i=Math.min(frames.length-1,Math.floor(actor.tick/step));i>=0;i-=8) {
+  const fell=actor.landing==='Upadek';
+  let last=actor;
+  for(let i=frames.length-1;i>=0;i--) {
     const sample=frames[i];
     if(sample.tick>actor.tick) continue;
     if(sample.tick<actor.outStart||actor.x-sample.x>68) break;
-    if(last.x-sample.x<.18) continue;
+    if(fell&&last.x>actor.touchdownX+2.5) {last=sample;continue;}
+    if(last.x<=sample.x||(last.x-sample.x<.38&&sample.tick>actor.outStart+step)) continue;
     const point=(frame,side,edge)=>{
-      const width=.048+.16*frame.brake;
-      const spread=.27+(actor.runout?.plow?.26*frame.brake:0);
-      return [frame.x,terrain(frame.x)+.045,frame.z+side*spread+edge*width];
+      const brake=frame.brake||0;
+      const width=.073+.19*brake;
+      const spread=.27+(actor.runout?.plow?.26*brake:0);
+      return [frame.x,terrain(frame.x)+.027,frame.z+side*spread+edge*width];
     };
     for(const side of [-1,1]) {
-      face([point(last,side,-1),point(sample,side,-1),point(sample,side,1),point(last,side,1)],'#9eb6c8',into);
+      face([point(last,side,-1),point(sample,side,-1),point(sample,side,.48),point(last,side,.48)],'#8ca7ba',into);
+      face([point(last,side,.48),point(sample,side,.48),point(sample,side,1),point(last,side,1)],'#dbe9ef',into);
     }
     last=sample;
   }
@@ -3543,15 +3592,19 @@ function render(elapsed,blend=1,visualTime=0) {
     wind:mix(s.previous.wind,s.wind,blend),windSide:mix(s.previous.windSide,s.windSide,blend),
     pitch:mix(s.previous.pitch,s.pitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s);
+  const panorama=menuPanorama();
+  const view=panorama?2:cameraSettings.view;
   const reset=s.camReset||cameraReset||!lastCameraActor;
-  if(framing.view!==cameraSettings.view) cameraSettling=.85;
+  if(framing.view!==view) cameraSettling=.85;
   cameraSettling=reset?0:Math.max(0,cameraSettling-elapsed);
-  framing.view=cameraSettings.view;
+  framing.view=view;
   const animation=reset?1:1-Math.exp(-elapsed*12);
   framing.zoom=mix(framing.zoom,cameraSettings.zoom,animation);
   framing.height=mix(framing.height,cameraSettings.height,animation);
   framing.angle=wrapAngle(framing.angle+wrapAngle(cameraSettings.angle-framing.angle)*animation);
-  const {plannedEye,plannedAim,focal:scale}=viewGoal(actor,cpuShow&&fixedView(framing.view)?{...framing,view:1}:framing);
+  const preview=panorama?{view,zoom:100,height:0,angle:-22*smooth(.2,1.15,panoramaRemaining)}:null;
+  panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
+  const {plannedEye,plannedAim,focal:scale}=viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   // Follow the interpolated skier directly. Ease only changes of framing, so
   // the camera cannot trail several metres behind at the end of the inrun.
   if(!reset&&!fixedView(framing.view)) {
@@ -3582,8 +3635,8 @@ function render(elapsed,blend=1,visualTime=0) {
     windView.x=forward[0];windView.z=forward[2];
   }
   shownFocal=mix(shownFocal,scale,k);
-  shownCenterX=mix(shownCenterX,.50+(width>650&&!fixedView(framing.view)?.07*gateCameraBlend(actor):0),k);
-  shownCenterY=mix(shownCenterY,framing.view===0?.43:.46,k);
+  shownCenterX=mix(shownCenterX,panorama&&width>900?.62:.50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0),k);
+  shownCenterY=mix(shownCenterY,panorama?.32:view===0?.43:.46,k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
   const rig=gpu?.usesRig?{}:null;
   const model=actor.hidden?[]:skier(actor,rig);
@@ -3922,7 +3975,8 @@ function updateModeMenu() {
     tour:'4 skocznie · kwalifikacje, pojedynki KO i suma punktów za skoki.'
   })[modeChoice]||'';
   $('menu-hill').hidden=modeChoice==='cup'||modeChoice==='tour';
-  $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:modeChoice==='tour'?'4 skocznie':`K${activeHill.k} / HS${activeHill.hs}`;
+  $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour';
+  $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:'4 skocznie';
 }
 $('game-mode').addEventListener('change',e=>{
   if(Object.hasOwn(modeNames,e.target.value)) modeChoice=e.target.value;
@@ -4071,13 +4125,15 @@ function recordsPanel() {
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
 function useHill(hill,savePreference=true) {
-  if(hill.id!==activeHill.id) {
+  const changed=hill.id!==activeHill.id;
+  if(changed) {
     prepareHill(hill);
     if(gpu?.setWorld) gpu.setWorld(worldFaces,worldLamps);
     else if(gpu) {dropRenderer();legacyRenderer();}
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
   init();
+  if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
 function hillPanel() {
@@ -4093,7 +4149,7 @@ function hillPanel() {
       <div class="settings-row"><label for="new-inrun">Konstrukcja najazdu</label><select id="new-inrun">
         <option value="slope">Na stoku</option><option value="tower">Wieża betonowa</option></select></div>
       <button type="submit" class="primary">Wygeneruj i zapisz</button><p class="editor-error" id="hill-error" role="status"></p>
-    </form>`,'camera');
+    </form>`,'hills');
   const select=$('hill-pick');
   for(const hill of hills) {
     const choice=document.createElement('option');
@@ -4196,7 +4252,7 @@ function settingsPanel(refresh=false) {
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+`<p class="setting-note">${gpu?.usesRig?'Three.js · model szkieletowy i materiały PBR.':gpu?'Tryb zgodności · uproszczony model skoczka.':'Tryb zgodności · renderowanie 2D.'} W trybie Płynność cienie są wyłączone.</p><div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć domyślne</button></div>`;
   if(refresh) $('panel-body').innerHTML=body;
-  else showPanel('Kamera i grafika',body,'camera');
+  else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
   $('view').addEventListener('change',e=>useCamera(Number(e.target.value)));
   $('quality').addEventListener('change',e=>{cameraSettings.quality=Number(e.target.value);resize();cameraReset=true;saveCamera();});
   for(const [id,,,,unit] of sliders) $(id).addEventListener('input',e=>{
@@ -4231,6 +4287,7 @@ $('panel').addEventListener('cancel',event=>{
 });
 $('panel').addEventListener('close',()=>{
   if(draftOutfit) {draftOutfit=null;cameraReset=true;}
+  if($('panel').dataset.kind==='camera'&&!$('intro').hidden) cameraReset=true;
   document.activeElement?.blur();
 });
 window.addEventListener('resize',()=>{resize();cameraReset=true;});

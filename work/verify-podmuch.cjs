@@ -483,7 +483,7 @@ assert.equal(getZoom(),28);
 wheel(-120);
 assert(getZoom()>28);
 assert.equal(wheels,14);
-vm.runInContext('init(0);cameraSettings.zoom=100;cameraSettings.angle=178;cameraReset=true;render(step)',context);
+vm.runInContext('init(0);start();cameraSettings.zoom=100;cameraSettings.angle=178;cameraReset=true;render(step)',context);
 wheel(120);
 const cameraMotion=vm.runInContext(`
   const before=shownFocal;
@@ -500,6 +500,17 @@ assert(cameraMotion.before>cameraMotion.first&&cameraMotion.first>cameraMotion.a
 assert(cameraMotion.firstZoom<100&&cameraMotion.firstZoom>cameraMotion.zoomTarget);
 assert(Math.abs(cameraMotion.settledZoom-cameraMotion.zoomTarget)<.001);
 assert(cameraMotion.firstTurn>178&&Math.abs(cameraMotion.settledAngle-(-177))<.001);
+assert(vm.runInContext(`(() => {
+  const previousHill=activeHill,preferredView=cameraSettings.view;
+  useHill(starterHills.find(hill=>hill.id!==previousHill.id),false);
+  render(step);
+  const initialX=eye[0];
+  for(let i=0;i<8;i++) render(.16);
+  const panned=framing.view===2&&Math.abs(eye[0]-initialX)>10;
+  useHill(previousHill,false);
+  start();render(step);
+  return panned&&framing.view===preferredView&&cameraSettings.view===preferredView;
+})()`,context));
 const windTest=vm.runInContext(`
   const readings=[
     windReading({wind:1,windSide:0}),

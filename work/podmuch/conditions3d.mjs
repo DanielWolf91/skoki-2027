@@ -270,10 +270,13 @@ function spray(terrain) {
     const down=actor.outStart!==undefined,from=down?actor.outStart:actor.flightStart;
     const age=actor.tick-from;
     const braking=down&&actor.brake>.07&&age>1.1;
-    object.visible=braking||(Number.isFinite(age)&&age>=0&&age<(down?.94:.42));
+    object.visible=actor.exitAge===undefined&&(braking||(Number.isFinite(age)&&age>=0&&age<(down?.94:.42)));
     if(!object.visible) return;
     const max=down?(settings.quality===2?145:settings.quality===1?102:61):29;
-    const weight=actor.landing==='Upadek'?1.42:1;
+    const speed=actor.touchdownSpeed??actor.v;
+    const impact=clamp(.55+speed*.024+(actor.landingImpact??0)*.036,.72,1.7);
+    const strength=braking?clamp(actor.v/17,.30,1.25)*actor.brake:down?impact:1;
+    const spread=braking?1+strength*.40:actor.landing==='Telemark'?.72:1.25;
     let count=0;
     for(let i=0;i<max;i++) {
       const sample=powderSamples[i],life=(braking?.23:down?.41:.25)+sample.size*2.8;
@@ -284,13 +287,13 @@ function spray(terrain) {
       const yaw=actor.yaw||0,tail=-.26-sample.delay*2;
       const edgeX=tail*Math.cos(yaw)-blade*.30*Math.sin(yaw);
       const edgeZ=tail*Math.sin(yaw)+blade*.30*Math.cos(yaw);
-      const x=braking?actor.x+edgeX-t*(actor.v*.49+sample.back):down?actor.touchdownX-.38+t*(actor.vx*.49-sample.back):-.45-t*(sample.back+3.7);
-      const lift=Math.max(0,t*sample.lift*weight-4.8*t*t)*(braking?.58:down?1:.48);
+      const x=braking?actor.x+edgeX-t*(actor.v*.49+sample.back):down?actor.touchdownX-.38+t*(speed*.49-sample.back):-.45-t*(sample.back+3.7);
+      const lift=Math.max(0,t*sample.lift*(braking?.75+strength:strength)-4.8*t*t)*(braking?.67:down?1:.48);
       const y=(down?terrain(x):.02-x*.183)+.055+lift;
-      const fan=braking?(actor.runout?.plow?blade:Math.sign(actor.yaw)||1)*actor.brake*4.8:0;
-      const z=(braking?actor.z+edgeZ:(down?actor.touchdownZ:0)+blade*.29)+t*(sample.side*(down?1:.47)+fan);
+      const fan=braking?(actor.runout?.plow?blade:Math.sign(actor.yaw)||1)*strength*3.4:0;
+      const z=(braking?actor.z+edgeZ:(down?actor.touchdownZ:0)+blade*.29)+t*(sample.side*(down?spread:.47)+fan);
       positions.set([x,y,z],count*3);
-      visuals.set([sample.size*(1+t*1.8),decay*(braking?.56*actor.brake:down?.51:.36)],count*2);
+      visuals.set([sample.size*(1+t*1.8)*(braking?1+strength*.55:Math.sqrt(strength)),decay*(braking?.64*strength:down?.48*strength:.36)],count*2);
       count++;
     }
     geometry.setDrawRange(0,count);
