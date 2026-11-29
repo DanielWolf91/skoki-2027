@@ -1,6 +1,6 @@
 # SKOKI 2027
 
-Przeglądarkowa gra w skoki narciarskie z treningiem, konkursami, Pucharem Świata i Turniejem Czterech Skoczni.
+Przeglądarkowa gra w skoki narciarskie z karierą od młodzika do mistrzostw świata, treningiem, konkursami, Pucharem Świata i Turniejem Czterech Skoczni.
 
 [Zagraj w SKOKI 2027](https://danielwolf91.github.io/skoki-2027/)
 
@@ -19,6 +19,7 @@ Otwórz `work/podmuch/Podmuch-built.html` w przeglądarce, aby sprawdzić zbudow
 ## Pliki projektu
 
 - `work/podmuch/dist/index.html` zawiera interfejs, sterowanie, fizykę i reguły zawodów.
+- `work/podmuch/career.mjs` i `career.css` zawierają logikę i centrum kariery. Gra zapisuje karierę lokalnie, również między seriami. Terminy i progi w skróconych sezonach kariery są dostosowane do gry.
 - `work/podmuch/render3d.mjs`, `conditions3d.mjs` i `broadcast3d.mjs` odpowiadają za grafikę, pogodę i oprawę transmisji.
 - `work/podmuch/athlete.glb` to model 3D skoczka. Skrypt `build-athlete.py` pozwala go wygenerować ponownie za pomocą Pythona i NumPy.
 - `work/skoki-site` zawiera opcjonalny serwer zapisu i migrację bazy D1. Własne wdrożenie serwera wymaga bazy D1 i zaufanej warstwy uwierzytelniania ustawiającej nagłówek tożsamości. Wersja na GitHub Pages zapisuje dane w przeglądarce.
