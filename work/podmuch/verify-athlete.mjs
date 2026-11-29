@@ -3,7 +3,29 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {Box3,Vector3} from 'three';
 import {loadAthlete} from './render3d.mjs';
+import {makeSnowDetail} from './surfaces3d.mjs';
 import {inflateSync} from 'node:zlib';
+
+let finishUpgrade;
+const upgraded=new Promise(resolve=>{finishUpgrade=resolve;});
+const detail=makeSnowDetail(1024,8,finishUpgrade);
+const baseTile=detail.sample.value;
+assert.equal(baseTile.image.width,256);
+detail.setProfile(2);
+detail.setProfile(1);
+assert.equal(detail.sample.value,baseTile);
+await upgraded;
+const upgradedTile=detail.sample.value;
+assert.equal(upgradedTile.image.width,512);
+assert.equal(upgradedTile.image.data.length,512*512*4);
+assert.equal(upgradedTile.anisotropy,4);
+assert.equal(upgradedTile.generateMipmaps,true);
+let disposed=false;
+upgradedTile.addEventListener('dispose',()=>{disposed=true;});
+detail.setProfile(0);
+assert.equal(detail.sample.value,baseTile);
+assert(disposed);
+detail.dispose();
 
 const built=fs.readFileSync(new URL('./Podmuch-built.html',import.meta.url),'utf8');
 const embedded=Buffer.from(built.match(/window\.PodmuchAthlete="([a-zA-Z0-9+/=]+)";/)[1],'base64');
@@ -41,6 +63,12 @@ const shots=[];
 function capturePose(name) {
   const rig={};
   const skis=skier(s,rig);
+  if(s.state==='outrun') {
+    const paths=skiPaths(s);
+    rig.skiContacts.forEach((contact,i)=>{
+      if(Math.hypot(contact.x-paths[i].x,contact.z-paths[i].z)>.065) throw Error('Ślad poza nartą');
+    });
+  }
   shots.push({name,rig,skis});
 }
 init(0);capturePose('belka');start();action();

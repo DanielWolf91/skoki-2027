@@ -1978,12 +1978,15 @@ const subtract=(a,b)=>a.map((n,i)=>n-b[i]);
 const mesh=[];
 const hillsideInrun=[],towerInrun=[];
 const point=(x,y,z)=>[x,y,z];
-const face=(list,color,into=mesh,material=0,normals=null)=>into.push({list,color,material,normals});
-function box(x,y,z,dx,dy,dz,colors,into=mesh) {
+const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5};
+const paletteFinish=new Map();
+const face=(list,color,into=mesh,material=0,normals=null,finish=0,texcoords=null)=>
+  into.push({list,color,material,normals,finish,texcoords});
+function box(x,y,z,dx,dy,dz,colors,into=mesh,finish=paletteFinish.get(colors)??0) {
   const a=point(x,y,z), b=point(x+dx,y,z), c=point(x+dx,y,z+dz), d=point(x,y,z+dz);
   const e=point(x,y+dy,z), f=point(x+dx,y+dy,z), g=point(x+dx,y+dy,z+dz), h=point(x,y+dy,z+dz);
-  face([e,f,g,h],colors[0],into);face([a,b,f,e],colors[1],into);face([b,c,g,f],colors[2],into);
-  face([c,d,h,g],colors[1],into);face([d,a,e,h],colors[2],into);
+  const panel=(points,tone)=>face(points,colors[tone],into,0,null,finish);
+  panel([e,f,g,h],0);panel([a,b,f,e],1);panel([b,c,g,f],2);panel([c,d,h,g],1);panel([d,a,e,h],2);
 }
 function strip(a,b,z0,z1,f,color,material=0) {
   const normal=x=>[slope(f,x),-1,0];
@@ -1994,6 +1997,8 @@ function random() {seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/429
 const hallColors=['#dbe3e8','#697783','#526674'];
 const steel=['#9aabb5','#677982','#455665'];
 const red=['#c94634','#a8312e','#84272d'];
+paletteFinish.set(hallColors,finishes.concrete);
+paletteFinish.set(steel,finishes.steel);
 const baseLandingWidth=x=>7+Math.min(Math.max(x,0),146)*.108-5.8*smooth(206,baseRunoutEnd,x);
 const crossWidth=z=>Math.sign(z)*(Math.min(3,Math.abs(z))+Math.max(0,Math.abs(z)-3)*hillWidth);
 const landingWidth=x=>crossWidth(baseLandingWidth(x/hillScale));
@@ -2034,9 +2039,9 @@ for(let x=-108;x<0;x++) {
   for(const z of [-.34,.20]) {
     strip(x,b,z-.035,z+.165,q=>ramp(q)+.020,'#6f9aac');
     strip(x,b,z,z+.13,q=>ramp(q)+.024,'#c2dce6');
-    strip(x,b,z+.017,z+.113,q=>ramp(q)+.027,'#e4edf2',5);
+    strip(x,b,z+.017,z+.113,q=>ramp(q)+.027,'#d0e3ed',6);
     strip(x,b,z+.004,z+.015,q=>ramp(q)+.029,'#8baebd');
-    strip(x,b,z+.114,z+.127,q=>ramp(q)+.030,'#f2f8fa',5);
+    strip(x,b,z+.114,z+.127,q=>ramp(q)+.030,'#e6f2f7',6);
   }
   for(const sign of [-1,1]) {
     const z=sign*2.27;
@@ -2063,7 +2068,7 @@ for(const side of [-1,1]) {
 {
   const nose=-.035,halfWidth=2.29,foot=terrain(0)-.17;
   const concrete=['#b9c3cb','#87949d','#75858f'];
-  box(nose-.38,foot,-halfWidth,.38,ramp(nose)-foot,halfWidth*2,concrete);
+  box(nose-.38,foot,-halfWidth,.38,ramp(nose)-foot,halfWidth*2,concrete,mesh,finishes.concrete);
   box(nose-.32,ramp(nose)-.39,-2.39,.33,.19,4.78,steel);
   for(let z=-1.64;z<1.9;z+=1.64) {
     box(nose+.005,foot+.47,z-.30,.026,.68,.60,['#687783','#586773','#647482']);
@@ -2107,29 +2112,31 @@ for(let x=-103;x<-78;x++) {
   box(gateX+.20,y+1.19,-2.01,.055,.085,.245,['#80f9ba','#2bbc77','#246850']);
 }
 const towerConcrete=['#c4cbd0','#a5aeb6','#85919e'];
+paletteFinish.set(towerConcrete,finishes.concrete);
 function startHouse(into,tower) {
   const x=-109.3,front=-99.2,length=front-x,half=tower?5.5:3.9,y=ramp(front)-.63,roof=ramp(x)+3.6;
   const wall=tower?['#b5c3ce','#657885','#3f586b']:['#706158','#665247','#594d47'];
   const glass=['#c4dce7','#66889e','#496b84'];
+  const wallFinish=tower?finishes.steel:finishes.wood;
   const base=baseSnowfield(front,0,tower)-.50;
   box(x+.35,base,-half+.25,length-1.2,y-base,2*half-.5,towerConcrete,into);
   box(x,y,-half,length,.38,half-2.35,towerConcrete,into);
   box(x,y,2.35,length,.38,half-2.35,towerConcrete,into);
   for(const side of [-1,1]) {
     const z=side*(half-.12)-.10;
-    box(x,y,z,length,1.03,.20,wall,into);
+    box(x,y,z,length,1.03,.20,wall,into,wallFinish);
     for(let col=0;col<5;col++) {
-      box(x+.32+col*1.94,y+1.03,z+.015,1.77,roof-y-1.55,.17,glass,into);
+      box(x+.32+col*1.94,y+1.03,z+.015,1.77,roof-y-1.55,.17,glass,into,finishes.glass);
       box(x+.23+col*1.94,y+.95,z-.025,.13,roof-y-1.15,.25,steel,into);
     }
-    box(front-.22,y,side===1?2.35:-half,.24,roof-y,half-2.35,wall,into);
+    box(front-.22,y,side===1?2.35:-half,.24,roof-y,half-2.35,wall,into,wallFinish);
   }
-  box(x,y,-half,.28,roof-y,2*half,wall,into);
-  box(front-.23,ramp(front)+2.8,-2.35,.25,roof-ramp(front)-2.8,4.70,wall,into);
+  box(x,y,-half,.28,roof-y,2*half,wall,into,wallFinish);
+  box(front-.23,ramp(front)+2.8,-2.35,.25,roof-ramp(front)-2.8,4.70,wall,into,wallFinish);
   const frontage=ramp(front)+3.44;
   for(let z=-half+.31;z<half-.86;z+=1.10) {
     const pane=Math.min(1,half-.22-z);
-    box(front+.025,frontage,z,.066,tower?2.18:1.49,pane,glass,into);
+    box(front+.025,frontage,z,.066,tower?2.18:1.49,pane,glass,into,finishes.glass);
     box(front+.091,frontage+1.04,z,.024,.069,pane,steel,into);
   }
   box(x-.48,roof,-half-.45,length+1.03,.34,2*half+.9,['#e4eaf0','#aebecb','#718293'],into);
@@ -2195,9 +2202,10 @@ function tree(x,z,scale) {
   const y=snowfield(x,z)-.25;
   const palettes=[['#315647','#27493c','#426356'],['#4a6957','#365343','#587569'],['#376053','#314e46','#47675c']];
   const colors=palettes[Math.floor(random()*palettes.length)];
-  box(x-.06,y,z-.07,.12,scale*.48,.14,['#635648','#645548','#4e4641']);
+  box(x-.06,y,z-.07,.12,scale*.48,.14,['#635648','#645548','#4e4641'],mesh,finishes.wood);
   const phase=random()*Math.PI,sparse=random()<.32,spread=.77+random()*.30;
   const close=Math.abs(z)<41;
+  const lean=.025*scale*Math.sin(x*.69+z*.31);
   for(let tier=0;tier<5;tier++) {
     const bottom=y+(tier*.134+.17+(random()-.5)*.052)*scale;
     const tip=bottom+scale*(.34-tier*.033),radius=scale*(.215-tier*.042)*spread;
@@ -2205,13 +2213,13 @@ function tree(x,z,scale) {
       const angle=i*Math.PI*2/10+phase+tier*.7,r=radius*(i%2?.53+random()*.32:.86+random()*.27)*(close?.78:1);
       return point(x+r*Math.cos(angle),bottom+(random()-.5)*scale*.095,z+r*Math.sin(angle));
     });
-    const tipPoint=point(x,tip,z);
+    const tipPoint=point(x+lean*(tier+1)/5,tip,z-lean*(tier+1)/8);
     for(let i=0;i<base.length;i++) {
       const a=base[i],b=base[(i+1)%base.length];
-      face([a,b,tipPoint],colors[i%3]);
+      face([a,b,tipPoint],colors[i%3],mesh,0,null,finishes.fir);
       if((!sparse&&i%4!==0)||i%3===0) {
         const snowEdge=(p,t)=>p.map((n,j)=>mix(n,tipPoint[j],t)+(j===1?.049:0));
-        face([snowEdge(a,.16+random()*.37),snowEdge(b,.18+random()*.38),point(x,tip+.04,z)],tier%2?'#bccbd2':'#d8e2e8',mesh,1);
+        face([snowEdge(a,.16+random()*.37),snowEdge(b,.18+random()*.38),point(tipPoint[0],tip+.04,tipPoint[2])],tier%2?'#bccbd2':'#d8e2e8',mesh,1);
       }
     }
     if(!close||tier===4) continue;
@@ -2224,8 +2232,11 @@ function tree(x,z,scale) {
       const ridge=branch(.58,0,tipY+scale*.089);
       const tip=branch(1.05,0,tipY);
       const outer=branch(.72,.26,tipY+scale*.009),inner=branch(.68,-.24,tipY+scale*.021);
-      face([root,outer,ridge],colors[b%3]);face([root,ridge,inner],colors[(b+1)%3]);
-      face([ridge,outer,tip],colors[(b+1)%3]);face([ridge,tip,inner],colors[(b+2)%3]);
+      const needles=(points,shade)=>face(points,colors[shade%3],mesh,0,null,finishes.fir);
+      needles([root,outer,ridge],b);needles([root,ridge,inner],b+1);
+      needles([ridge,outer,tip],b+1);needles([ridge,tip,inner],b+2);
+      const fork=(b+tier)%2?1:-1;
+      needles([ridge,branch(.80,fork*.28,tipY+.045*scale),branch(1.13,fork*.18,tipY-.023*scale)],b+2);
       if(!sparse||b%3===0) {
         const a=branch(.33,0,bottom+scale*.098);
         const s1=branch(.69,.112,tipY+scale*.054),s2=branch(.72,-.126,tipY+scale*.051);
@@ -2261,7 +2272,8 @@ function beam(p,q,r,colors) {
   const axis=normalize(subtract(q,p)), across=normalize(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])), up=cross(across,axis);
   const corners=center=>[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>center.map((n,i)=>n+r*(u*across[i]+v*up[i])));
   const a=corners(p),b=corners(q);
-  for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3]);
+  const finish=paletteFinish.get(colors)??0;
+  for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3],mesh,0,null,finish);
 }
 const lampPositions=[];
 for(const [x,z] of [[-92,4.2],[-60,-4.5],[-32,5],[-9,-6],[75,-24],[124,28],[168,-33],[195,34],[224,-31]]) {
@@ -2275,17 +2287,20 @@ for(const [x,z] of [[-92,4.2],[-60,-4.5],[-32,5],[-9,-6],[75,-24],[124,28],[168,
 }
 function lodge(x,y,z,length,depth,floors) {
   const wallHeight=floors*2.45, low=y+wallHeight,ridge=low+depth*.28;
-  box(x,y,z,length,wallHeight,depth,['#c4b0a1','#8a5943','#714b42']);
+  const timber=['#bb8e69','#987054','#725341'];
+  box(x,y,z,length,wallHeight,depth,['#c4b0a1','#8a5943','#714b42'],mesh,finishes.wood);
   const a=point(x-.34,low,z-.42),b=point(x+length+.34,low,z-.42),c=point(x-.34,ridge,z+depth*.5),d=point(x+length+.34,ridge,z+depth*.5),e=point(x-.34,low,z+depth+.42),f=point(x+length+.34,low,z+depth+.42);
   face([a,b,d,c],'#e6ecf0',mesh,1);face([c,d,f,e],'#e6ecf0',mesh,1);
-  face([a,c,e],'#6f4a38');face([b,d,f],'#6f4a38');
+  face([a,c,e],'#6f4a38',mesh,0,null,finishes.wood);face([b,d,f],'#6f4a38',mesh,0,null,finishes.wood);
+  for(const [av,bv] of [[a,b],[e,f]]) box(av[0],low-.20,av[2]-.075,bv[0]-av[0],.19,.15,timber,mesh,finishes.wood);
   for(let level=0;level<floors;level++) for(let i=1;i<length-1;i+=1.77) {
     const h=y+.92+level*2.45;
     for(const side of [z-.04,z+depth]) {
       box(x+i-.075,h-.066,side,1.2,1.16,.042,['#dce5e9','#afbfc8','#96a7b2']);
       const glass=['#adc7d7','#456578','#7398af'];
-      box(x+i,h,side-.025,1.05,1.02,.094,glass);
+      box(x+i,h,side-.025,1.05,1.02,.094,glass,mesh,finishes.glass);
       box(x+i+.50,h,side-.044,.048,1.02,.133,steel);
+      box(x+i-.11,h-.075,side-.098,1.27,.068,.23,timber,mesh,finishes.wood);
     }
   }
 }
@@ -2375,6 +2390,7 @@ function spectator(x,y,z,facing,role='fan') {
 }
 seed=arenaSeed;
 const terrace=['#aab4bf','#6c7b89','#57697a'];
+paletteFinish.set(terrace,finishes.concrete);
 const seating=[['#bf4651','#923d4a','#813744'],['#4f7a9d','#395f80','#3b586e'],['#d9dfe6','#c6cfd8','#a8b8c6']];
 const standsStart=mesh.length;
 for(const sign of [-1,1]) {
@@ -2569,7 +2585,7 @@ buildMountains(mesh);
     const floors=1+Math.floor(random()*(row<3?4:3)),h=floors*2.48;
     const tones=stone[Math.floor(random()*stone.length)],roofColor=roofTones[(slot+12+row)%4];
     box(x,bottom,z,w,y-bottom,d,['#9da7ae','#929da3','#85929a']);
-    box(x,y,z,w,h,d,tones);
+    box(x,y,z,w,h,d,tones,mesh,finishes.concrete);
     if(random()<.78) {
       const e=y+h+.02,r=e+(1.6+random()*1.5),a=x-.32,b=x+w+.32,z1=z-.33,z2=z+d+.33,centre=z+d/2;
       face([[a,e,z1],[b,e,z1],[b,r,centre],[a,r,centre]],roofColor);
@@ -2582,7 +2598,7 @@ buildMountains(mesh);
       const lit=random()<.29,yy=y+level*2.48+.88,pz=z+pane;
       const tint=lit?'#e5c88f':'#567281';
       for(const wall of [x-.031,x+w+.031]) {
-        face([[wall,yy,pz],[wall,yy+.94,pz],[wall,yy+.94,pz+1.12],[wall,yy,pz+1.12]],tint,mesh,lit?4:0);
+        face([[wall,yy,pz],[wall,yy+.94,pz],[wall,yy+.94,pz+1.12],[wall,yy,pz+1.12]],tint,mesh,lit?4:0,null,finishes.glass);
       }
       if(row<4) {
         const detail=mesh.length;
@@ -2873,14 +2889,19 @@ function buildVenueLandmarks(id) {
     const y=Math.max(snowfield(x,z),snowfield(x+w,z+d))+.26;
     const eave=y+4.1,roof=y+10.4;
     box(x,base,z,w,y-base,d,terrace,worldFaces);
-    box(x,y,z,w,eave-y,d,['#8e644a','#694936','#513b33'],worldFaces);
+    box(x,y,z,w,eave-y,d,['#8e644a','#694936','#513b33'],worldFaces,finishes.wood);
     for(const side of [z-.62,z+d+.62]) face([
       [x-.65,eave,side],[x+w+.65,eave,side],[x+w+.65,roof,z+d*.5],[x-.65,roof,z+d*.5]
     ],'#e4ebef',worldFaces,1);
-    for(const edge of [x-.015,x+w+.015]) face([[edge,eave,z],[edge,roof,z+d*.5],[edge,eave,z+d]],'#a57a53',worldFaces);
+    for(const edge of [x-.015,x+w+.015]) face([[edge,eave,z],[edge,roof,z+d*.5],[edge,eave,z+d]],'#a57a53',worldFaces,0,null,finishes.wood);
+    const timber=['#b18158','#8e634b','#684637'];
+    for(const side of [z-.12,z+d]) {
+      box(x-.2,eave-.29,side,w+.4,.22,.22,timber,worldFaces,finishes.wood);
+      for(let span=0;span<=w;span+=3) box(x+span-.08,y,side,.16,eave-y-.26,.19,timber,worldFaces,finishes.wood);
+    }
     for(let span=2;span<w-1;span+=3.1) {
-      box(x+span,y+1.22,z-.055,1.65,1.87,.11,['#b4d0dc','#7599aa','#45687a'],worldFaces);
-      box(x+span+.71,y+1.16,z-.081,.12,2,.15,['#cd9b6c','#99704f','#6b4a37'],worldFaces);
+      box(x+span,y+1.22,z-.055,1.65,1.87,.11,['#b4d0dc','#7599aa','#45687a'],worldFaces,finishes.glass);
+      box(x+span+.71,y+1.16,z-.081,.12,2,.15,['#cd9b6c','#99704f','#6b4a37'],worldFaces,finishes.wood);
     }
     return;
   }
@@ -2911,7 +2932,11 @@ function buildVenueLandmarks(id) {
       }
     }
     const [x,y]=profile(-105,0);
-    box(x-3.9,y-.65,z-half-.53,6.0,3.3,2*half+1.06,rails,worldFaces);
+    box(x-3.9,y-.65,z-half-.53,6.0,3.3,2*half+1.06,rails,worldFaces,finishes.steel);
+    for(const side of [z-half-.56,z+half+.51]) {
+      box(x-3.62,y+.86,side,5.48,.95,.075,['#c8dce4','#739baf','#537589'],worldFaces,finishes.glass);
+      for(let section=1;section<5;section++) box(x-3.62+section*1.07,y+.80,side-.022,.081,1.08,.115,steel,worldFaces);
+    }
     box(x-4.2,y+2.61,z-half-.85,6.55,.34,2*half+1.70,hallColors,worldFaces);
   }
 }
@@ -3418,6 +3443,16 @@ function podiumEquipment(actor,world,draw,geometry) {
   compactLabel('NAGRODA',x,y+.121,z-.02,axis,width-.09,.007,'#f0f7f7',geometry);
   compactLabel(prizeLabel(actor.prize),x,y+.023,z-.023,axis,width-.09,.017,'#123f54',geometry);
 }
+function poseRotation({angle,roll},yaw) {
+  const ca=Math.cos(angle),sa=Math.sin(angle),cr=Math.cos(roll),sr=Math.sin(roll);
+  const ch=Math.cos(yaw),sh=Math.sin(yaw);
+  return ([x,y,z])=>{
+    const up=y*cr-z*sr;
+    const ahead=x*ca-up*sa,side=y*sr+z*cr;
+    return [ahead*ch-side*sh,x*sa+up*ca,ahead*sh+side*ch];
+  };
+}
+const skiStance=pose=>.27+Math.abs(pose.spread)*.40+(pose.stanceGain||0);
 function skier(actor=s,rig=null) {
   const geometry=[];
   const pose=jumperPose(actor);
@@ -3426,18 +3461,14 @@ function skier(actor=s,rig=null) {
   const yaw=actor.yaw||0,sidePosition=actor.z||0,modelY=actor.y+(actor.brake||0)*.055;
   if(rig) {
     Object.assign(rig,{origin:[actor.x,modelY,sidePosition],roll:pose.roll,angle:pose.angle,yaw,
-      headTurn:pose.headTurn??pose.torsoTurn??0,torsoTurn:pose.torsoTurn||0,joints:{}});
+      headTurn:pose.headTurn??pose.torsoTurn??0,torsoTurn:pose.torsoTurn||0,joints:{},skiContacts:[]});
   }
-  const ca=Math.cos(pose.angle),sa=Math.sin(pose.angle),cr=Math.cos(pose.roll),sr=Math.sin(pose.roll);
-  const ch=Math.cos(yaw),sh=Math.sin(yaw);
-  function rotate([x,y,z]) {
-    const up=y*cr-z*sr;
-    const ahead=x*ca-up*sa,side=y*sr+z*cr;
-    return [ahead*ch-side*sh,x*sa+up*ca,ahead*sh+side*ch];
-  }
+  const rotate=poseRotation(pose,yaw),verticalScale=Math.cos(pose.angle)*Math.cos(pose.roll);
   const world=p=>{const [x,y,z]=rotate(p);return [actor.x+x,modelY+y,sidePosition+z];};
   let hideEquipment=false;
-  function localFace(pts,c,material=0) {if(!hideEquipment) face(pts.map(world),c,geometry,material);}
+  function localFace(pts,c,material=0,texcoords=null) {
+    if(!hideEquipment) face(pts.map(world),c,geometry,material,null,0,texcoords);
+  }
   function armPoint(point,side,swing) {
     if(actor.ceremony) {
       if(side===actor.skiHand) return [point[0],point[1],point[2]*side];
@@ -3468,7 +3499,7 @@ function skier(actor=s,rig=null) {
   const [noseBend,tailBend]=skiDeflection(actor);
   for(const side of [-1,1]) {
     hideEquipment=!!actor.ceremony;
-    const offset=side*pose.stride, stance=actor.ceremony?.142:.27+Math.abs(pose.spread)*.40+(pose.stanceGain||0);
+    const offset=side*pose.stride, stance=actor.ceremony?.142:skiStance(pose);
     const {motion=0,gust=0,age=0,wobble=1}=pose;
     const correction=(.64*Math.sin(age*3.8+side*.8)+.25*Math.sin(age*5.2-side*.46))*wobble;
     const balance=Math.sin(age*2.95-side*1.09)*wobble;
@@ -3488,7 +3519,7 @@ function skier(actor=s,rig=null) {
       const position=[binding[0]+offset+run*cy-width*sy,.045+length*sp+up*cp+bend,side*stance+run*sy+width*cy];
       if(actor.outfitPreview||(actor.exitAge===undefined&&(actor.state==='outrun'||actor.state==='result')&&actor.landing!=='Upadek')) {
         const ground=rotate([position[0],0,position[2]]);
-        const correction=(terrain(actor.x+ground[0])-modelY-ground[1])/Math.max(.6,ca*cr);
+        const correction=(terrain(actor.x+ground[0])-modelY-ground[1])/Math.max(.6,verticalScale);
         position[1]+=correction*(actor.outfitPreview?1:smooth(0,.07,actor.tick-actor.outStart));
       }
       if(actor.exitAge===undefined) return position;
@@ -3499,25 +3530,32 @@ function skier(actor=s,rig=null) {
       const carried=[hand[0]+length*Math.sqrt(1-incline*incline)+z,hand[1]+length*incline,hand[2]+side*.026+up];
       return position.map((value,i)=>mix(value,carried[i],lift));
     }
-    let lastSection=null;
+    if(rig) {
+      const [x,y,z]=world(skiPoint(binding[0]+.13,.020,0));
+      const [tipX,,tipZ]=world(skiPoint(binding[0]+.53,.020,0));
+      rig.skiContacts.push({x,y,z,angle:Math.atan2(tipZ-z,tipX-x)});
+    }
+    let lastSection=null,previousLength=0;
     for(const [index,[x,y,half]] of skiSections.entries()) {
       const section=[skiPoint(x,y,-half),skiPoint(x,y,half),skiPoint(x,y-.025,half),skiPoint(x,y-.025,-half)];
-      if(!lastSection) localFace(section,'#543838');
+      if(!lastSection) localFace(section,'#586675',8);
       else {
         for(let edge=0;edge<4;edge++) {
           const next=(edge+1)%4;
           const topsheet=team&&index>=skiSections.length-2?outfit.suit:outfit.skis;
           localFace([lastSection[edge],section[edge],section[next],lastSection[next]],
-            edge===0?topsheet:edge===2?'#263139':'#543838',edge===0?7:0);
+            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?0:8,
+            edge===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
         }
       }
-      lastSection=section;
+      lastSection=section;previousLength=x;
     }
     const graphics=team?[[.70,.77,outfit.suit],[.82,.92,'#55d9d1'],[.95,.99,outfit.suit]]:
       [[.24,.49,'#edf2ef'],[.52,.62,'#303d4d'],[.68,.90,'#edf2ef']];
     const diagonal=team?.046:0;
     for(const [from,to,color] of graphics) {
-      localFace([[from,.052,-.05],[to,.052,-.05],[to+diagonal,.052,.05],[from+diagonal,.052,.05]].map(p=>skiPoint(...p)),color,7);
+      const decal=[[from,.052,-.05],[to,.052,-.05],[to+diagonal,.052,.05],[from+diagonal,.052,.05]];
+      localFace(decal.map(p=>skiPoint(...p)),color,7,decal.map(([x,,z])=>[x,.5+z/.12]));
     }
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
@@ -3818,33 +3856,48 @@ function legacyRenderer(error) {
 }
 if(window.PodmuchGraphics&&window.PodmuchAthlete) {
   const creatingWorld=worldFaces;
-  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain})
+  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,
+    invalidate:()=>{cameraReset=true;}})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {
   legacyRenderer();
+}
+const recordedSkiPaths=new WeakMap();
+function skiPaths(frame) {
+  const pose=jumperPose(frame),rotate=poseRotation(pose,frame.yaw||0),stance=skiStance(pose);
+  return [-1,1].map(side=>{
+    const turn=side*pose.spread;
+    const [x,,z]=rotate([binding[0]+.13*Math.cos(turn)+side*pose.stride,.02,side*stance+.13*Math.sin(turn)]);
+    const [dx,,dz]=rotate([Math.cos(turn),0,Math.sin(turn)]);
+    const inverse=1/Math.max(.01,Math.hypot(dx,dz));
+    const halfWidth=.064+.12*(frame.brake||0);
+    return {x:frame.x+x,z:frame.z+z,dx:dx*inverse*halfWidth,dz:dz*inverse*halfWidth};
+  });
 }
 function drawSkiTraces(actor,into) {
   if(actor.outStart===undefined||!recording) return;
   const frames=recording.frames;
   const fell=actor.landing==='Upadek';
-  let last=actor;
+  let last=actor,paths=null;
+  const at=(path,edge)=>{
+    const x=path.x-path.dz*edge,z=path.z+path.dx*edge;
+    return [x,terrain(x)+.022,z];
+  };
   for(let i=frames.length-1;i>=0;i--) {
     const sample=frames[i];
     if(sample.tick>actor.tick) continue;
     if(sample.tick<actor.outStart||actor.x-sample.x>68) break;
-    if(fell&&last.x>actor.touchdownX+2.5) {last=sample;continue;}
+    if(fell&&last.x>actor.touchdownX+2.5) {last=sample;paths=null;continue;}
     if(last.x<=sample.x||(last.x-sample.x<.38&&sample.tick>actor.outStart+step)) continue;
-    const point=(frame,side,edge)=>{
-      const brake=frame.brake||0;
-      const width=.073+.19*brake;
-      const spread=.27+(actor.runout?.plow?.26*brake:0);
-      return [frame.x,terrain(frame.x)+.027,frame.z+side*spread+edge*width];
-    };
-    for(const side of [-1,1]) {
-      face([point(last,side,-1),point(sample,side,-1),point(sample,side,.48),point(last,side,.48)],'#8ca7ba',into);
-      face([point(last,side,.48),point(sample,side,.48),point(sample,side,1),point(last,side,1)],'#dbe9ef',into);
+    let next=recordedSkiPaths.get(sample);
+    if(!next) {next=skiPaths(sample);recordedSkiPaths.set(sample,next);}
+    paths??=skiPaths(last);
+    for(let side=0;side<2;side++) {
+      const a=paths[side],b=next[side];
+      face([at(a,-.78),at(b,-.78),at(b,.52),at(a,.52)],'#a2b7c4',into);
+      face([at(a,.52),at(b,.52),at(b,1.16),at(a,1.16)],'#e0ebf1',into);
     }
-    last=sample;
+    last=sample;paths=next;
   }
 }
 const visibleLeadFaces=[];
@@ -3933,7 +3986,7 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
-    try {gpu.frame({eye,aim,right,up,forward,focal,centerX,centerY},model,actor,rig,cameraSettings,weather,visualTime,{scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact});return;}
+    try {gpu.frame({eye,aim,right,up,forward,focal,centerX,centerY},model,actor,rig,cameraSettings,weather,visualTime,{view,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact});return;}
     catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();

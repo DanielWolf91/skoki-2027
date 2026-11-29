@@ -266,7 +266,7 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid}) {
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid},skiContacts) {
     const braking=skid>.035;
     const down=impact>0;
     const launchAge=actor.tick-actor.flightStart;
@@ -288,14 +288,15 @@ function spray(terrain) {
       if(t<=0||t>=life) continue;
       const decay=ease(0,.035,t)*(1-ease(life*.25,life,t));
       const blade=i%2?1:-1;
+      const ski=braking?skiContacts?.[i%2]:null;
       const tail=-.43-sample.delay*1.8+(!braking&&down?blade*(actor.touchdownPose?.stride??0):0);
       const edgeX=tail*cos-blade*.29*sin,edgeZ=tail*sin+blade*.29*cos;
-      const x=braking?actor.x+edgeX-t*(actor.v*.47+sample.back):
+      const x=braking?(ski?ski.x+tail*Math.cos(ski.angle):actor.x+edgeX)-t*(actor.v*.47+sample.back):
         down?actor.touchdownX+edgeX+delay*speed+t*(speed*.33-sample.back):-.45-t*(sample.back+3.7);
       const lift=Math.max(0,t*sample.lift*(braking?.70+skid:strength)-4.8*t*t)*(braking?.78:down?1:.48);
       const y=(braking||down?terrain(x):.02-x*.183)+.055+lift;
       const fan=braking?(actor.runout?.plow?blade:-Math.sign(yaw)||blade)*skid*5.2:0;
-      const z=braking?actor.z+edgeZ+t*(sample.side*spread+fan):
+      const z=braking?(ski?ski.z+tail*Math.sin(ski.angle):actor.z+edgeZ)+t*(sample.side*spread+fan):
         down?actor.touchdownZ+edgeZ+delay*(actor.touchdownVZ??0)+t*sample.side*spread:blade*.29+t*sample.side*.47;
       const size=sample.size*(1+t*2.8)*(braking?1+skid*1.20:Math.sqrt(strength));
       const opacity=decay*(braking?.92*skid:down?.57*strength:.36);
@@ -313,8 +314,8 @@ function spray(terrain) {
 export function makeParticles(scene,terrain,lamps) {
   const snow=flurries(lamps),powder=spray(terrain);
   scene.add(snow.object,powder.object);
-  return {setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact) {
+  return {setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
     snow.update(view,actor,settings,time,ratio,darkness);
-    powder.update(view,actor,settings,ratio,darkness,contact);
+    powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
   }};
 }

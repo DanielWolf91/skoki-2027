@@ -1,14 +1,15 @@
 import {
-  ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color, DataTexture,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh,
-  MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RepeatWrapping,
-  RGBAFormat, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer
+  ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
+  MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
+  Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
+import {makeMountainMaterial,makeSceneryMaterial,makeSnowDetail,makeSnowMaterial,reliefFunction} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -129,6 +130,9 @@ const finishCode={
     float kneeFold=cos(p.y*147.0+p.x*36.0+p.z*14.0);
     float hipFold=cos(p.y*111.0-p.x*46.0-width*28.0);
     diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086)*(1.0-bibCoverage);
+    podmuchRelief=(thread*.00018+legStitch*.00026+armStitch*.00026+
+      kneeFold*knee*.00125+hipFold*hip*.0011)*(1.0-bibCoverage);
+    podmuchRoughness=mix(.85+thread*.07,.60,bibCoverage);
     float collar=smoothstep(1.456,1.477,p.y)*(1.0-smoothstep(.069,.087,width));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.035,.039),collar*.86);`,
   shell:`
@@ -149,7 +153,9 @@ const finishCode={
     float lowerEdge=p.y-(1.587+.42*abs(p.x));
     float rim=1.0-smoothstep(.002,.009,abs(lowerEdge));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.04,.055,.062),rim*.79);
-    diffuseColor.rgb*=1.0+.14*(1.0-smoothstep(.002,.004,abs(lowerEdge-.010)));`,
+    diffuseColor.rgb*=1.0+.14*(1.0-smoothstep(.002,.004,abs(lowerEdge-.010)));
+    podmuchRelief=.0006*rim;
+    podmuchRoughness=.29+.12*rim;`,
   rubber:`
     vec3 p=podmuchRest;
     float boot=1.0-smoothstep(.22,.29,p.y);
@@ -159,7 +165,12 @@ const finishCode={
     if(podmuchTeamLivery<0.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.06,.10,.16),boot);
     diffuseColor.rgb*=1.0+(seam*.66+mix(.34,-.25,tread)*sidewall)*boot;
     float stronger=inkBox(vec2(p.x,p.y),vec2(.041,.161),vec2(.030,.012),.003);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.53,.57),stronger*boot*.83);`
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.53,.57),stronger*boot*.67);
+    float latchA=(1.0-smoothstep(.009,.013,abs(p.x-.028)))*smoothstep(.145,.158,p.y);
+    float latchB=(1.0-smoothstep(.009,.013,abs(p.x-.091)))*smoothstep(.123,.138,p.y);
+    podmuchMetal=.58*max(latchA,latchB)*boot;
+    podmuchRoughness=mix(.72,.31,podmuchMetal/.58);
+    podmuchRelief=.00055*seam+.0003*tread*sidewall;`
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
@@ -190,9 +201,14 @@ function finishMaterial(material,outfit) {
     shader.vertexShader='varying vec3 podmuchRest;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\npodmuchRest=position;'
     );
-    shader.fragmentShader=restCoordinates+'\n'+shader.fragmentShader.replace(
-      '#include <color_fragment>',`#include <color_fragment>\n{${finishCode[kind]}}`
-    );
+    shader.fragmentShader=restCoordinates+reliefFunction+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float podmuchRelief=0.0,podmuchRoughness=roughness,podmuchMetal=metalness;
+        {${finishCode[kind]}}
+      `)
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,podmuchRelief);')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=podmuchMetal;');
   };
 }
 
@@ -320,88 +336,15 @@ function makeSky(reflections=false) {
   return sky;
 }
 
-const snowStyles=['powder','groomed','packed'];
-
-function snowTexture(style,bump) {
-  const size=256,data=new Uint8Array(size*size*4);
-  const groomed=style==='groomed',packed=style==='packed';
-  let random=21441;
-  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
-    random=(Math.imul(random,1664525)+1013904223)>>>0;
-    const u=x/size*Math.PI*2,v=y/size*Math.PI*2;
-    const grit=(random/4294967296-.5)*(packed?5:bump?17:12);
-    const drifts=Math.sin(3*u+2*v)*Math.cos(2*u-3*v);
-    const grains=Math.sin(17*u-13*v)*Math.cos(11*u+21*v);
-    const groove=(.5+.5*Math.cos(32*u+.08*Math.sin(2*v)))**2;
-    const packedLines=(.5+.5*Math.cos(56*u+.7*Math.cos(v)))**5;
-    const relief=groomed?groove*42+grains*2:packed?packedLines*9:drifts*26+grains*10;
-    const tint=groomed?247-groove*16+drifts*2:packed?242-packedLines*5:235+drifts*7+grains*4;
-    const luminance=bump?126+grit+relief:tint+grit;
-    const i=(y*size+x)*4;
-    data.set([luminance-(bump?0:packed?3:2),luminance,Math.min(255,luminance+(bump?0:3)),255],i);
-  }
-  const map=new DataTexture(data,size,size,RGBAFormat);
-  map.wrapS=map.wrapT=RepeatWrapping;
-  map.generateMipmaps=true;
-  map.magFilter=LinearFilter;
-  map.minFilter=LinearMipmapLinearFilter;
-  map.colorSpace=bump?'':SRGBColorSpace;
-  map.needsUpdate=true;
-  return map;
-}
-
-function materialSet() {
-  const shared={vertexColors:true,side:DoubleSide,roughness:.78};
-  const snowMaterials=snowStyles.map((style,i)=>new MeshStandardMaterial({
-    ...shared,map:snowTexture(style,false),bumpMap:snowTexture(style,true),
-    roughness:[.94,.74,.58][i],bumpScale:[.125,.16,.042][i],envMapIntensity:i===2?.39:i===1?.32:.21
-  }));
+function materialSet(detail,shadows) {
+  const snow=kind=>makeSnowMaterial(kind,detail,shadows);
   return [
-    new MeshStandardMaterial({...shared,envMapIntensity:.43}),
-    snowMaterials[0],snowMaterials[1],
-    new MeshStandardMaterial({...shared,roughness:1,envMapIntensity:.15}),
-    new MeshStandardMaterial({...shared,emissive:0xffb362,emissiveIntensity:.04,roughness:.54}),
-    snowMaterials[2]
+    makeSceneryMaterial(),
+    snow('powder'),snow('groomed'),
+    makeMountainMaterial(),
+    new MeshStandardMaterial({vertexColors:true,side:DoubleSide,emissive:0xffb362,emissiveIntensity:.04,roughness:.54}),
+    snow('packed'),snow('ice')
   ];
-}
-
-function addSkiContact(material,contact,normal,landingShadow) {
-  material.customProgramCacheKey=()=>'podmuch-ski-contact';
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.podmuchContact={value:contact};
-    shader.uniforms.podmuchSurface={value:normal};
-    shader.uniforms.podmuchLandingShadow={value:landingShadow};
-    shader.vertexShader='varying vec3 podmuchGround;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\npodmuchGround=position;'
-    );
-    shader.fragmentShader=`
-      varying vec3 podmuchGround;
-      uniform vec4 podmuchContact;
-      uniform vec4 podmuchSurface;
-      uniform vec4 podmuchLandingShadow;
-    `+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      vec2 g=podmuchGround.xz;
-      float powderPatch=sin(dot(g,vec2(.21,.34)))*cos(dot(g,vec2(.34,-.19)));
-      float drift=sin(dot(g,vec2(.081,-.39))+.6*sin(g.x*.12));
-      diffuseColor.rgb*=1.0+.022*powderPatch+.013*drift;
-    `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
-      vec3 gap=podmuchGround-podmuchContact.xyz;
-      float surfaceWeight=1.0-smoothstep(.038,.24,abs(gap.y-gap.x*podmuchSurface.x));
-      float stride=podmuchSurface.y;
-      vec2 left=vec2((gap.x+stride)/1.05,(gap.z+.27)/.143);
-      vec2 right=vec2((gap.x-stride)/1.05,(gap.z-.27)/.143);
-      float underSkis=max(exp(-dot(left,left)*1.55),exp(-dot(right,right)*1.55));
-      float underJumper=exp(-dot(gap.xz,gap.xz)*1.35)*.29;
-      float contactShade=1.0-(underSkis*.31+underJumper*.21)*podmuchContact.w*surfaceWeight;
-      if(podmuchLandingShadow.w>0.0) {
-        vec2 footprint=(podmuchGround.xz-podmuchLandingShadow.xz)/vec2(1.48,.78);
-        float shadow=exp(-2.0*dot(footprint,footprint))*podmuchLandingShadow.w;
-        contactShade*=1.0-shadow;
-      }
-      reflectedLight.indirectDiffuse*=contactShade;
-      reflectedLight.directDiffuse*=mix(1.0,contactShade,.58);
-    `);
-  };
 }
 
 const palette=new Map();
@@ -419,7 +362,7 @@ function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
     if(face.motion) continue;
-    const type=clamp(face.material,0,5),x=face.list[0][0],z=face.list[0][2];
+    const type=clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
     const key=nearby?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
@@ -431,15 +374,16 @@ function worldGroups(faces) {
   return groups.values();
 }
 
-function writer(count,dynamic=false) {
+function writer(count,dynamic=false,scenery=false) {
   const geometry=new BufferGeometry();
   const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3);
-  const uv=new Float32Array(count*2);
-  const skiTop=dynamic?new Float32Array(count):null;
+  const uv=dynamic?new Float32Array(count*2):null;
+  const surfaceKind=dynamic||scenery?new Uint8Array(count):null;
   const descriptors=[
-    ['position',position,3],['normal',normal,3],['color',color,3],['uv',uv,2]
+    ['position',position,3],['normal',normal,3],['color',color,3]
   ];
-  if(skiTop) descriptors.push(['skiTop',skiTop,1]);
+  if(uv) descriptors.push(['uv',uv,2]);
+  if(surfaceKind) descriptors.push(['surfaceKind',surfaceKind,1]);
   const buffers=descriptors.map(([name,data,size])=>{
     const buffer=new BufferAttribute(data,size);
     if(dynamic) buffer.setUsage(DynamicDrawUsage);
@@ -449,15 +393,18 @@ function writer(count,dynamic=false) {
   function write(faces) {
     let n=0;
     for(const face of faces) {
-      const {list,normals}=face,c=colorOf(face.color);
+      const {list,normals,texcoords}=face,c=colorOf(face.color);
       for(let i=1;i<list.length-1;i++) {
         const unit=triangleNormal(list[0],list[i],list[i+1]);
         for(const j of [0,i,i+1]) {
           if(n>=count) throw new Error('Przekroczono bufor geometrii sprzętu.');
           position.set(list[j],n*3);normal.set(normals?.[j]||unit,n*3);
           color[n*3]=c.r;color[n*3+1]=c.g;color[n*3+2]=c.b;
-          uv[n*2]=list[j][2]*.27;uv[n*2+1]=list[j][0]*.35;
-          if(skiTop) skiTop[n]=face.material===7?1:0;
+          if(uv) {
+            uv[n*2]=texcoords?.[j][0]??0;
+            uv[n*2+1]=texcoords?.[j][1]??0;
+          }
+          if(surfaceKind) surfaceKind[n]=dynamic?Math.max(0,face.material-5):face.finish??0;
           n++;
         }
       }
@@ -475,18 +422,34 @@ function writer(count,dynamic=false) {
 }
 
 function equipmentMaterial() {
-  const material=new MeshStandardMaterial({
-    vertexColors:true,side:DoubleSide,roughness:.56,metalness:.09,envMapIntensity:.63
+  const material=new MeshPhysicalMaterial({
+    vertexColors:true,side:DoubleSide,roughness:.59,metalness:.08,envMapIntensity:.76,
+    clearcoat:.69,clearcoatRoughness:.19
   });
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute float skiTop;\nvarying float lacquer;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nlacquer=skiTop;'
+    shader.vertexShader='attribute float surfaceKind;\nvarying float kitKind;\nvarying vec2 skiUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=uv;'
     );
-    shader.fragmentShader='varying float lacquer;\n'+shader.fragmentShader.replace(
-      '#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.20,lacquer);'
-    ).replace(
-      '#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,.19,lacquer);'
-    );
+    shader.fragmentShader='varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float lacquer=1.0-smoothstep(.2,.6,abs(kitKind-2.0));
+        float metalEdge=smoothstep(2.5,3.0,kitKind);
+        float bindingMask=1.0-smoothstep(.2,.6,abs(kitKind-1.0));
+        float weave=skiUV.x*173.0+skiUV.y*27.0;
+        float grain=sin(weave)*sin(skiUV.y*91.0)*(1.0-smoothstep(.66,3.75,fwidth(weave)));
+        diffuseColor.rgb*=1.0+grain*lacquer*.073;
+      `)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.23+.06*grain,lacquer);
+        roughnessFactor=mix(roughnessFactor,.32,max(metalEdge,bindingMask*.72));
+      `)
+      .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+        metalnessFactor=mix(metalnessFactor,.16,lacquer);
+        metalnessFactor=mix(metalnessFactor,.67,max(metalEdge,bindingMask*.61));
+      `)
+      .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+        material.clearcoat*=lacquer;
+      `);
   };
   return material;
 }
@@ -551,7 +514,7 @@ function makeCrowd(faces,scene) {
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
-export async function create({faces,asset,reference,lamps,terrain}) {
+export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -594,19 +557,18 @@ export async function create({faces,asset,reference,lamps,terrain}) {
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
-  const materials=materialSet();
-  const snowMaterials=[materials[1],materials[2],materials[5]];
-  const maxAnisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
-  const contact=new Vector4(),surface=new Vector4(),landingShadow=new Vector4();
+  const snow=makeSnowDetail(renderer.capabilities.maxTextureSize,
+    Math.max(1,renderer.capabilities.getMaxAnisotropy()),invalidate);
+  const shadows={contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const materials=materialSet(snow.sample,shadows);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
-  for(const snow of snowMaterials) addSkiContact(snow,contact,surface,landingShadow);
   function setWorld(nextFaces,nextLamps) {
     renderer.shadowMap.needsUpdate=true;
     for(const {chunk} of world) {scene.remove(chunk);chunk.geometry.dispose();}
     world=[];
     crowd?.dispose();
     for(const {type,nearby,detail,list,count} of worldGroups(nextFaces)) {
-      const draw=writer(count);
+      const draw=writer(count,false,type===0);
       draw.write(list);
       const chunk=new Mesh(draw.geometry,materials[type]);
       chunk.castShadow=nearby&&type===0&&!detail;
@@ -664,14 +626,12 @@ export async function create({faces,asset,reference,lamps,terrain}) {
       key.shadow.map?.dispose();
       key.shadow.map=null;
       key.shadow.mapSize.set(size,size);
-      const anisotropy=Math.min(maxAnisotropy,[1,4,8][currentQuality]??1);
-      for(const snow of snowMaterials) for(const map of [snow.map,snow.bumpMap]) {
-        if(map.anisotropy!==anisotropy) {map.anisotropy=anisotropy;map.needsUpdate=true;}
-      }
+      snow.setProfile(currentQuality);
       for(const material of materials) material.needsUpdate=true;
     }
-    const panorama=settings.view===2,extent=panorama?164*hill.scale:65;
-    if(settings.view===6) key.target.position.fromArray(aim);
+    const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
+    const extent=panorama?164*hill.scale:close?(currentQuality===2?44:54):70;
+    if(hill.view===6) key.target.position.fromArray(aim);
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
@@ -704,19 +664,25 @@ export async function create({faces,asset,reference,lamps,terrain}) {
       other.update(podium[i].rig,podium[i].appearance);
     }
     for(let i=podium.length;i<podiumAthletes.length;i++) podiumAthletes[i].model.visible=false;
-    const groundAmount=actor.hidden?0:actor.state==='flight'?clamp(1-(actor.tick-actor.flightStart)*8,0,1):1;
-    contact.set(actor.x,actor.y,actor.z,groundAmount);
+    const grounded=actor.state==='flight'?clamp(1-(actor.tick-actor.flightStart)*8,0,1):1;
+    const groundAmount=actor.hidden||!rig?.skiContacts||actor.ceremony||actor.exitAge!==undefined?0:grounded;
+    shadows.contact.set(actor.x,Math.tan(rig?.angle??0),actor.z,groundAmount);
+    if(groundAmount) {
+      for(let i=0;i<2;i++) {
+        const path=rig.skiContacts[i];
+        shadows.skis[i].set(path.x,path.y,path.z,path.angle);
+      }
+    }
     const finalApproach=actor.state==='flight'?clamp(1-(actor.landCountdown??Infinity)/.95,0,1):0;
     const touchdown=actor.state==='outrun'?clamp(1-(actor.tick-actor.outStart)/.20,0,1):0;
-    landingShadow.set(actor.x,0,actor.z,Math.max(finalApproach,touchdown)*.41);
-    if(rig?.joints) surface.set(Math.tan(rig.angle),(rig.joints.bootR[0][0]-rig.joints.bootL[0][0])*.5,0,0);
+    shadows.landing.set(actor.x,0,actor.z,Math.max(finalApproach,touchdown)*.32);
     dynamic.write(kitFaces);
     if(hill.overlays.some((faces,i)=>faces[0]!==previousOverlays[i]?.first||faces.length!==previousOverlays[i]?.length)) {
       overlayBuffer.write(hill.overlays.flat());
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact);
+    particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0);
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
     if(useEffects) {
@@ -742,9 +708,8 @@ export async function create({faces,asset,reference,lamps,terrain}) {
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
-    for(const material of materials) {
-      material.map?.dispose();material.bumpMap?.dispose();material.dispose();
-    }
+    snow.dispose();
+    for(const material of materials) material.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();
   }};
