@@ -270,7 +270,7 @@ def frame_and_straps(p):
 
 def lens_tint(p):
     t=np.clip((p[:,1]-1.661)/.073,0,1)[:,None]
-    return color(21,35,57)*(1-t)+color(89,149,181)*t
+    return color(13,27,68)*(1-t)+color(52,139,225)*t
 
 
 surface(face_shape,[[-.079,.18],[1.429,1.81],[-.102,.102]],.008,skin,face_tint,face_weights)
@@ -280,8 +280,12 @@ surface(lens,[[.078,.165],[1.644,1.74],[-.100,.10]],.0095,goggles,lens_tint,"hea
 for tag in "LR":
     a,b=rig["hand"+tag]
     z=a[2]
+    side=-1 if tag=="L" else 1
     def glove(p):
-        return tapered(p,a,b,.046,.030,.89)
+        palm=tapered(p,a,b,.042,.031,.85)
+        thumb=tapered(p,[.036,.878,z], [.062,.847,z-side*.015],.020,.011,.91)
+        cuff=ellipsoid(p,[.015,.907,z+side*.004],[.043,.025,.044])
+        return union(union(palm,thumb,.015),cuff,.013)
     surface(glove,[[-.06,.093],[.79,.97],[z-.086,z+.092]],.013,rubber,color(24,31,42),"hand"+tag)
     a,b=rig["boot"+tag]
     z=a[2]
@@ -289,13 +293,20 @@ for tag in "LR":
         sole=box(p,[.045,.045,z],[.160,.015,.054],.014)
         foot=ellipsoid(p,[.070,.092,z],[.143,.049,.054])
         cuff=ellipsoid(p,[-.026,.146,z],[.075,.066,.051])
-        return union(sole,union(foot,cuff,.036),.020)
+        upper=union(foot,cuff,.036)
+        for x,y,width in [(.028,.159,.049),(.091,.136,.042)]:
+            buckle=box(p,[x,y,z],[.010,.012,width],.005)
+            upper=union(upper,buckle,.009)
+        return union(sole,upper,.020)
     def boot_tint(p):
-        dark=np.broadcast_to(color(26,36,49),(len(p),3)).copy()
-        dark[p[:,1]<.059]=color(11,18,30)
-        trim=(np.abs(p[:,0]-.044)<.016)&(p[:,1]>.117)
-        dark[trim]=color(185,194,197)
-        return dark
+        x,y,lateral=p.T
+        upper=np.broadcast_to(color(229,231,227),(len(p),3)).copy()
+        upper[y<.062]=color(21,29,38)
+        upper[(x<-.052)&(y>.115)]=color(106,119,130)
+        buckles=((np.abs(x-.028)<.011)&(y>.147))|((np.abs(x-.091)<.011)&(y>.125))
+        upper[buckles]=color(46,57,66)
+        upper[buckles&(np.abs(lateral-z)<.012)]=color(155,168,177)
+        return upper
     surface(boot,[[-.13,.23],[.024,.222],[z-.062,z+.062]],.010,rubber,boot_tint,"boot"+tag)
 
 buffer=bytearray()

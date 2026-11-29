@@ -22,6 +22,9 @@ assert(neckIndex>=0);
 const skinIndices=skin.geometry.getAttribute('skinIndex');
 const skinWeights=skin.geometry.getAttribute('skinWeight');
 assert(skinIndices.array.some((index,i)=>index===neckIndex&&skinWeights.array[i]>.5));
+const cloth=parts.find(part=>part.material.name.startsWith('Kombinezon')).material;
+const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+cloth.onBeforeCompile(shader);
 const elements=new Map();
 const document={activeElement:null,querySelector:()=>null,createElement:()=>({setAttribute(){},getContext:()=>null}),getElementById(id){
   if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>({setTransform(){}}),style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});
@@ -82,8 +85,17 @@ s.runout={...s.runout,plow:false,brakeSide:1,brakeRange:30};
 while(s.state==='outrun'&&s.brake<.68) simulate(step);
 if(s.state!=='outrun'||Math.abs(s.yaw)<.35) throw Error('Hamowanie bokiem');
 capturePose('hamowanie bokiem');
+s.runout={...s.runout,plow:true};
+s.yaw=0;
+if(jumperPose(s).spread>=0) throw Error('Narty podczas hamowania pługiem rozchodzą się dziobami');
+capturePose('hamowanie pługiem');
 shots;
 `,context);
+update(shots[0].rig,{livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7'});
+assert.equal(shader.uniforms.podmuchTeamLivery.value,1);
+assert.deepEqual(shader.uniforms.podmuchBib.value.toArray(),[27,0]);
+update(shots[0].rig,{livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7',bibNumber:16,yellowBib:true});
+assert.deepEqual(shader.uniforms.podmuchBib.value.toArray(),[16,1]);
 const vertex=new Vector3();
 for(const {name,rig,skis} of shots) {
   assert.equal(Object.keys(rig.joints).length,bindings.size);
@@ -102,4 +114,4 @@ for(const {name,rig,skis} of shots) {
   assert(dims.every(v=>v>.16&&v<2.45),`${name}: ${dims}`);
   console.log(name, dims.map(v=>v.toFixed(2)).join(' × '));
 }
-console.log('Osadzony GLB, 15 kości, 6 ujęć pozy.');
+console.log('Osadzony GLB, 15 kości, 7 ujęć pozy.');

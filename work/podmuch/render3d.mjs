@@ -21,9 +21,12 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
   return out.makeBasis(right,axis,across);
 }
 
+const wordmarkMasks=[0b111100111001111,0b101101110101101,0b111101101101111,0b101101110101101,0b111010010010111,
+  0,0b111001111100111,0b111101101101111,0b111001111100111,0b111001001001001];
 const restCoordinates=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex;
   uniform vec2 podmuchBib;
+  uniform float podmuchTeamLivery;
   float inkBox(vec2 p,vec2 center,vec2 extent,float roundness) {
     vec2 q=abs(p-center)-extent+roundness;
     float sd=length(max(q,0.0))+min(max(q.x,q.y),0.0)-roundness;
@@ -42,6 +45,15 @@ const restCoordinates=`varying vec3 podmuchRest;
       n=max(n,bit*inkBox(p,center,extent,.003));
     }
     return n;
+  }
+  float teamWordmark(vec2 p) {
+    vec2 pixel=floor(vec2((p.x+.097)/.005, (1.393-p.y)/.004));
+    if(pixel.x<0.0||pixel.x>=39.0||pixel.y<0.0||pixel.y>=5.0) return 0.0;
+    float letter=floor(pixel.x/4.0),col=mod(pixel.x,4.0);
+    if(col>=3.0) return 0.0;
+    float mask=0.0;
+    ${wordmarkMasks.map((bits,i)=>`if(letter==${i}.0) mask=${bits}.0;`).join('\n')}
+    return mod(floor(mask/exp2(14.0-(pixel.y*3.0+col))),2.0);
   }`;
 const finishCode={
   cloth:`
@@ -52,6 +64,18 @@ const finishCode={
     vec3 tint=mix(podmuchLegs,podmuchSuit,upper);
     float pattern=.23+.77*clamp(dot(diffuseColor.rgb,vec3(.26,.56,.18))/max(.004,dot(base,vec3(.26,.56,.18))),0.0,1.47);
     diffuseColor.rgb=tint*pattern;
+    if(podmuchTeamLivery>0.5) {
+      float shoulderEdge=p.y+.53*p.x-1.249;
+      float shoulderWidth=smoothstep(.174,.212,width);
+      float thighEdge=width-(.172+.105*(.92-p.y)-.17*p.x);
+      float legLength=smoothstep(.13,.20,p.y)*(1.0-smoothstep(.94,1.02,p.y));
+      float shoulderPanel=smoothstep(-.004,.004,shoulderEdge)*shoulderWidth;
+      float sidePanel=smoothstep(-.005,.007,thighEdge)*legLength;
+      float piping=max((1.0-smoothstep(.002,.006,abs(shoulderEdge)))*shoulderWidth,
+        (1.0-smoothstep(.002,.006,abs(thighEdge)))*legLength);
+      diffuseColor.rgb=mix(podmuchLegs,podmuchSuit,max(shoulderPanel,sidePanel))*pattern;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.65,.63),piping*.91);
+    }
     vec2 panel=vec2(p.x>0.0?-p.z:p.z,p.y);
     float bib=inkBox(panel,vec2(0,1.286),vec2(.136,.117),.026);
     float torsoSide=smoothstep(.055,.091,abs(p.x));
@@ -70,6 +94,14 @@ const finishCode={
     vec3 bibColor=mix(vec3(.78,.83,.86),vec3(.94,.65,.027),podmuchBib.y);
     vec3 canvasColor=mix(bibColor,vec3(.06,.12,.19),max(bar*.68,number));
     canvasColor=mix(canvasColor,vec3(.55,.038,.052),badge);
+    if(podmuchTeamLivery>0.5&&bibCoverage>0.0) {
+      float stroke=panel.y-.27*panel.x;
+      float ribbon=inkBox(vec2(panel.x,stroke),vec2(0,1.185),vec2(.14,.014),.004);
+      float aqua=inkBox(vec2(panel.x,stroke),vec2(0,1.164),vec2(.14,.004),.002);
+      canvasColor=mix(bibColor,podmuchSuit,ribbon);
+      canvasColor=mix(canvasColor,vec3(.027,.63,.60),aqua);
+      canvasColor=mix(canvasColor,vec3(.012,.024,.043),max(teamWordmark(panel),number));
+    }
     canvasColor*=1.0-seam*.24;
     diffuseColor.rgb=mix(diffuseColor.rgb,canvasColor,bibCoverage);
     float legJoin=width-.189-abs(p.x)*.29;
@@ -107,6 +139,11 @@ const finishCode={
     float piping=1.0-smoothstep(.0015,.0045,abs(canopy-.0265));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.020,.044,.09),stripe);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.022,.044),piping);
+    if(podmuchTeamLivery>0.5) {
+      float diagonal=p.y-(1.684+.52*p.x);
+      float flash=(1.0-smoothstep(.012,.017,abs(diagonal)))*smoothstep(.061,.084,canopy);
+      diffuseColor.rgb=mix(podmuchHelmet,podmuchSuit,flash);
+    }
     float notch=inkBox(vec2(p.x,canopy),vec2(-.017,.060),vec2(.029,.009),.006);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.042,.06,.085),notch*smoothstep(1.769,1.797,p.y));
     float lowerEdge=p.y-(1.587+.42*abs(p.x));
@@ -119,6 +156,7 @@ const finishCode={
     float seam=1.0-smoothstep(.001,.004,abs(p.y-.066-abs(p.x)*.038));
     float sidewall=smoothstep(.036,.044,p.y)*(1.0-smoothstep(.054,.062,p.y));
     float tread=smoothstep(.42,.70,sin(p.x*225.0+p.y*47.0));
+    if(podmuchTeamLivery<0.5) diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.06,.10,.16),boot);
     diffuseColor.rgb*=1.0+(seam*.66+mix(.34,-.25,tread)*sidewall)*boot;
     float stronger=inkBox(vec2(p.x,p.y),vec2(.041,.161),vec2(.030,.012),.003);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.53,.57),stronger*boot*.83);`
@@ -148,6 +186,7 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchHelmet={value:outfit.helmet};
     shader.uniforms.podmuchFlex={value:outfit.flex};
     shader.uniforms.podmuchBib={value:outfit.bib};
+    shader.uniforms.podmuchTeamLivery=outfit.team;
     shader.vertexShader='varying vec3 podmuchRest;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\npodmuchRest=position;'
     );
@@ -166,7 +205,7 @@ function rigAthlete(model,ownMaterials=false) {
   const a=new Vector3(),b=new Vector3(),right=new Vector3(),axis=new Vector3(),across=new Vector3();
   const matrix=new Matrix4(),stretch=new Matrix4();
   const prepared=new Set();
-  const outfit={suit:new Color('#ac2027'),legs:new Color('#15263a'),helmet:new Color('#e8ecf4'),flex:new Vector3(),bib:new Vector2(1,0)};
+  const outfit={suit:new Color('#ac2027'),legs:new Color('#15263a'),helmet:new Color('#e8ecf4'),flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
   const worn={};
   model.traverse(object=>{
     if(object.isMesh) {
@@ -199,7 +238,8 @@ function rigAthlete(model,ownMaterials=false) {
       if(style[key]===worn[key]) continue;
       outfit[key].set(style[key]);worn[key]=style[key];
     }
-    outfit.bib.set(style?.bibNumber??1,style?.yellowBib?1:0);
+    outfit.team.value=style?.livery==='team27'?1:0;
+    outfit.bib.set(style?.bibNumber??(outfit.team.value?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;
     outfit.flex.set(bend(hipL,kneeL,joints.shinL[1]),bend(hipR,kneeR,joints.shinR[1]),
       .5*(bend(kneeL,hipL,shoulder)+bend(kneeR,hipR,shoulder)));
