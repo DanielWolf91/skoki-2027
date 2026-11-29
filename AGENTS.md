@@ -2,6 +2,7 @@
 
 - Rozpoczynaj pracę od aktualnej wersji repozytorium `DanielWolf91/skoki-2027`.
 - Przy tworzeniu gier przeglądarkowych i zmianach w grafice, fizyce, efektach, sterowaniu lub wydajności używaj skilla `gry-przegladarkowe` z `.agents/skills/gry-przegladarkowe/SKILL.md`.
+- Przy projektowaniu, wymianie i optymalizacji tekstur HD, map PBR i atlasów używaj skilla `tekstury-wysokiej-rozdzielczosci` z `.agents/skills/tekstury-wysokiej-rozdzielczosci/SKILL.md`.
 - W zadaniach dotyczących techniki skoku, fizyki, skoczni, punktacji lub zasad zawodów używaj skilla `skoki-narciarskie` z `.agents/skills/skoki-narciarskie/SKILL.md`.
 - Po każdej ukończonej zmianie w grze zapisz ją w commicie i wyślij do tego repozytorium, zgodnie ze wskazówkami użytkownika dla danego zadania.
 - Jeżeli zmiana ma trafić do gry na GitHub Pages, zbuduj grę, uruchom testy i dołącz zaktualizowany `index.html` w głównym katalogu. Instrukcja budowania jest w `README.md`. Sprawdź wynik publikacji.
