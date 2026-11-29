@@ -1948,13 +1948,14 @@ function updateConditions() {
     stage.dataset.renderer=gpu?.usesRig?'full':'fallback';
   }
 }
-const cameraDefaults={view:0,zoom:100,height:0,angle:0,quality:1};
+const cameraDefaults={view:0,zoom:100,height:0,angle:0,quality:1,adaptive:false};
 let cameraSettings={...cameraDefaults};
 try {
   const saved=stored('podmuch-camera',null);
   if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,180],['quality',0,2]]) {
     if(Number.isFinite(saved[key])) cameraSettings[key]=Math.round(clamp(saved[key],min,max));
   }
+  if(typeof saved?.adaptive==='boolean') cameraSettings.adaptive=saved.adaptive;
 } catch {}
 let jumpingView=cameraSettings.view===6?0:cameraSettings.view;
 function saveCamera() {
@@ -2268,12 +2269,12 @@ for(let i=0;i<420;i++) {
     for(const face of trees) towerInrun.push({...face,list:face.list.map(([x,y,z])=>[x,y-drop,z])});
   }
 }
-function beam(p,q,r,colors) {
+function beam(p,q,r,colors,into=mesh) {
   const axis=normalize(subtract(q,p)), across=normalize(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])), up=cross(across,axis);
   const corners=center=>[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>center.map((n,i)=>n+r*(u*across[i]+v*up[i])));
   const a=corners(p),b=corners(q);
   const finish=paletteFinish.get(colors)??0;
-  for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3],mesh,0,null,finish);
+  for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3],into,0,null,finish);
 }
 const lampPositions=[];
 for(const [x,z] of [[-92,4.2],[-60,-4.5],[-32,5],[-9,-6],[75,-24],[124,28],[168,-33],[195,34],[224,-31]]) {
@@ -2520,28 +2521,34 @@ for(const side of [-1,1]) for(let x=180;x<275;x+=2) {
   const p=(x,z)=>[x,snowfield(x,z)+.068,z];
   face([p(x,z),p(x+2,z),p(x+2,edge),p(x,edge)],x%6===0?'#c1cbd0':'#c5cfd4');
 }
+const hillsideHouseStart=hillsideInrun.length,towerHouseStart=towerInrun.length;
 startHouse(hillsideInrun,false);
 startHouse(towerInrun,true);
 
 const summits=[[-560,535,145,180,260],[-451,-655,220,230,210],[-61,800,240,190,240],[133,-830,226,280,158],[458,460,181,165,155],[718,342,220,183,166],[946,110,223,155,183],[515,-414,165,163,163],[841,-523,254,217,157],[1004,530,188,170,245],[1040,-790,238,193,185],[-825,139,201,220,170]];
 const alpineSummits=[[-480,379,265,184,222],[-216,509,322,139,192],[35,633,294,141,175],[281,495,335,172,179],
   [583,389,249,188,209],[817,502,275,175,204],[-368,-520,191,170,186],[130,-648,241,220,196],[627,-491,212,184,190]];
-function backgroundTerrain(x,z,alpine=false) {
+const uplandSummits=[[-480,330,92,275,170],[-195,383,132,235,240],[225,460,104,269,195],[528,416,117,320,192],
+  [-210,-383,109,273,246],[144,-312,93,286,181],[583,-399,129,335,215],[855,80,105,315,290]];
+const nordicSummits=[[-340,370,183,315,202],[84,490,210,323,220],[422,471,138,410,212],
+  [-347,-367,153,321,180],[74,-473,133,323,229],[541,-489,123,357,244],[967,110,74,374,290]];
+const venueSummits={alpine:alpineSummits,upland:uplandSummits,nordic:nordicSummits};
+function backgroundTerrain(x,z,setting='default') {
   const edgeX=clamp(x,-132,308),edgeZ=clamp(z,-132,132);
   const outer=Math.hypot(x-edgeX,z-edgeZ);
   const base=baseSnowfield(edgeX,edgeZ)-1.4;
   const t=clamp(outer/195,0,1),soft=t*t*(3-2*t);
   let summit=0;
-  for(const [cx,cz,elevation,spreadX,spreadZ] of (alpine?alpineSummits:summits)) {
+  for(const [cx,cz,elevation,spreadX,spreadZ] of (venueSummits[setting]??summits)) {
     const radius=Math.hypot((x-cx)/spreadX,(z-cz)/spreadZ);
-    summit=Math.max(summit,elevation*Math.exp(-1.2*radius**(alpine?1.12:1.42)));
+    summit=Math.max(summit,elevation*Math.exp(-1.2*radius**(setting==='alpine'?1.12:1.42)));
   }
   const contours=Math.sin(x*.026+z*.013)*5+Math.sin(z*.034-x*.009)*6+Math.cos(x*.074+z*.055)*3.8;
-  return mix(base,-91+summit+contours,soft);
+  return mix(base,-91+summit+contours*(setting==='upland'?.58:1),soft);
 }
-function buildMountains(into,alpine=false) {
+function buildMountains(into,setting='default') {
   const vertices=new Map();
-  const ground=(x,z)=>backgroundTerrain(x,z,alpine);
+  const ground=(x,z)=>backgroundTerrain(x,z,setting);
   const vertex=(x,z)=>{
     const key=`${x},${z}`;
     if(!vertices.has(key)) {
@@ -2554,13 +2561,16 @@ function buildMountains(into,alpine=false) {
     if(x>=-132&&x+34<=308&&z>=-132&&z+34<=132) continue;
     const patch=[vertex(x,z),vertex(x+34,z),vertex(x+34,z+34),vertex(x,z+34)];
     const elevation=patch.reduce((sum,v)=>sum+v.position[1],0)/4;
-    const tone=alpine?(elevation>112?'#e1e9ef':elevation>2?'#98aab8':'#b3c5cf'):
+    const tone=setting==='alpine'?(elevation>112?'#e1e9ef':elevation>2?'#98aab8':'#b3c5cf'):
+      setting==='upland'?(elevation>10?'#869c98':'#9eafb0'):
+      setting==='nordic'?(elevation>49?'#d5e1e8':elevation>-22?'#91a8b1':'#abc3cf'):
       elevation>16?'#c0cbd3':elevation>-43?'#aebfc9':'#c0cdd5';
     face(patch.map(v=>v.position),tone,into,3,patch.map(v=>v.normal));
   }
 }
 const mountainsStart=mesh.length;
 buildMountains(mesh);
+const mountainsEnd=mesh.length;
 {
   const beforeTown=seed;
   seed=72931;
@@ -2863,26 +2873,204 @@ function updateEventScreens(result=null) {
     }
   }
 }
-const alpineMountains=[];
 const venueSeats={
   zakopane:[['#d34952','#a42f3d','#792730'],['#edf1f4','#d4dfe6','#b5c1cb'],['#c73746','#9e2836','#852e38']],
-  planica:[['#7ba544','#588338','#456a33'],['#408d8f','#216f78','#195868'],['#9bbd64','#78944e','#547839']]
+  planica:[['#7ba544','#588338','#456a33'],['#408d8f','#216f78','#195868'],['#9bbd64','#78944e','#547839']],
+  innsbruck:[['#e02642','#ad2036','#871b2a'],['#edf2f7','#c4d1dc','#aeb9c7'],['#df3b4d','#a21e33','#801b2c']],
+  willingen:[['#d6a548','#ac7c2e','#906c2c'],['#24638e','#224e74','#1b3558'],['#e5d2a5','#c4ac7a','#a38c60']],
+  vikersund:[['#b73848','#872334','#611b2a'],['#264b73','#1b385b','#182a47'],['#dae7f0','#adbfcf','#90a1b2']]
 };
+const landscapeStyle={planica:'alpine',innsbruck:'alpine',willingen:'upland',vikersund:'nordic'};
+const venueLandscapes=new Map();
+function venueLandscape(setting) {
+  if(venueLandscapes.has(setting)) return venueLandscapes.get(setting);
+  const landscape=[];
+  buildMountains(landscape,setting);
+  if(setting!=='alpine') {
+    let seed=43491;
+    const sample=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<350;i++) {
+      const x=-163+sample()*795,z=(174+sample()*315)*(i%2?-1:1);
+      const y=backgroundTerrain(x,z,setting)-.48,h=4+sample()*6;
+      for(const [offset,rise,width,color] of [[.12,.70,.16,'#607e78'],[.39,.67,.122,'#708d86']]) {
+        const radius=h*width,base=y+h*offset,tip=[x+.21,base+h*rise,z];
+        const b=[[x-radius,base,z],[x,base,z-radius],[x+radius,base,z],[x,base,z+radius]];
+        for(let j=0;j<4;j++) face([b[j],b[(j+1)%4],tip],color,landscape);
+      }
+    }
+  }
+  venueLandscapes.set(setting,landscape);
+  return landscape;
+}
 function venueFaces(hill,inrun) {
   const seats=venueSeats[hill.id];
   if(!seats) return [...mesh,...inrun];
-  const alpine=hill.id==='planica';
-  if(alpine&&!alpineMountains.length) buildMountains(alpineMountains,true);
   const stands=mesh.slice(standsStart,standsEnd);
   const colors=new Map(seating.flatMap((row,i)=>row.map((old,j)=>[old,seats[i][j]])));
   for(let i=0;i<stands.length;i++) {
     const color=colors.get(stands[i].color);
     if(color) stands[i]={...stands[i],color};
   }
-  return [...mesh.slice(0,standsStart),...stands,...mesh.slice(standsEnd,mountainsStart),
-    ...(alpine?alpineMountains:mesh.slice(mountainsStart,townEnd)),...mesh.slice(townEnd),...inrun];
+  const style=landscapeStyle[hill.id];
+  const backdrop=style?venueLandscape(style):mesh.slice(mountainsStart,townEnd);
+  return [...mesh.slice(0,standsStart),...stands,...mesh.slice(standsEnd,mountainsStart),...backdrop,
+    ...(hill.id==='innsbruck'?mesh.slice(mountainsEnd,townEnd):[]),...mesh.slice(townEnd),...inrun];
 }
+
+function venueLoft(x,y,z,outline,sections,finish) {
+  const rings=sections.map(([height,scale,paint])=>({
+    points:outline.map(([u,v])=>[x+u*scale,y+height,z+v*scale]),paint
+  }));
+  for(let j=1;j<rings.length;j++) {
+    const a=rings[j-1].points,b=rings[j].points,{paint}=rings[j];
+    for(let i=0;i<a.length;i++) {
+      const next=(i+1)%a.length;
+      face([a[i],a[next],b[next],b[i]],paint[i%paint.length],worldFaces,0,null,finish[j-1]);
+    }
+  }
+  face(rings.at(-1).points,'#e3edf1',worldFaces,1);
+}
+
+function viewingCanopy(start,span,side,accent) {
+  const z=side*(landingWidth(start)+6.5),width=4.8*hillWidth;
+  const posts=Math.round(span/5.5);
+  const roof=x=>terrain(x)+6.5;
+  for(let i=0;i<posts;i++) {
+    const x=start+span*i/posts,b=start+span*(i+1)/posts;
+    const p=(q,edge,h=0)=>[q,roof(q)+(edge===0?.72:0)+h,z+side*edge];
+    const foot=Math.min(terrain(x),snowfield(x,z+side*width))-.30;
+    box(x-.10,foot,z+side*width-.1,.20,roof(x)-foot,.20,steel,worldFaces);
+    beam(p(x,width,-.22),p(x,0,-.28),.105,steel,worldFaces);
+    face([p(x,0),p(b,0),p(b,width),p(x,width)],'#d9e4e9',worldFaces,1);
+    face([p(x,0,-.36),p(b,0,-.36),p(b,0),p(x,0)],accent,worldFaces);
+  }
+}
+
+function bergiselLandmarks() {
+  // The cantilever, concrete core and glazed crown establish the Bergisel silhouette.
+  const x=initialX-11.2,y=ramp(x),z=3.05;
+  const ground=snowfield(x,z)-.6;
+  box(x-2.35,ground,z-1.42,3.9,y-ground+7.4,3.8,towerConcrete,worldFaces);
+  const outline=[[-10,0],[-8.5,-2.45],[-5,-3.4],[5.7,-3.3],[10,-2.05],[12,-.1],
+    [11,1.8],[7.8,3.05],[-4.8,3.4],[-8.3,2.2]];
+  const white=['#e5ecf0','#bbcbd3','#cbd9e0'];
+  const glass=['#6d95b0','#97bcce','#56758e','#7c9fb2'];
+  venueLoft(x,y,z,outline,[[3.8,.66,white],[5.1,1,white],[7.8,1,glass],[8.38,.97,white],[8.82,.86,white]],
+    [finishes.steel,finishes.glass,finishes.steel,finishes.steel]);
+  for(const [a,b] of [[[-5,-3.4],[5.7,-3.3]],[[-4.8,3.4],[7.8,3.05]]]) {
+    for(let i=1;i<10;i++) {
+      const u=mix(a[0],b[0],i/10),v=mix(a[1],b[1],i/10);
+      box(x+u-.032,y+5.16,z+v-.044,.064,2.62,.09,steel,worldFaces);
+    }
+  }
+  const consoleEnd=x+23;
+  for(let q=x+7;q<consoleEnd;q+=2.4) {
+    const end=Math.min(consoleEnd,q+2.4);
+    const p=(a,s,h)=>[a,ramp(a)+h,2.39+s];
+    face([p(q,0,1.11),p(end,0,1.11),p(end,1.66,1.47),p(q,1.66,1.47)],'#dce6eb',worldFaces,0,null,finishes.steel);
+    beam(p(q,1.65,.28),p(q,1.65,1.42),.051,steel,worldFaces);
+  }
+  compactLabel('BERGISEL',x+2.25,y+5.02,z-3.38,[-1,0],7.2,.081,'#bb253b');
+  viewingCanopy(124*hillScale,22*hillScale,-1,'#b52c41');
+}
+
+function willingenLandmarks() {
+  const x=-49*hillScale,y=ramp(x)+8.1,span=56*hillWidth;
+  const deck=(t,edge=0)=>[x+edge,y+4.8*t*t,span*t];
+  const rope=(t,edge)=>[x+edge,y+2.0+10.1*t*t,span*t];
+  for(let i=0;i<36;i++) {
+    const a=-1+i/18,b=a+1/18;
+    face([deck(a,-.90),deck(b,-.90),deck(b,.90),deck(a,.90)],'#bac7cb',worldFaces,0,null,finishes.steel);
+    for(const side of [-1,1]) {
+      const p=t=>deck(t,side*.90).map((n,j)=>j===1?n+1.14:n);
+      beam(deck(a,side*.90),deck(b,side*.90),.091,steel,worldFaces);
+      beam(p(a),p(b),.042,steel,worldFaces);
+      beam(rope(a,side*.98),rope(b,side*.98),.074,steel,worldFaces);
+      beam(deck(a,side*.90),rope(a,side*.98),.028,steel,worldFaces);
+    }
+  }
+  const anchor=['#d7ddda','#84918c','#67736d'];
+  for(const side of [-1,1]) {
+    const z=side*span,base=snowfield(x,z)-.51;
+    box(x-2.4,base,z-1.21,4.8,Math.max(2,y-base+4.8),2.42,anchor,worldFaces,finishes.concrete);
+    for(const edge of [-1,1]) box(x+edge*1.14-.14,y+4.8,z-.15,.28,8.1,.30,steel,worldFaces);
+    beam([x-1.35,y+12.7,z],[x+1.35,y+12.7,z],.14,steel,worldFaces);
+  }
+  const hutX=initialX-4.4,z=2.66,h=ramp(hutX)+.20;
+  for(const xx of [hutX-3.66,hutX+3.5]) for(const zz of [z+.73,z+4.77]) {
+    const foot=snowfield(xx,zz)-.26;
+    box(xx-.18,foot,zz-.18,.36,h-1.4-foot,.36,steel,worldFaces);
+  }
+  beam([hutX-3.66,h-1.48,z+4.77],[hutX+3.50,snowfield(hutX+3.50,z+4.77)+.55,z+4.77],.102,steel,worldFaces);
+  box(hutX-4.7,h-1.45,z,9.0,1.48,5.7,towerConcrete,worldFaces);
+  const shelter=[[-4.8,0],[-4,-2.03],[-1.9,-2.8],[3.45,-2.8],[5.2,-1.36],[5.2,1.36],[3.7,2.8],[-3.4,2.8]];
+  const bronze=['#bea170','#8c785d','#a28e73'];
+  venueLoft(hutX,h,z+2.85,shelter,[[0,.93,bronze],[.55,1,bronze],[2.6,1,['#81a2b8','#a8c0c9','#64869b']],
+    [3.31,.92,bronze],[4.05,.65,bronze]],[finishes.wood,finishes.glass,finishes.steel,finishes.steel]);
+  compactLabel('ADLERHORST',hutX-.4,h+.47,z-.031,[-1,0],6.4,.069,'#f5e5c6');
+  for(let u=-80;u<-25;u+=5) {
+    const a=u*hillScale,b=(u+5)*hillScale;
+    for(const edge of [5.56,6.23]) beam([a,ramp(a)-.35,edge],[b,ramp(b)-.35,edge],.046,steel,worldFaces);
+    box(a-.11,snowfield(a,5.9)-.31,5.79,.22,Math.max(.25,ramp(a)-snowfield(a,5.9)),.23,steel,worldFaces);
+  }
+  const car=-64*hillScale,carY=ramp(car)-.18;
+  box(car-.85,carY,5.41,1.7,1.27,1.01,['#d4b064','#835639','#704024'],worldFaces,finishes.steel);
+  box(car-.72,carY+.49,5.35,1.44,.60,1.14,['#b4d8e7','#6493ae','#52768d'],worldFaces,finishes.glass);
+  viewingCanopy(135*hillScale,24*hillScale,1,'#c1984d');
+}
+
+function vikersundLandmarks() {
+  const gateX=initialX-4.1,y=ramp(gateX),z=-7.2;
+  const nordicRed=['#a84947','#853332','#632528'];
+  const pale=['#e4e9eb','#c1cfd7','#92a5b5'];
+  const foot=Math.min(snowfield(gateX-4.2,z),snowfield(gateX+4.6,z+4.7))-.42;
+  box(gateX-4.2,foot,z,8.8,y+.24-foot,4.7,towerConcrete,worldFaces);
+  box(gateX-4.2,y+.24,z,8.8,2.75,4.7,nordicRed,worldFaces,finishes.wood);
+  const roof=[[gateX-4.75,y+3.05,z-.4],[gateX+5.11,y+3.05,z-.4],[gateX+5.11,y+4.76,z+2.35],[gateX-4.75,y+4.76,z+2.35]];
+  face(roof,'#dce7ec',worldFaces,1);
+  face([roof[3],roof[2],[gateX+5.11,y+3.32,z+5.1],[gateX-4.75,y+3.32,z+5.1]],'#e3ebee',worldFaces,1);
+  for(let row=0;row<5;row++) {
+    const x=gateX-3.72+row*1.55;
+    box(x,y+1.03,z+4.63,1.17,1.29,.115,['#bed7e3','#79a2bc','#57829d'],worldFaces,finishes.glass);
+    box(x-.10,y+.83,z+4.61,.071,1.68,.14,pale,worldFaces,finishes.wood);
+    if(row%2===0) face([[x+.10,y+1.07,z+4.753],[x+1.07,y+1.07,z+4.753],
+      [x+1.07,y+1.31,z+4.753],[x+.10,y+1.31,z+4.753]],'#ad9877',worldFaces,4);
+  }
+  compactLabel('VIKERSUNDBAKKEN',gateX+.34,y+2.87,z+4.735,[1,0],7.25,.064,'#f9f1eb');
+  for(let u=46;u<119;u+=6) {
+    const x=u*hillScale,b=(u+6)*hillScale,edge=q=>landingWidth(q)+4.8*hillWidth;
+    const p=(q,h)=>[q,terrain(q)+h,edge(q)];
+    const top=3.85+1.17*Math.sin((u-46)*.060);
+    beam(p(x,-.39),p(x,top),.094,steel,worldFaces);
+    for(const h of [.42,1.52,2.40]) beam(p(x,h),p(b,h),.051,steel,worldFaces);
+    for(let j=1;j<5;j++) {
+      const q=mix(x,b,j/5);
+      beam(p(q,.48),p(q,2.37),.022,steel,worldFaces);
+    }
+  }
+  const x=117*hillScale,lateral=-landingWidth(x)-11.2,h=terrain(x)-.60;
+  const hall=[[-12,-4.05],[8.9,-4.05],[11.9,-1.3],[11.9,1.3],[8.9,4.05],[-12,4.05]];
+  venueLoft(x,h,lateral,hall,[[0,1,pale],[1.38,1,nordicRed],[4.24,1,['#5c7f9a','#7095aa','#91b2c3']],
+    [4.79,1.08,pale],[5.6,1.02,pale]],[finishes.wood,finishes.glass,finishes.steel,finishes.steel]);
+  for(let j=-5;j<=4;j++) box(x+j*1.92,h+1.36,lateral+4.025,.09,2.94,.10,steel,worldFaces);
+  const hallFoot=Math.min(h-.51,snowfield(x-12.2,lateral-3.7)-.32,snowfield(x+12.2,lateral+3.7)-.32);
+  box(x-12.6,hallFoot,lateral-4.28,25.7,h+.06-hallFoot,8.57,towerConcrete,worldFaces);
+  compactLabel('SKIFLYGING',x-.72,h+4.77,lateral+4.36,[1,0],11.9,.113,'#edf6fa');
+  const judgeX=89*hillScale,judgeZ=landingWidth(judgeX)+8.2*hillWidth;
+  const judgeBase=snowfield(judgeX,judgeZ)-.28,upper=terrain(judgeX)+7.2;
+  box(judgeX-1.32,judgeBase,judgeZ-1.06,2.64,upper-judgeBase,2.12,towerConcrete,worldFaces);
+  venueLoft(judgeX,upper,judgeZ,[[-3.1,-1.64],[2.0,-1.64],[3.2,-.58],[3.2,1.5],[-3.1,1.5]],
+    [[-.35,.83,nordicRed],[.58,1,nordicRed],[2.17,1,['#7b9cae','#557c95','#9ab7c5']],
+      [2.58,1.08,pale]],[finishes.wood,finishes.glass,finishes.steel]);
+  for(const direction of [-1,1]) beam([judgeX+direction*1.17,upper-2.42,judgeZ-.92],
+    [judgeX+direction*2.71,upper-.19,judgeZ-1.41],.092,steel,worldFaces);
+  viewingCanopy(129*hillScale,25*hillScale,-1,'#932c3d');
+}
+
 function buildVenueLandmarks(id) {
+  if(id==='innsbruck') {bergiselLandmarks();return;}
+  if(id==='willingen') {willingenLandmarks();return;}
+  if(id==='vikersund') {vikersundLandmarks();return;}
   if(id==='zakopane') {
     const x=129,z=36,w=24,d=10;
     const base=Math.min(snowfield(x,z),snowfield(x+w,z+d))-.45;
@@ -2963,7 +3151,9 @@ function prepareHill(hill) {
     }
     return out;
   };
-  const inrun=hill.inrun==='tower'?towerInrun:hillsideInrun;
+  let inrun=hill.inrun==='tower'?towerInrun:hillsideInrun;
+  if(hill.id==='innsbruck') inrun=towerInrun.slice(0,towerHouseStart);
+  if(hill.id==='willingen'||hill.id==='vikersund') inrun=hillsideInrun.slice(0,hillsideHouseStart);
   const baseFaces=venueFaces(hill,inrun);
   if(hillScale===1&&hillHeight===1) worldFaces=baseFaces;
   else worldFaces=baseFaces.map(f=>({...f,list:f.list.map(warp),motion:transformMotion(f.motion),
@@ -4047,21 +4237,56 @@ function drawSnow(time,actor=s,weather=conditions) {
     snowContext.stroke();
   }
 }
+const renderScaleSteps=[1,.87,.75,.65,.56];
+function adaptiveRenderScale() {
+  let level=0,quiet=0,samples=0,slow=0,time=0,fast=0;
+  function clearWindow() {samples=slow=time=0;}
+  function pause() {clearWindow();fast=0;}
+  return {
+    get factor(){return renderScaleSteps[level];},
+    reset(){level=quiet=0;pause();},
+    pause,
+    observe(interval) {
+      if(interval<=0) return false;
+      const duration=Math.min(interval,120);
+      quiet=Math.max(0,quiet-duration);
+      time+=duration;samples++;slow+=Number(interval>=23);
+      if(samples<12||time<740) return false;
+      const pressured=slow/samples>=.42&&time/samples>=21;
+      const steady=slow/samples<=.10&&time/samples<=18;
+      fast=steady?fast+time:0;
+      clearWindow();
+      if(pressured&&!quiet&&level<renderScaleSteps.length-1) {
+        level++;quiet=950;return true;
+      }
+      if(fast>=2700&&!quiet&&level>0) {
+        level--;fast=0;quiet=850;return true;
+      }
+      return false;
+    }
+  };
+}
+const renderScale=adaptiveRenderScale();
+function resizeScene() {
+  const high=cameraSettings.quality===2,low=cameraSettings.quality===0;
+  const normalRatio=low?.76:Math.min(devicePixelRatio||1,high?2:1.35);
+  ratio=cameraSettings.adaptive&&gpu?.usesRig?clamp(normalRatio*renderScale.factor,.58,normalRatio):normalRatio;
+  if(gpu) {
+    if(gpu.resize) gpu.resize(width,height,ratio);
+    else {gpu.layer.width=Math.round(width*ratio);gpu.layer.height=Math.round(height*ratio);}
+    return;
+  }
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);
+}
 function resize() {
   const layer=gpu?.layer||canvas;
   width=layer.clientWidth;height=layer.clientHeight;
-  const high=cameraSettings.quality===2,low=cameraSettings.quality===0;
-  ratio=low?.76:Math.min(devicePixelRatio||1,high?2:1.35);
   const snowRatio=Math.min(devicePixelRatio||1,1.5);
   snowCanvas.width=Math.round(width*snowRatio);
   snowCanvas.height=Math.round(height*snowRatio);
   snowContext?.setTransform(snowRatio,0,0,snowRatio,0,0);
-  if(gpu) {
-    if(gpu.resize) gpu.resize(width,height,ratio);
-    else {layer.width=Math.round(width*ratio);layer.height=Math.round(height*ratio);}
-    return;
-  }
-  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);
+  renderScale.pause();
+  resizeScene();
 }
 
 const controlKeys={ArrowUp:'up',ArrowDown:'down',KeyW:'up',KeyS:'down'};
@@ -4582,18 +4807,25 @@ $('menu-athlete').addEventListener('click',athletePanel);
 function settingsPanel(refresh=false) {
   const sliders=[['zoom','Zbliżenie',minZoom,maxZoom,'%'],['height','Wysokość',-6,12,''],['angle','Obrót kamery',-180,180,'°']];
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
-  const body=selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+`<p class="setting-note">${gpu?.usesRig?'Three.js · model szkieletowy i materiały PBR.':gpu?'Tryb zgodności · uproszczony model skoczka.':'Tryb zgodności · renderowanie 2D.'} W trybie Płynność cienie są wyłączone.</p><div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć domyślne</button></div>`;
+  const body=selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
+    `<div class="settings-row"><label for="adaptive-scale">Automatyczna skala 3D</label><input type="checkbox" id="adaptive-scale" aria-describedby="adaptive-scale-note" ${cameraSettings.adaptive?'checked':''}></div>
+    <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil Płynność wyłącza cienie.</p>
+    <div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć domyślne</button></div>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
   $('view').addEventListener('change',e=>useCamera(Number(e.target.value)));
-  $('quality').addEventListener('change',e=>{cameraSettings.quality=Number(e.target.value);resize();cameraReset=true;saveCamera();});
+  function applyGraphics() {
+    renderScale.reset();resizeScene();cameraReset=true;saveCamera();
+  }
+  $('quality').addEventListener('change',e=>{cameraSettings.quality=Number(e.target.value);applyGraphics();});
+  $('adaptive-scale').addEventListener('change',e=>{cameraSettings.adaptive=e.target.checked;applyGraphics();});
   for(const [id,,,,unit] of sliders) $(id).addEventListener('input',e=>{
     cameraSettings[id]=Number(e.target.value);
     $(`${id}-value`).value=`${cameraSettings[id]}${unit}`;
     saveCamera();
   });
   $('camera-defaults').addEventListener('click',()=>{
-    cameraSettings={...cameraDefaults};useCamera(cameraSettings.view);resize();settingsPanel(true);$('view').focus();
+    cameraSettings={...cameraDefaults};useCamera(cameraSettings.view);applyGraphics();settingsPanel(true);$('view').focus();
   });
 }
 $('camera').addEventListener('click',()=>settingsPanel());
@@ -4629,6 +4861,7 @@ document.addEventListener?.('visibilitychange',()=>{
   accumulator=0;
   snowClock=null;
   followUntil=0;
+  renderScale.pause();
   if(!document.hidden) cameraReset=true;
 });
 const frameSamples=window.location&&new URLSearchParams(window.location.search).get('perf')==='1'?[]:null;
@@ -4642,7 +4875,9 @@ if(frameSamples) window.skokiPerf={
     return {frames:frameSamples.length,frameIntervalMs:summarize(frameSamples.map(sample=>sample.interval)),
       cpuFrameMs:summarize(frameSamples.map(sample=>sample.cpu)),
       sceneCpuMs:summarize(frameSamples.flatMap(sample=>sample.scene===null?[]:[sample.scene])),
-      quality:cameraSettings.quality,width,height,pixelRatio:ratio};
+      quality:cameraSettings.quality,width,height,pixelRatio:ratio,
+      renderScale:cameraSettings.adaptive&&gpu?.usesRig?renderScale.factor:1,
+      renderWidth:(gpu?.layer||canvas).width,renderHeight:(gpu?.layer||canvas).height};
   }
 };
 function resultsPanelOpen() {
@@ -4655,6 +4890,7 @@ function frame(time) {
     accumulator=0;
     snowClock=null;
     followUntil=0;
+    renderScale.pause();
     updateFlightAudio(s,false);
     return;
   }
@@ -4699,6 +4935,13 @@ function frame(time) {
     followUntil=time+680;
   } else accumulator=0;
   if(resultsPanelOpen()) return;
+  const playScene=!$('panel').open&&(replayMoving||cpuShow&&!cpuShow.summary||
+    s.state==='inrun'||s.state==='flight'||s.state==='outrun');
+  if(cameraSettings.adaptive&&gpu?.usesRig&&playScene) {
+    if(renderScale.observe(previousTime?time-previousTime:0)) {
+      resizeScene();cameraReset=true;
+    }
+  } else renderScale.pause();
   const backgroundMotion=!replay&&gpu?.usesRig&&(s.x>135*hillScale||cameraSettings.view===2);
   if(cameraReset||s.camReset||((cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');

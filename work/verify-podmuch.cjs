@@ -213,10 +213,27 @@ document.getElementById('camera').events.click();
 assert(document.getElementById('panel').open);
 document.getElementById('zoom').events.input({target:{value:'122'}});
 document.getElementById('quality').events.change({target:{value:'2'}});
-assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,height:0,angle:0,quality:2});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,height:0,angle:0,quality:2,adaptive:false});
+document.getElementById('adaptive-scale').events.change({target:{checked:true}});
+assert.equal(JSON.parse(storage.get('podmuch-camera')).adaptive,true);
 document.getElementById('camera-defaults').events.click();
-assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:0,zoom:100,height:0,angle:0,quality:1});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:0,zoom:100,height:0,angle:0,quality:1,adaptive:false});
 document.getElementById('panel').open=false;
+assert.deepEqual(Array.from(vm.runInContext(`(() => {
+  const scale=adaptiveRenderScale(),feed=(count,ms)=>{
+    for(let i=0;i<count;i++) scale.observe(ms);
+    return scale.factor;
+  };
+  scale.observe(120);
+  const stable=feed(80,16.7);
+  const reduced=feed(26,49);
+  scale.pause();
+  const held=scale.factor;
+  const restored=feed(210,16.7);
+  const floor=feed(280,42);
+  scale.reset();
+  return [stable,reduced,held,restored,floor,scale.factor];
+})()`,context)),[1,.87,.87,1,.56,1]);
 const transitions=vm.runInContext(`
 function continuity(mode) {
   init(0);width=1280;height=720;cameraSettings.view=0;
@@ -578,8 +595,17 @@ assert(vm.runInContext(`(() => {
   prepareHill(starterHills.find(hill=>hill.id==='planica'));
   const alpine=worldFaces.some(face=>face.material===3&&face.color==='#e1e9ef')&&
     worldFaces.filter(face=>face.color==='#80a9ad').length>10;
+  prepareHill(starterHills.find(hill=>hill.id==='innsbruck'));
+  const bergisel=worldFaces.some(face=>face.finish===finishes.glass&&face.color==='#6d95b0');
+  prepareHill(starterHills.find(hill=>hill.id==='willingen'));
+  const skywalk=worldFaces.filter(face=>face.color==='#bac7cb');
+  const approachIsClear=skywalk.length===36&&skywalk.every(face=>face.list.every(([x,y])=>y>ramp(x)+6));
+  const upland=worldFaces.some(face=>face.material===3&&face.color==='#869c98');
+  prepareHill(starterHills.find(hill=>hill.id==='vikersund'));
+  const nordic=worldFaces.some(face=>face.material===3&&face.color==='#91a8b1')&&
+    worldFaces.some(face=>face.finish===finishes.glass&&face.color==='#91b2c3');
   prepareHill(previous);
-  return timber&&alpine;
+  return timber&&alpine&&bergisel&&approachIsClear&&upland&&nordic;
 })()`,context));
 
 el('menu-hill').events.click();

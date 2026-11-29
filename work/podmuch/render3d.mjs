@@ -593,9 +593,14 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
   let previousOverlays=[],lastShadow=-Infinity,shadowDay;
   let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1;
   function resize(width,height,ratio) {
-    renderWidth=width;renderHeight=height;renderRatio=ratio;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(width,height,false);
+    if(ratio!==renderRatio) {
+      renderRatio=ratio;
+      renderer.setPixelRatio(ratio);
+    }
+    if(width!==renderWidth||height!==renderHeight) {
+      renderWidth=width;renderHeight=height;
+      renderer.setSize(width,height,false);
+    }
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
