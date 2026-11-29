@@ -5,6 +5,7 @@
 - Przy projektowaniu, wymianie i optymalizacji tekstur HD, map PBR i atlasów używaj skilla `tekstury-wysokiej-rozdzielczosci` z `.agents/skills/tekstury-wysokiej-rozdzielczosci/SKILL.md`.
 - Przy modelach ludzi i sportowców 3D, rigach, animacji postaci, LOD i renderowaniu tłumu używaj skilla `human-sports-character-3d` z `.agents/skills/human-sports-character-3d/SKILL.md`.
 - W zadaniach dotyczących techniki skoku, fizyki, skoczni, punktacji lub zasad zawodów używaj skilla `skoki-narciarskie` z `.agents/skills/skoki-narciarskie/SKILL.md`.
+- Przy projektowaniu lub wdrażaniu kariery skoczka, jej UX, progresji zawodnika, trenerów, sprzętu i sezonów używaj skilla `kariera-skoczka` z `.agents/skills/kariera-skoczka/SKILL.md`.
 - Po każdej ukończonej zmianie w grze zapisz ją w commicie i wyślij do tego repozytorium, zgodnie ze wskazówkami użytkownika dla danego zadania.
 - Jeżeli zmiana ma trafić do gry na GitHub Pages, zbuduj grę, uruchom testy i dołącz zaktualizowany `index.html` w głównym katalogu. Instrukcja budowania jest w `README.md`. Sprawdź wynik publikacji.
 - W podsumowaniu podaj link do commita lub pull requesta. Jeżeli wysłanie zmian się nie powiedzie, podaj przyczynę i informację, gdzie zapisano zmiany.

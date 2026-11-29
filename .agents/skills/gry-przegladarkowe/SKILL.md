@@ -20,6 +20,7 @@ description: Tworzy i rozwija gry 2D oraz 3D w przeglądarce. Używaj przy proje
 | Warstwa wizualna, animacja, materiały, oświetlenie, efekty i audio | [Grafika i efekty](references/grafika-i-efekty.md) |
 | Tekstury HD, mapy PBR, atlasy, kompresja GPU i budżet pamięci | [Tekstury wysokiej rozdzielczości](../tekstury-wysokiej-rozdzielczosci/SKILL.md) |
 | Modele ludzi, sportowcy, rigging, animacja i tłum | [Human & Sports Character 3D Engineering](../human-sports-character-3d/SKILL.md) |
+| Tryb kariery skoczka, progresja, trenerzy, sprzęt i kalendarz | [Kariera skoczka](../kariera-skoczka/SKILL.md) |
 | Pętla gry, kolizje, fizyka, kamera i sterowanie | [Fizyka i sterowanie](references/fizyka-i-sterowanie.md) |
 | Dobór silnika, WebGPU i WebGL, budżet klatki, profilowanie i publikacja | [Silniki i wydajność](references/silniki-i-wydajnosc.md) |
 
