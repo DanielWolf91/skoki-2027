@@ -141,8 +141,16 @@ def rgba_to_linear(rgb):
     return np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
 
 
-def surface(sdf, ranges, step, mat, shade, joint=None):
-    axes=[np.linspace(low,high,round((high-low)/step)+1) for low,high in ranges]
+def surface(sdf, ranges, step, mat, shade, joint=None, detail=None):
+    def axis(low, high, region):
+        if region is None:
+            return np.linspace(low, high, round((high-low)/step)+1)
+        start, end, finer = region
+        intervals = [(low, start, step), (start, end, finer), (end, high, step)]
+        return np.concatenate([np.linspace(a, b, round((b-a)/spacing)+1)[:-1]
+                               for a,b,spacing in intervals]+[np.array([high])])
+
+    axes=[axis(low,high,region) for (low,high),region in zip(ranges,detail or (None,)*3)]
     grid=np.stack(np.meshgrid(*axes,indexing="ij"),axis=-1)
     values=sdf(grid)
     steps=np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]])
@@ -153,6 +161,7 @@ def surface(sdf, ranges, step, mat, shade, joint=None):
     edge_idx={}
     vertices=[]
     tris=[]
+    outward=[] if detail is not None else None
     for start in boundary:
         ids=start[None,:]+steps
         v=values[tuple(ids.T)]
@@ -171,6 +180,7 @@ def surface(sdf, ranges, step, mat, shade, joint=None):
         for tet in tetrahedra:
             inside=[i for i in tet if v[i]<0]
             outside=[i for i in tet if v[i]>=0]
+            first=len(tris)
             if len(inside)==2:
                 a,b=inside
                 c,d=outside
@@ -179,6 +189,10 @@ def surface(sdf, ranges, step, mat, shade, joint=None):
             elif len(inside)==1 or len(outside)==1:
                 point,others=(inside[0],outside) if len(inside)==1 else (outside[0],inside)
                 tris.append(tuple(edge(point,i) for i in others))
+            if outward is not None and len(tris)>first:
+                # A tetrahedron edge crosses the interpolated surface even at a sharp SDF cut.
+                direction=grid[tuple(ids[outside[0]])]-grid[tuple(ids[inside[0]])]
+                outward.extend([direction]*(len(tris)-first))
     if not tris:
         raise ValueError("An empty surface was generated")
     p=np.asarray(vertices)
@@ -186,7 +200,8 @@ def surface(sdf, ranges, step, mat, shade, joint=None):
     normals/=np.maximum(1e-10,np.linalg.norm(normals,axis=-1)[:,None])
     indices=np.asarray(tris)
     paths=p[indices]
-    inv=np.sum(np.cross(paths[:,1]-paths[:,0],paths[:,2]-paths[:,0])*normals[indices[:,0]],axis=1)<0
+    directions=np.asarray(outward) if outward is not None else normals[indices[:,0]]
+    inv=np.sum(np.cross(paths[:,1]-paths[:,0],paths[:,2]-paths[:,0])*directions,axis=1)<0
     indices[inv]=indices[inv][:,[0,2,1]]
     if joint is None:
         joints,w=weights(p)
@@ -204,29 +219,57 @@ def surface(sdf, ranges, step, mat, shade, joint=None):
 fabric=material("Kombinezon • matowa tkanina",roughness=.93)
 helmet=material("Kask • lakier",roughness=.30,coat=.61)
 goggles=material("Gogle • powłoka",metallic=.18,roughness=.22,coat=.74)
-skin=material("Twarz",roughness=.76)
+skin=material("Twarz",roughness=.69)
 rubber=material("Buty i rękawice",roughness=.72)
 goggle_trim=material("Oprawka i paski",roughness=.79)
 surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0147,fabric,rgb_suit)
 
 
+def lip_line(z):
+    width=np.clip(np.abs(z)/.028,0,1)
+    return 1.607+.0025*width**2-.0011*np.exp(-(z/.0058)**2)
+
+
+def nostril_centres():
+    return [(.151,1.635,side*.012) for side in (-1,1)]
+
+
 def face_shape(p):
-    d=ellipsoid(p,[.033,1.682,0],[.105,.120,.084])
-    d=union(d,ellipsoid(p,[.073,1.638,0],[.069,.060,.071]),.018)
-    d=union(d,ellipsoid(p,[.097,1.586,0],[.048,.039,.050]),.016)
-    d=union(d,ellipsoid(p,[.139,1.652,0],[.027,.021,.019]),.011)
-    d=union(d,ellipsoid(p,[.122,1.673,0],[.027,.035,.018]),.014)
-    d=union(d,ellipsoid(p,[.126,1.613,0],[.022,.013,.031]),.010)
-    mouth=ellipsoid(p,[.150,1.608,0],[.014,.0035,.028])
-    neck=ellipsoid(p,[.027,1.524,0],[.055,.091,.061])
-    nape=ellipsoid(p,[-.002,1.568,0],[.047,.061,.056])
-    return np.maximum(union(d,union(neck,nape,.015),.024),-mouth)
+    d=ellipsoid(p,[.026,1.689,0],[.100,.109,.084])
+    d=union(d,ellipsoid(p,[.060,1.625,0],[.070,.052,.068]),.023)
+    d=union(d,ellipsoid(p,[.089,1.590,0],[.045,.032,.049]),.023)
+    d=union(d,ellipsoid(p,[.112,1.584,0],[.026,.021,.034]),.015)
+    for side in (-1,1):
+        cheek=ellipsoid(p,[.094,1.644,side*.044],[.035,.026,.026])
+        hollow=ellipsoid(p,[.108,1.612,side*.069],[.031,.024,.014])
+        d=-union(-union(d,cheek,.016),hollow,.009)
+
+    x,y,z=np.moveaxis(p,-1,0)
+    bridge=np.stack([x+.63*(y-1.666),y,z],axis=-1)
+    d=union(d,ellipsoid(bridge,[.135,1.666,0],[.019,.031,.012]),.012)
+    d=union(d,ellipsoid(p,[.155,1.646,0],[.017,.011,.013]),.010)
+    for _,_,side in nostril_centres():
+        wing=ellipsoid(p,[.139,1.640,side],[.015,.009,.0085])
+        d=union(d,wing,.006)
+    for centre in nostril_centres():
+        d=-union(-d,ellipsoid(p,centre,[.0095,.0047,.0045]),.0025)
+
+    upper=ellipsoid(p,[.130,1.611,0],[.013,.0057,.026])
+    lower=ellipsoid(p,[.130,1.603,0],[.0135,.0057,.024])
+    d=union(union(d,upper,.006),lower,.006)
+    curve=np.stack([x,y-lip_line(z),z],axis=-1)
+    crease=ellipsoid(curve,[.1458,0,0],[.0065,.0022,.026])
+    d=-union(-d,crease,.0028)
+    neck=ellipsoid(p,[.027,1.525,0],[.053,.092,.059])
+    nape=ellipsoid(p,[-.003,1.567,0],[.048,.061,.054])
+    return union(d,union(neck,nape,.014),.020)
 
 
 def face_weights(p):
-    y=p[:,1]
+    x,y,_=p.T
     shoulder=np.clip((1.502-y)/.039,0,1)
-    skull=np.clip((y-1.554)/.067,0,1)
+    jaw=np.clip((x-.066)/.046,0,1)*np.clip((y-1.549)/.048,0,1)
+    skull=np.maximum(np.clip((y-1.554)/.067,0,1),jaw)
     shoulder=shoulder*shoulder*(3-2*shoulder)
     skull=skull*skull*(3-2*skull)
     joints=np.tile(np.array([names.index("torso"),names.index("neck"),names.index("head"),0],dtype="u1"),(len(p),1))
@@ -235,10 +278,20 @@ def face_weights(p):
 
 def face_tint(p):
     x,y,z=p.T
-    mouth=np.exp(-((y-1.608)/.005)**2)*np.clip((x-.121)*55,0,1)*np.exp(-(z/.029)**4)
-    cheek=np.exp(-((y-1.646)/.023)**2)*np.exp(-((np.abs(z)-.059)/.022)**2)
-    shade=1-.08*np.clip((1.610-y)*34,0,1)
-    return shade[:,None]*color(207,164,137)+cheek[:,None]*color(8,1,2)-mouth[:,None]*color(46,61,55)
+    front=np.clip((x-.110)/.023,0,1)
+    mouth=np.exp(-((y-lip_line(z))/.0027)**2)*front*np.exp(-(z/.024)**4)
+    lips=np.exp(-((y-1.606)/.0075)**2)*front*np.exp(-(z/.024)**4)
+    cheek=np.exp(-((y-1.639)/.024)**2-((np.abs(z)-.052)/.028)**2)
+    nose=np.exp(-((y-1.646)/.015)**2-((x-.157)/.028)**2-(z/.024)**2)
+    beard=np.exp(-((y-1.586)/.026)**2)*np.clip((x-.043)/.060,0,1)*(1-lips*.8)
+    grain=np.sin(594*x+239*y)*np.sin(398*y-607*z)
+    nostrils=sum(np.exp(-((x-a)/.008)**2-((y-b)/.0049)**2-((z-c)/.0055)**2)
+                 for a,b,c in nostril_centres())
+    tones=(color(209,169,150)+cheek[:,None]*color(10,2,1)+nose[:,None]*color(7,0,0)
+           -beard[:,None]*color(15,15,14)-lips[:,None]*color(10,35,32)
+           -mouth[:,None]*color(41,44,39)-nostrils[:,None]*color(30,31,29)
+           +grain[:,None]*(.004+.009*beard[:,None]))
+    return np.clip(tones,0,1)
 
 
 def shell(p):
@@ -249,23 +302,30 @@ def shell(p):
     return -union(-d,-cut,.014)
 
 
+def nose_clearance(p):
+    return ellipsoid(p,[.134,1.641,0],[.062,.026,.030])
+
+
 def lens(p):
     d=ellipsoid(p,[.099,1.692,0],[.063,.043,.094])
-    return -union(-d,p[...,0]-.081,.009)
+    clipped=-union(-d,p[...,0]-.081,.009)
+    return -union(-clipped,nose_clearance(p),.005)
 
 
 def frame_and_straps(p):
-    x,y,z=np.moveaxis(p,-1,0)
+    x,y,_=np.moveaxis(p,-1,0)
     frame=np.maximum(ellipsoid(p,[.091,1.691,0],[.065,.047,.098]),.073-x)
+    frame=-union(-frame,nose_clearance(p),.004)
     band_outer=ellipsoid(p,[.006,1.706,0],[.144,.145,.113])
     band_inner=ellipsoid(p,[.006,1.706,0],[.137,.137,.104])
     band=np.maximum.reduce([band_outer,-band_inner,np.abs(y-(1.696+.085*x))-.013,x-.084])
     straps=[]
+    chin=[.102,1.558,0]
     for side in (-1,1):
         a=[.036,1.631,side*.093]
         b=[.105,1.563,side*.039]
-        straps.append(tapered(p,a,b,.009,.006,.78))
-    return np.minimum.reduce([frame,band,*straps])
+        straps.append(union(tapered(p,a,b,.009,.006,.78),tapered(p,b,chin,.006,.006,.78),.004))
+    return np.minimum.reduce([frame,band,union(*straps,.004)])
 
 
 def lens_tint(p):
@@ -273,10 +333,13 @@ def lens_tint(p):
     return color(13,27,68)*(1-t)+color(52,139,225)*t
 
 
-surface(face_shape,[[-.079,.18],[1.429,1.81],[-.102,.102]],.008,skin,face_tint,face_weights)
+surface(face_shape,[[-.086,.184],[1.426,1.814],[-.104,.104]],.008,skin,face_tint,face_weights,
+        detail=((.118,.176,.0045),(1.570,1.674,.0045),(-.039,.039,.0045)))
 surface(shell,[[-.144,.155],[1.558,1.85],[-.114,.114]],.0115,helmet,color(232,236,244),"head")
-surface(frame_and_straps,[[-.143,.163],[1.551,1.752],[-.119,.119]],.0075,goggle_trim,color(25,30,37),"head")
-surface(lens,[[.078,.165],[1.644,1.74],[-.100,.10]],.0095,goggles,lens_tint,"head")
+surface(frame_and_straps,[[-.143,.163],[1.545,1.752],[-.119,.119]],.0075,goggle_trim,color(25,30,37),"head",
+        detail=(None,(1.639,1.675,.0055),(-.036,.036,.0055)))
+surface(lens,[[.078,.165],[1.644,1.74],[-.100,.10]],.0095,goggles,lens_tint,"head",
+        detail=(None,(1.652,1.673,.0055),(-.038,.038,.0055)))
 for tag in "LR":
     a,b=rig["hand"+tag]
     z=a[2]

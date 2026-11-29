@@ -23,6 +23,7 @@ dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"],[dat
 @media(min-width:800px){dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"],[data-kind="athlete"]){margin-left:clamp(18px,4vw,65px);width:345px}}
 @media(max-width:799px) and (orientation:landscape){dialog[data-kind="athlete"]{margin-left:12px;width:min(345px,44vw);max-height:calc(100dvh - 20px)}}
 dialog[data-kind="athlete"] .settings-row{margin-block:10px}
+#athlete-face-preview[aria-pressed="true"]{background:#34505b;border-color:#c5d4d7}
 @media(max-width:799px) and (orientation:portrait){dialog[data-kind="athlete"]{inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;max-height:56dvh;overflow:auto}}
 @media(max-width:650px){.card{padding:17px;bottom:73px}}
 @media(max-width:485px){.top{grid-template-columns:1fr 1fr}.location{text-align:right}.top-actions{grid-column:1/-1;justify-self:start}}
@@ -327,6 +328,7 @@ const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c
 const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7',skis:'#19263a'};
 const controls={mouse:true,sensitivity:100,invert:false,sound:true,vibration:true};
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
+let facePreview=false;
 const cloudSettings=window.__SKOKI_SETTINGS__;
 const pendingKey='podmuch-cloud-pending';
 let pendingSettings={},syncTimer,syncInProgress=false;
@@ -3983,6 +3985,9 @@ function recordReplayView(actor,landing) {
 function viewGoal(actor=s,settings=cameraSettings) {
   if(actor.outfitPreview) {
     const {x,y,z}=actor;
+    if(actor.facePreview) {
+      return {plannedEye:[x+.75,y+1.73,z-.46],plannedAim:[x+.12,y+1.648,z],focal:Math.min(1.26,1.20*width/height)};
+    }
     return {plannedEye:[x+3.05,y+1.45,z-2.1],plannedAim:[x+.06,y+.89,z],focal:Math.min(1.13,.88*width/height)};
   }
   if(actor.ceremony) {
@@ -4087,6 +4092,8 @@ function useRenderer(renderer) {
   if(!renderer) return;
   gpu=renderer;
   canvas.hidden=true;
+  const faceButton=$('athlete-face-preview');
+  if(faceButton) faceButton.hidden=!renderer.usesRig;
   gpu.layer.addEventListener('webglcontextlost',event=>{
     event.preventDefault();
     if(gpu!==renderer) return;
@@ -4098,6 +4105,12 @@ function useRenderer(renderer) {
 function dropRenderer() {
   const renderer=gpu;
   gpu=null;
+  facePreview=false;
+  const faceButton=$('athlete-face-preview');
+  if(faceButton) {
+    faceButton.hidden=true;
+    faceButton.setAttribute('aria-pressed','false');
+  }
   renderer.layer.remove();
   renderer.dispose?.();
   canvas.hidden=false;
@@ -4160,7 +4173,7 @@ function render(elapsed,blend=1,visualTime=0) {
   if(width<1||height<1) return;
   const outfitPreview=draftOutfit&&s.state==='ready';
   const previewX=runoutEnd-21*hillScale;
-  const actor=outfitPreview?{...s,outfitPreview:true,x:previewX,y:terrain(previewX)}:
+  const actor=outfitPreview?{...s,outfitPreview:true,facePreview:facePreview&&gpu?.usesRig,x:previewX,y:terrain(previewX)}:
     ceremony?podiumActor(ceremony.medallists[0],0):cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
     ...s,x:mix(s.previous.x,s.x,blend),y:mix(s.previous.y,s.y,blend),z:mix(s.previous.z,s.z,blend),
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
@@ -4798,6 +4811,8 @@ function hillPanel() {
   });
 }
 function athletePanel() {
+  facePreview=false;
+  const isPreview=s.state==='ready';
   const palette=[['suit','Kombinezon'],['legs','Spodnie'],['helmet','Kask'],['skis','Narty']];
   const roster=athleteRoster.length?athleteRoster:[athlete];
   let selected=athleteSlot<0?0:athleteSlot;
@@ -4806,8 +4821,14 @@ function athletePanel() {
     <div class="settings-row"><label for="athlete-name">Nazwa zawodnika</label><input id="athlete-name" maxlength="28" required></div>
     <div class="settings-row"><label for="athlete-country">Kraj zawodnika</label><select id="athlete-country">${Object.entries(countries).map(([code,country])=>`<option value="${code}">${country}</option>`).join('')}</select></div>
     <div class="editor-row">${palette.map(([id,label])=>`<div class="settings-row"><label for="color-${id}">${label}</label><input id="color-${id}" type="color"></div>`).join('')}</div>
-    <div class="editor-actions"><button type="submit" class="primary">Zapisz i wybierz</button><button type="button" id="outfit-reset">Domyślne kolory</button></div>
+    <div class="editor-actions"><button type="submit" class="primary">Zapisz i wybierz</button><button type="button" id="outfit-reset">Domyślne kolory</button>
+    ${isPreview?`<button type="button" id="athlete-face-preview" aria-pressed="false" ${gpu?.usesRig?'':'hidden'}>Zbliżenie twarzy</button>`:''}</div>
     <p id="outfit-error" class="editor-error" role="status"></p></form>`,'athlete');
+  if(isPreview) $('athlete-face-preview').addEventListener('click',e=>{
+    facePreview=!facePreview;
+    e.currentTarget.setAttribute('aria-pressed',String(facePreview));
+    cameraReset=true;
+  });
   const picker=$('athlete-roster');
   for(const [index,profile] of roster.entries()) {
     const option=document.createElement('option');
@@ -4914,7 +4935,7 @@ $('panel').addEventListener('cancel',event=>{
   if($('panel').dataset.kind==='round-results') event.preventDefault();
 });
 $('panel').addEventListener('close',()=>{
-  if(draftOutfit) {draftOutfit=null;cameraReset=true;}
+  if(draftOutfit) {draftOutfit=null;facePreview=false;cameraReset=true;}
   if($('panel').dataset.kind==='camera'&&!$('intro').hidden) cameraReset=true;
   document.activeElement?.blur();
 });

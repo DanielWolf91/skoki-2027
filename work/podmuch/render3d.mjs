@@ -156,6 +156,14 @@ const finishCode={
     diffuseColor.rgb*=1.0+.14*(1.0-smoothstep(.002,.004,abs(lowerEdge-.010)));
     podmuchRelief=.0006*rim;
     podmuchRoughness=.29+.12*rim;`,
+  skin:`
+    vec3 p=podmuchRest;
+    float front=smoothstep(.094,.142,p.x);
+    vec2 noseCoord=vec2((p.y-1.645)/.024,p.z/.022);
+    float nose=exp(-dot(noseCoord,noseCoord));
+    float lipY=(p.y-1.608)/.008,lipZ=p.z/.022;
+    float lip=exp(-lipY*lipY-lipZ*lipZ*lipZ*lipZ);
+    podmuchRoughness=.74-front*(.12*nose+.12*lip);`,
   rubber:`
     vec3 p=podmuchRest;
     float boot=1.0-smoothstep(.22,.29,p.y);
@@ -174,7 +182,8 @@ const finishCode={
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
-  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':name.startsWith('Buty')?'rubber':null;
+  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
+    name.startsWith('Buty')?'rubber':name==='Twarz'?'skin':null;
   if(name.startsWith('Gogle')) {
     material.envMapIntensity=1.02;
     material.roughness=.18;

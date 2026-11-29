@@ -37,7 +37,24 @@ assert(bindings.has('neck'));
 const parts=[];
 model.traverse(o=>{if(o.isSkinnedMesh) parts.push(o);});
 assert.equal(parts.length,9);
-assert(parts.some(part=>part.material.name==='Oprawka i paski'));
+for(const name of ['Twarz','Oprawka i paski','Gogle • powłoka']) {
+  const {geometry}=parts.find(part=>part.material.name===name);
+  const vertices=geometry.attributes.position.count;
+  const indices=geometry.index.array;
+  const edges=new Map();
+  for(let i=0;i<indices.length;i+=3) {
+    for(let j=0;j<3;j++) {
+      const a=indices[i+j],b=indices[i+(j+1)%3];
+      const key=Math.min(a,b)*vertices+Math.max(a,b);
+      const [count,balance]=edges.get(key)??[0,0];
+      edges.set(key,[count+1,balance+(a<b?1:-1)]);
+    }
+  }
+  for(const [count,balance] of edges.values()) {
+    assert.equal(count,2,`${name}: otwarta krawędź siatki`);
+    assert.equal(balance,0,`${name}: niezgodna orientacja trójkątów`);
+  }
+}
 const skin=parts.find(part=>part.material.name==='Twarz');
 const neckIndex=skin.skeleton.bones.indexOf(bindings.get('neck').object);
 assert(neckIndex>=0);
