@@ -716,7 +716,7 @@ export async function create({faces,asset,reference,lamps,terrain}) {
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness);
+    particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact);
     crowd.update(actor,time,hill.cheer??0);
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
     if(useEffects) {

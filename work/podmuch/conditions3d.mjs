@@ -266,34 +266,41 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness) {
-    const down=actor.outStart!==undefined,from=down?actor.outStart:actor.flightStart;
-    const age=actor.tick-from;
-    const braking=down&&actor.brake>.07&&age>1.1;
-    object.visible=actor.exitAge===undefined&&(braking||(Number.isFinite(age)&&age>=0&&age<(down?.94:.42)));
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid}) {
+    const braking=skid>.035;
+    const down=impact>0;
+    const launchAge=actor.tick-actor.flightStart;
+    const launch=actor.state==='flight'&&launchAge>=0&&launchAge<.42;
+    object.visible=braking||down||launch;
     if(!object.visible) return;
-    const max=down?(settings.quality===2?145:settings.quality===1?102:61):29;
+    const budget=settings.quality===2?145:settings.quality===1?102:61;
     const speed=actor.touchdownSpeed??actor.v;
-    const impact=clamp(.55+speed*.024+(actor.landingImpact??0)*.036,.72,1.7);
-    const strength=braking?clamp(actor.v/17,.30,1.25)*actor.brake:down?impact:1;
-    const spread=braking?1+strength*.40:actor.landing==='Telemark'?.72:1.25;
+    const strength=braking?skid:down?impact:1;
+    const max=braking?budget:down?Math.floor(budget*mix(.54,1,clamp(impact-.57,0,1))):29;
+    const spread=braking?1+skid*.55:actor.landing==='Telemark'?.58:1.18;
+    const yaw=braking?actor.yaw||0:actor.touchdownYaw||0;
+    const cos=Math.cos(yaw),sin=Math.sin(yaw);
     let count=0;
     for(let i=0;i<max;i++) {
       const sample=powderSamples[i],life=(braking?.23:down?.41:.25)+sample.size*2.8;
-      const t=braking?(actor.tick*.63+sample.delay*9.4)%life:age-sample.delay*(down?1:.43);
+      const delay=sample.delay*(down?.67:.43);
+      const t=braking?(actor.tick*.81+sample.delay*9.4)%life:(down?age:launchAge)-delay;
       if(t<=0||t>=life) continue;
       const decay=ease(0,.035,t)*(1-ease(life*.25,life,t));
       const blade=i%2?1:-1;
-      const yaw=actor.yaw||0,tail=-.26-sample.delay*2;
-      const edgeX=tail*Math.cos(yaw)-blade*.30*Math.sin(yaw);
-      const edgeZ=tail*Math.sin(yaw)+blade*.30*Math.cos(yaw);
-      const x=braking?actor.x+edgeX-t*(actor.v*.49+sample.back):down?actor.touchdownX-.38+t*(speed*.49-sample.back):-.45-t*(sample.back+3.7);
-      const lift=Math.max(0,t*sample.lift*(braking?.75+strength:strength)-4.8*t*t)*(braking?.67:down?1:.48);
-      const y=(down?terrain(x):.02-x*.183)+.055+lift;
-      const fan=braking?(actor.runout?.plow?blade:Math.sign(actor.yaw)||1)*strength*3.4:0;
-      const z=(braking?actor.z+edgeZ:(down?actor.touchdownZ:0)+blade*.29)+t*(sample.side*(down?spread:.47)+fan);
+      const tail=-.43-sample.delay*1.8+(!braking&&down?blade*(actor.touchdownPose?.stride??0):0);
+      const edgeX=tail*cos-blade*.29*sin,edgeZ=tail*sin+blade*.29*cos;
+      const x=braking?actor.x+edgeX-t*(actor.v*.47+sample.back):
+        down?actor.touchdownX+edgeX+delay*speed+t*(speed*.33-sample.back):-.45-t*(sample.back+3.7);
+      const lift=Math.max(0,t*sample.lift*(braking?.70+skid:strength)-4.8*t*t)*(braking?.78:down?1:.48);
+      const y=(braking||down?terrain(x):.02-x*.183)+.055+lift;
+      const fan=braking?(actor.runout?.plow?blade:-Math.sign(yaw)||blade)*skid*5.2:0;
+      const z=braking?actor.z+edgeZ+t*(sample.side*spread+fan):
+        down?actor.touchdownZ+edgeZ+delay*(actor.touchdownVZ??0)+t*sample.side*spread:blade*.29+t*sample.side*.47;
+      const size=sample.size*(1+t*2.8)*(braking?1+skid*1.20:Math.sqrt(strength));
+      const opacity=decay*(braking?.92*skid:down?.57*strength:.36);
       positions.set([x,y,z],count*3);
-      visuals.set([sample.size*(1+t*1.8)*(braking?1+strength*.55:Math.sqrt(strength)),decay*(braking?.64*strength:down?.48*strength:.36)],count*2);
+      visuals.set([size,opacity],count*2);
       count++;
     }
     geometry.setDrawRange(0,count);
@@ -306,8 +313,8 @@ function spray(terrain) {
 export function makeParticles(scene,terrain,lamps) {
   const snow=flurries(lamps),powder=spray(terrain);
   scene.add(snow.object,powder.object);
-  return {setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness) {
+  return {setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact) {
     snow.update(view,actor,settings,time,ratio,darkness);
-    powder.update(view,actor,settings,ratio,darkness);
+    powder.update(view,actor,settings,ratio,darkness,contact);
   }};
 }

@@ -106,7 +106,7 @@ const openMarker=$('pointer').style.left;
 while(s.tick-s.flightStart<.55) simulate(step);
 updateHUD();
 const waitsForInput=s.pitch===openFlightPitch&&$('pointer').style.left===openMarker
-  &&airPose(s).spread===poses.extend.spread;
+  &&airPose(s).spread>.12&&airPose(s).spread<.14;
 while(s.pitch>idealFlightPitch) {
   down.add('down');
   simulate(step);
@@ -683,6 +683,35 @@ assert(liftOff.every(jump=>Math.abs(jump.lipX)<1e-9),'Replay should contain the 
 assert(liftOff.every(jump=>jump.exactLip&&jump.exactLanding&&jump.frames<.65*jump.ticks));
 assert(liftOff[0].hop>.32&&liftOff[0].hop<.65);
 assert(liftOff[0].hop>liftOff[1].hop&&liftOff[1].hop>liftOff[2].hop);
+const visualTransitions=vm.runInContext(`(()=>{
+  const flight={...s,state:'flight',tick:0,flightStart:0,lipTime:0,
+    x:0,vx:25,vy:0,wind:0,windSide:0,takeoffSpeed:25,landCountdown:Infinity,landingTime:null,
+    pitch:idealFlightPitch,armFold:1,takeoffTime:0,extensionTime:0,timing:1,firstExtensionPower:1};
+  const at=age=>airPose({...flight,tick:age});
+  const spread=[0,.032,.10,.23,.40,.70].map(age=>at(age).spread);
+  const atLip=at(0),noPush=airPose({...flight,tick:.23,timing:0,firstExtensionPower:0});
+  const approach=preparedLandingPose({tick:0,landingTime:-.28});
+  const landing={state:'outrun',tick:.10,outStart:0,v:24,x:100,y:terrain(100),z:0,
+    touchdownX:100,touchdownZ:0,touchdownSpeed:24,touchdownPose:approach,touchdownAngle:-.44};
+  const clean={...landing,landing:'Telemark',landingQuality:1,landingImpact:5};
+  const hard={...landing,landing:'Lądowanie obunóż',landingImpact:14,touchdownPose:poses.approach};
+  const recovery={...hard,tick:.77},braking={...clean,tick:1.3,brake:.85};
+  const cleanPose=jumperPose(clean),hardPose=jumperPose(hard);
+  const particles=actor=>{const faces=[];snowSpray(actor,faces,skiContact(actor));return faces.length;};
+  return {spread,lipMatches:atLip.hip.every((value,i)=>Math.abs(value-poses.release.hip[i])<1e-8),
+    lateSpread:noPush.spread,stride:cleanPose.stride,hardStride:hardPose.stride,
+    cleanHip:cleanPose.hip[1],hardHip:hardPose.hip[1],recoveredHip:jumperPose(recovery).hip[1],
+    impacts:[skiContact(clean).impact,skiContact(hard).impact],brake:skiContact(braking).skid,
+    stopped:skiContact({...braking,v:0}).skid,particles:[particles(clean),particles(braking),particles({...braking,v:0})]};
+})()`,context);
+assert(visualTransitions.lipMatches&&visualTransitions.spread[0]===0&&visualTransitions.spread[1]===0,JSON.stringify(visualTransitions));
+assert(visualTransitions.spread.slice(2).every((value,i)=>value>visualTransitions.spread[i+1]));
+assert(visualTransitions.lateSpread<visualTransitions.spread[3]&&visualTransitions.spread.at(-1)>.24);
+assert(visualTransitions.stride>.25&&visualTransitions.hardStride===0);
+assert(visualTransitions.hardHip+.15<visualTransitions.cleanHip&&visualTransitions.recoveredHip>.85);
+assert(visualTransitions.impacts[1]>visualTransitions.impacts[0]*1.8);
+assert(visualTransitions.brake>.9&&visualTransitions.stopped===0);
+assert(visualTransitions.particles[0]>0&&visualTransitions.particles[1]>0&&visualTransitions.particles[2]===0);
 const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const tap=id=>{
     const button=$(id);
