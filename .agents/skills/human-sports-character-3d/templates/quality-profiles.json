@@ -1,0 +1,53 @@
+{
+  "selection": {
+    "choose_by": ["renderer_capabilities", "actual_frame_times", "scene_cost"],
+    "manual_override": true,
+    "adaptation": {
+      "keep_ui_native_resolution": true,
+      "use_hysteresis": true,
+      "recovery_slower_than_reduction": true
+    }
+  },
+  "profiles": {
+    "Mobile Low": {
+      "target_fps": 30,
+      "hero_default_lod": 2,
+      "hero_closeup_lod": 1,
+      "max_map_px": 1024,
+      "render_scale_range": [0.6, 1.0],
+      "crowd_animation_hz": 8,
+      "crowd_far_lod": 5,
+      "crowd_shadow": false
+    },
+    "Mobile High": {
+      "target_fps": 60,
+      "hero_default_lod": 1,
+      "hero_closeup_lod": 0,
+      "max_map_px": 2048,
+      "render_scale_range": [0.65, 1.0],
+      "crowd_animation_hz": 15,
+      "crowd_far_lod": 5,
+      "crowd_shadow": false
+    },
+    "Desktop High": {
+      "target_fps": 60,
+      "hero_default_lod": 1,
+      "hero_closeup_lod": 0,
+      "max_map_px": 2048,
+      "render_scale_range": [0.75, 1.0],
+      "crowd_animation_hz": 24,
+      "crowd_far_lod": 4,
+      "crowd_shadow": "near"
+    },
+    "Desktop Ultra": {
+      "target_fps_range": [60, 144],
+      "hero_default_lod": 0,
+      "hero_closeup_lod": 0,
+      "max_map_px": 4096,
+      "render_scale_range": [0.85, 1.0],
+      "crowd_animation_hz": 30,
+      "crowd_far_lod": 4,
+      "crowd_shadow": "near"
+    }
+  }
+}

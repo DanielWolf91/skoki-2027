@@ -1,0 +1,27 @@
+{
+  "id": "stadium-crowd",
+  "target_visible_spectators": 2500,
+  "seed": 2027,
+  "visibility": {
+    "sector_size_m": 20,
+    "frustum_culling": true,
+    "occlusion_if_supported": true,
+    "lod_screen_height_px": [120, 44, 14],
+    "lod_hysteresis": 0.12
+  },
+  "variants": {
+    "body_types": 6,
+    "faces": 12,
+    "outfits": 12,
+    "accessories": ["flag", "scarf", "cap"],
+    "idle_clips": ["observe", "stand", "look_around"]
+  },
+  "reaction_events": [
+    {"id": "takeoff", "clips": ["observe", "wave"], "sector_delay_seconds": [0, 0.65]},
+    {"id": "landing", "clips": ["clap", "raise_arms"], "sector_delay_seconds": [0.1, 0.9]},
+    {"id": "record", "clips": ["jump", "clap", "wave"], "sector_delay_seconds": [0.08, 1.35]}
+  ],
+  "rendering_order": ["instanced_skinning_or_vat", "mesh_instances", "impostor"],
+  "fallback": "instanced_mesh_with_low_frequency_motion",
+  "replay_clock": "simulation"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "athlete-hero",
+  "role": "hero",
+  "usage": ["gameplay", "replay", "closeup"],
+  "asset": {
+    "source": "source/athlete.blend",
+    "runtime": "build/athlete.glb",
+    "author": null,
+    "source_url": null,
+    "license": null
+  },
+  "conventions": {
+    "units": "metres",
+    "blender_up": "+Z",
+    "gltf_up": "+Y",
+    "forward": "record the engine's required direction",
+    "bind_pose": "A"
+  },
+  "anatomy": {
+    "height_m": 1.8,
+    "body_variant": "athletic",
+    "reference_views": ["front", "profile", "rear", "three-quarter"]
+  },
+  "rig": {
+    "required_joints": ["hips", "head"],
+    "equipment_sockets": ["left_hand", "right_hand"],
+    "max_influences_per_vertex": 4,
+    "corrective_shapes": ["shoulder_raise", "deep_knee_bend"]
+  },
+  "materials": {
+    "strategy": "PBR",
+    "max_map_px": 2048,
+    "texture_budget_mib": null,
+    "color_maps": ["base_color", "emissive"],
+    "linear_maps": ["normal", "ao", "roughness", "metallic"]
+  },
+  "acceptance": {
+    "target_platforms": ["web", "android", "ios", "desktop"],
+    "target_renderers": ["WebGL2", "WebGPU"],
+    "required_cameras": ["gameplay", "closeup", "replay"],
+    "quality_threshold": 80
+  }
+}

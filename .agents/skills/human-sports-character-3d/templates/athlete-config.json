@@ -1,0 +1,30 @@
+{
+  "sport": "ski-jumping",
+  "character_id": "athlete-hero",
+  "trajectory_owner": "physics",
+  "body": {
+    "mass_kg": null,
+    "center_of_mass_reference": "pelvis in the calibrated posture",
+    "segment_mass_source": null,
+    "joint_ranges_source": null
+  },
+  "equipment": [
+    {"name": "boot_left", "socket": "bootL", "contact": "binding_left"},
+    {"name": "boot_right", "socket": "bootR", "contact": "binding_right"},
+    {"name": "helmet", "socket": "head", "contact": null}
+  ],
+  "states": [
+    {"id": "start_gate", "signal": "ready", "contact": "seat and bindings"},
+    {"id": "inrun", "signal": "start", "contact": "tracks"},
+    {"id": "takeoff", "signal": "impulse", "contact": "ski bases on table until release"},
+    {"id": "v_flight", "signal": "clear_lip", "contact": "bindings with controlled heel lift"},
+    {"id": "landing_preparation", "signal": "time_to_contact", "contact": "alignment with slope"},
+    {"id": "telemark", "signal": "first_contact", "contact": "split skis"},
+    {"id": "two_foot_landing", "signal": "first_contact", "contact": "parallel skis"},
+    {"id": "braking", "signal": "runout", "contact": "ski edges"},
+    {"id": "fall", "signal": "unstable_contact", "contact": "collision response"}
+  ],
+  "inputs": ["airspeed", "wind_longitudinal", "wind_lateral", "pitch", "takeoff_timing", "contact_normal", "impact"],
+  "replay": {"clock": "simulation", "record_phases": true, "record_contacts": true},
+  "test_checks": ["ski_binding_alignment", "clearance_at_lip", "landing_ski_contact", "equipment_intersection"]
+}
