@@ -533,6 +533,23 @@ assert(cameraMotion.before>cameraMotion.first&&cameraMotion.first>cameraMotion.a
 assert(cameraMotion.firstZoom<100&&cameraMotion.firstZoom>cameraMotion.zoomTarget);
 assert(Math.abs(cameraMotion.settledZoom-cameraMotion.zoomTarget)<.001);
 assert(cameraMotion.firstTurn>178&&Math.abs(cameraMotion.settledAngle-(-177))<.001);
+el('panel').getBoundingClientRect=()=>({right:357,top:52});
+assert(vm.runInContext(`(() => {
+  init(0); start();
+  const button=$('camera');
+  button.events.click();
+  last=100;
+  s.waited=4;
+  frame(45100);
+  const stayedOnGate=s.state==='waiting'&&s.waited===4&&cameraPanelOpen()&&$('panel-close').textContent==='Wróć na belkę';
+  $('panel').close();
+  frame(60100);
+  const paused=s.waited===4;
+  frame(61100);
+  const resumed=s.state==='waiting'&&s.waited===5;
+  last=0;
+  return stayedOnGate&&paused&&resumed;
+})()`,context));
 assert(vm.runInContext(`(() => {
   const previousHill=activeHill,preferredView=cameraSettings.view;
   useHill(starterHills.find(hill=>hill.id!==previousHill.id),false);

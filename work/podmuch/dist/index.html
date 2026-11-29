@@ -171,6 +171,18 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 @media(min-width:486px) and (max-width:690px) and (min-height:501px){.menu-card{max-height:calc(100dvh - 221px)}}
 @media(max-width:485px){.menu-card{max-height:calc(100dvh - 130px);bottom:calc(41px + env(safe-area-inset-bottom))}}
 @media(max-height:500px) and (orientation:landscape){.game .menu-card{width:min(530px,calc(100% - 28px));max-height:calc(100dvh - 100px);padding-top:12px}.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#game-header{z-index:3}
+#camera{background:#c8f0ec;color:#163838}
+#camera:hover{background:#e6fbf6}
+body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel){visibility:hidden}
+#panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(345px,43vw);max-height:calc(100dvh - 24px);overflow:hidden}
+#panel[data-kind="camera"][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#panel[data-kind="camera"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+#panel[data-kind="camera"] #panel-dismiss{margin:8px 0 0}
+#panel[data-kind="camera"] .settings-row{margin:10px 0}
+@media(orientation:portrait){
+  #panel[data-kind="camera"]{inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(490px,calc(100% - 24px));max-height:46dvh;padding:14px 16px}
+}
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
 </head>
@@ -277,7 +289,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   </div>
   <footer class="bottom"><div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span><span><kbd>↑</kbd><kbd>↓</kbd> pozycja w locie</span><span><kbd>R</kbd> od nowa</span></div><div class="records">Rekord <strong id="best">—</strong></div></footer>
 </main>
-<dialog id="panel" aria-labelledby="panel-title"><h2 id="panel-title"></h2><div id="panel-body"></div><form id="panel-dismiss" method="dialog"><button>Zamknij</button></form></dialog>
+<dialog id="panel" aria-labelledby="panel-title"><h2 id="panel-title"></h2><div id="panel-body"></div><form id="panel-dismiss" method="dialog"><button id="panel-close">Zamknij</button></form></dialog>
 <!-- PODMUCH_RENDERER -->
 <!-- PODMUCH_CAREER -->
 <script>
@@ -4172,8 +4184,34 @@ function snowSpray(actor,geometry,{age,impact,skid}) {
 }
 let cameraReset=true,lastCameraActor=null,cameraSettling=0,shownFocal=0,shownCenterX=.5,shownCenterY=.46,panoramaRemaining=0;
 const framing={...cameraSettings};
+function cameraPanelOpen() {
+  const panel=$('panel');
+  return panel.open&&panel.dataset.kind==='camera';
+}
 function menuPanorama() {
-  return !$('intro').hidden&&!draftOutfit&&!($('panel').open&&$('panel').dataset.kind==='camera');
+  return !$('intro').hidden&&!draftOutfit&&!cameraPanelOpen();
+}
+function previewCameraFrame(actor,view,eye,forward,right,up,focal) {
+  const panel=$('panel').getBoundingClientRect();
+  const portrait=height>=width;
+  const left=portrait?14:panel.right+14,top=14;
+  const freeWidth=width-left-14,freeHeight=(portrait?panel.top:height)-top-14;
+  const x=left+freeWidth/2,y=top+freeHeight/2;
+  if(fixedView(view)||actor.ceremony) return {x,y,focal:focal*Math.min(freeWidth/width,freeHeight/height)};
+  // Fit the skier and skis inside the part of the viewport left by the dialog.
+  const bounds=[Infinity,Infinity,-Infinity,-Infinity];
+  for(const dx of [-1.45,1.45]) for(const dy of [-.12,1.88]) for(const dz of [-.38,.38]) {
+    const relative=subtract([actor.x+dx,actor.y+dy,(actor.z||0)+dz],eye);
+    const depth=dot(relative,forward);
+    if(depth<=.35) continue;
+    const sx=dot(relative,right)/depth,sy=-dot(relative,up)/depth;
+    bounds[0]=Math.min(bounds[0],sx);bounds[1]=Math.min(bounds[1],sy);
+    bounds[2]=Math.max(bounds[2],sx);bounds[3]=Math.max(bounds[3],sy);
+  }
+  if(!Number.isFinite(bounds[0])) return {x,y,focal};
+  const [minX,minY,maxX,maxY]=bounds;
+  const fit=Math.min(focal,.88*freeWidth/Math.max(.01,maxX-minX),.88*freeHeight/Math.max(.01,maxY-minY));
+  return {x:x-(minX+maxX)*fit/2,y:y-(minY+maxY)*fit/2,focal:fit};
 }
 function cameraInMotion() {
   if(menuPanorama()) return panoramaRemaining>0||cameraSettling>0||framing.view!==2;
@@ -4434,11 +4472,12 @@ function render(elapsed,blend=1,visualTime=0) {
   if(Math.hypot(forward[0],forward[2])>.012) {
     windView.x=forward[0];windView.z=forward[2];
   }
-  shownFocal=mix(shownFocal,scale,k);
+  const cameraPreview=cameraPanelOpen()?previewCameraFrame(actor,view,eye,forward,right,up,height*scale):null;
+  shownFocal=mix(shownFocal,cameraPreview?cameraPreview.focal/height:scale,k);
   const sidePreview=width>=800||width>=height;
-  const centerGoalX=outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
+  const centerGoalX=cameraPreview?cameraPreview.x/width:outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
     .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
-  const centerGoalY=outfitPreview?(sidePreview?.47:.22):actor.ceremony?(height<500&&width>height?.34:.38):
+  const centerGoalY=cameraPreview?cameraPreview.y/height:outfitPreview?(sidePreview?.47:.22):actor.ceremony?(height<500&&width>height?.34:.38):
     recordReplay?.37:panorama?.39:view===0?.43:.46;
   shownCenterX=mix(shownCenterX,centerGoalX,k);
   shownCenterY=mix(shownCenterY,centerGoalY,k);
@@ -4862,6 +4901,7 @@ $('cup-players').addEventListener('click',()=>{
 function showPanel(title,body,kind='info') {
   $('panel').dataset.kind=kind;
   $('panel-dismiss').hidden=kind==='round-results';
+  $('panel-close').textContent=kind==='camera'&&s.state==='waiting'?'Wróć na belkę':'Zamknij';
   $('panel-title').textContent=title;
   $('panel-body').innerHTML=body;
   clearHeldControls();$('panel').showModal();
@@ -5106,7 +5146,8 @@ $('menu-athlete').addEventListener('click',athletePanel);
 function settingsPanel(refresh=false) {
   const sliders=[['zoom','Zbliżenie',minZoom,maxZoom,'%'],['height','Wysokość',-6,12,''],['angle','Obrót kamery',-180,180,'°']];
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
-  const body=selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
+  const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
+    selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
     `<div class="settings-row"><label for="adaptive-scale">Automatyczna skala 3D</label><input type="checkbox" id="adaptive-scale" aria-describedby="adaptive-scale-note" ${cameraSettings.adaptive?'checked':''}></div>
     <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil Płynność wyłącza cienie.</p>
     <div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć domyślne</button></div>`;
@@ -5127,8 +5168,11 @@ function settingsPanel(refresh=false) {
     cameraSettings={...cameraDefaults};useCamera(cameraSettings.view);applyGraphics();settingsPanel(true);$('view').focus();
   });
 }
-$('camera').addEventListener('click',()=>settingsPanel());
-$('menu-camera').addEventListener('click',()=>settingsPanel());
+let cameraOpener=null;
+for(const id of ['camera','menu-camera']) $(id).addEventListener('click',()=>{
+  cameraOpener=$(id);
+  settingsPanel();
+});
 function conditionsPanel(){
   const options=(key,label,names)=>`<div class="settings-row"><label for="condition-${key}">${label}</label><select id="condition-${key}">${Object.entries(names).map(([id,text])=>
     `<option value="${id}" ${conditionMode[key]===id?'selected':''}>${text}</option>`).join('')}</select></div>`;
@@ -5151,7 +5195,13 @@ $('panel').addEventListener('cancel',event=>{
 $('panel').addEventListener('close',()=>{
   if(draftOutfit) {draftOutfit=null;facePreview=false;cameraReset=true;}
   if($('panel').dataset.kind==='career') return;
-  if($('panel').dataset.kind==='camera'&&!$('intro').hidden) cameraReset=true;
+  if($('panel').dataset.kind==='camera') {
+    cameraReset=true;
+    if(s.state==='waiting') last=0;
+    cameraOpener?.focus({preventScroll:true});
+    cameraOpener=null;
+    return;
+  }
   document.activeElement?.blur();
 });
 window.addEventListener('resize',()=>{resize();cameraReset=true;});
