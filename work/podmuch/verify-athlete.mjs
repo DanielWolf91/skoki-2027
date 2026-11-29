@@ -100,6 +100,9 @@ const flightShot=shots.at(-1);
 for(const tag of ['L','R']) {
   const [ankle,toe]=flightShot.rig.joints['boot'+tag];
   if(ankle[1]-toe[1]<.020) throw Error('Pięta nie unosi się nad nartą');
+  const [hip,knee]=flightShot.rig.joints['thigh'+tag];
+  const angle=Math.acos(clamp(dot(normalize(subtract(hip,knee)),normalize(subtract(ankle,knee))),-1,1));
+  if(angle<radians(153)) throw Error('Za głębokie ugięcie kolana w ustabilizowanym locie');
 }
 if(flightShot.skis.filter(face=>face.color==='#27363c').length!==8) throw Error('Brak dwóch linek');
 while(s.state==='flight'){
@@ -128,6 +131,11 @@ const vertex=new Vector3();
 for(const {name,rig,skis} of shots) {
   assert.equal(Object.keys(rig.joints).length,bindings.size);
   assert(skis.length>=96&&skis.length<=104,'Przekroje modelu nart i geometria wiązań.');
+  for(const [joint,[start,end]] of Object.entries(rig.joints)) {
+    if(!/^(thigh|shin|arm|forearm)[LR]$/.test(joint)) continue;
+    const measured=Math.hypot(...end.map((value,i)=>value-start[i]));
+    assert(Math.abs(measured-bindings.get(joint).length)<.001,`${name}, ${joint}: ${measured}`);
+  }
   update(rig);model.updateMatrixWorld(true);
   const bounds=new Box3();
   for(const part of parts) {

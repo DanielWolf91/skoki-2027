@@ -3582,7 +3582,7 @@ function jumperPose(actor) {
     posture.knee[1]-=.061*load;
     posture.shoulder[1]-=.104*load;
     posture.head[1]-=.092*load;
-    posture.hip[0]+=posture.stride*.23*load;
+    posture.hip[0]+=posture.stride*(telemark?.16*smooth(0,.14,age)+.32*load:.23*load);
     const roll=posture.roll+radians(drift*1.4+(plow?0:brake*(actor.runout?.brakeSide||0)*-12));
     const sway=drift*.025;
     return {...posture,roll,torsoTurn:plow?0:-(actor.yaw||0)*brake*.48,spread:posture.spread-(plow?.235:0)*brake,stanceGain:brake*(plow?.16:.035),
@@ -3643,6 +3643,54 @@ function poseRotation({angle,roll},yaw) {
   };
 }
 const skiStance=pose=>.27+Math.abs(pose.spread)*.40+(pose.stanceGain||0);
+// Segment lengths in metres, from the GLB's rest joints in build-athlete.py.
+const athleteSegments={thigh:.383674,shin:.387344,arm:.302830,forearm:.264133};
+const legReach=athleteSegments.thigh+athleteSegments.shin-.002;
+const hipJoint=(pelvis,side)=>[pelvis[0],pelvis[1],pelvis[2]+side*.143];
+function reachablePelvis(pose,legs) {
+  const pelvis=pose.hip.slice();
+  if(pose.motion>0) {
+    // In the air the pelvis travels around the bindings as the athlete leans forward.
+    // A straight blend between the launch and glide targets would fold both knees midway.
+    const [left,right]=legs;
+    const dx=pelvis[0]-(left.ankle[0]+right.ankle[0])*.5;
+    const dy=pelvis[1]-(left.ankle[1]+right.ankle[1])*.5;
+    const radius=Math.max(.01,Math.hypot(dx,dy));
+    const extension=Math.max(0,.738/radius-1)*smooth(.20,.92,pose.motion);
+    pelvis[0]+=dx*extension;
+    pelvis[1]+=dy*extension;
+  }
+  // Both bindings constrain one pelvis. Revisit each constraint after the other ski moves it.
+  for(let pass=0;pass<3;pass++) for(const {side,ankle} of legs) {
+    const delta=subtract(ankle,hipJoint(pelvis,side));
+    const reach=Math.hypot(...delta);
+    if(reach<=legReach) continue;
+    const correction=1-legReach/reach;
+    for(let i=0;i<3;i++) pelvis[i]+=delta[i]*correction;
+  }
+  return pelvis;
+}
+function bendJoint(root,end,upper,lower,pole) {
+  const delta=subtract(end,root),reach=Math.hypot(...delta);
+  const axis=reach>1e-6?delta.map(n=>n/reach):[0,-1,0];
+  const distance=clamp(reach,Math.abs(upper-lower)+.001,upper+lower-.001);
+  const along=(upper**2-lower**2+distance**2)/(2*distance);
+  const radius=Math.sqrt(Math.max(0,upper**2-along**2));
+  const projection=dot(pole,axis);
+  let bend=pole.map((n,i)=>n-axis[i]*projection);
+  if(Math.hypot(...bend)<1e-5) bend=cross(axis,Math.abs(axis[2])<.8?[0,0,1]:[0,1,0]);
+  bend=normalize(bend);
+  return root.map((n,i)=>n+axis[i]*along+bend[i]*radius);
+}
+function athleteKnee(hip,ankle,guide) {
+  const axis=normalize(subtract(ankle,hip));
+  // Keep the knee bending forward relative to the leg, including when the body pitches over the skis.
+  const forward=normalize([-axis[1],axis[0],0]);
+  const lateral=cross(axis,forward);
+  const splay=clamp(dot(subtract(guide,hip),lateral)*3.6,-.42,.42);
+  return bendJoint(hip,ankle,athleteSegments.thigh,athleteSegments.shin,
+    forward.map((n,i)=>n+lateral[i]*splay));
+}
 function skier(actor=s,rig=null) {
   const geometry=[];
   const pose=jumperPose(actor);
@@ -3687,6 +3735,7 @@ function skier(actor=s,rig=null) {
     }
   }
   const [noseBend,tailBend]=skiDeflection(actor);
+  const legs=[];
   for(const side of [-1,1]) {
     hideEquipment=!!actor.ceremony;
     const offset=side*pose.stride, stance=actor.ceremony?.142:skiStance(pose);
@@ -3798,20 +3847,39 @@ function skier(actor=s,rig=null) {
     cordSegment(cordMid,heelAnchor);
     hideEquipment=false;
     if(actor.ceremony) {ankle[1]-=.041;toePoint[1]-=.041;}
-    const knee=[pose.knee[0]+offset*.74+stride*walkAmount*.68,pose.knee[1]+Math.min(0,offset)*.23+motion*balance*.009+lift*walkAmount*.47,(pose.knee[2]+pose.spread*.17)*side];
-    const hip=[pose.hip[0],pose.hip[1],pose.hip[2]+side*.143];
+    const guide=[pose.knee[0]+offset*.74+stride*walkAmount*.68,pose.knee[1]+Math.min(0,offset)*.23+motion*balance*.009+lift*walkAmount*.47,(pose.knee[2]+pose.spread*.17)*side];
+    legs.push({side,ankle,toePoint,guide});
+  }
+  const hip=reachablePelvis(pose,legs);
+  for(const {side,ankle,toePoint,guide} of legs) {
+    const joint=hipJoint(hip,side);
+    const knee=athleteKnee(joint,ankle,guide);
     if(rig) {
       const tag=side<0?'L':'R';
-      rig.joints['thigh'+tag]=[hip,knee];
+      rig.joints['thigh'+tag]=[joint,knee];
       rig.joints['shin'+tag]=[knee,ankle];
       rig.joints['boot'+tag]=[ankle,toePoint];
       continue;
     }
     const bootBase=[ankle[0]-.073,ankle[1]-.062,ankle[2]],bootFront=[toePoint[0]-.034,toePoint[1]-.065,toePoint[2]];
     limb(bootBase,bootFront,.050,team?'#e5e7e3':'#252e3a',team?'#778692':'#526272',1,8,6);
-    limb(ankle,knee,.092,outfit.legs,team?outfit.suit:outfit.legs);limb(knee,hip,.116,outfit.legs,team?outfit.suit:outfit.legs);
+    limb(ankle,knee,.092,outfit.legs,team?outfit.suit:outfit.legs);limb(knee,joint,.116,outfit.legs,team?outfit.suit:outfit.legs);
   }
-  const {hip,shoulder,head}=pose;
+  const holdingEquipment=actor.ceremony||actor.exitAge!==undefined;
+  const shift=holdingEquipment?[0,0,0]:subtract(hip,pose.hip);
+  const move=point=>point.map((n,i)=>n+shift[i]);
+  const shoulder=move(pose.shoulder),head=move(pose.head);
+  function athleteArm(side) {
+    const turn=pose.torsoTurn||0;
+    const upper=[shoulder[0]-side*.192*Math.sin(turn),shoulder[1]-.025,shoulder[2]+side*.192*Math.cos(turn)];
+    const guide=move(armPoint(pose.elbow,side,.081)),target=move(armPoint(pose.hand,side,.132));
+    if(holdingEquipment) return [upper,guide,target];
+    const delta=subtract(target,upper),reach=Math.hypot(...delta);
+    const distance=clamp(reach,.11,athleteSegments.arm+athleteSegments.forearm-.003);
+    const wrist=upper.map((n,i)=>n+delta[i]*distance/Math.max(1e-6,reach));
+    const elbow=bendJoint(upper,wrist,athleteSegments.arm,athleteSegments.forearm,subtract(guide,upper));
+    return [upper,elbow,wrist];
+  }
   const pitch=clamp((head[0]-shoulder[0])*1.42,-.15,.48);
   const headBase=[head[0]-.205*Math.sin(pitch),head[1]-.205*Math.cos(pitch),head[2]];
   const neckTop=headBase.map((coordinate,i)=>mix(coordinate,head[i],.635));
@@ -3822,9 +3890,7 @@ function skier(actor=s,rig=null) {
     rig.joints.neck=[shoulder,neckTop];
     for(const side of [-1,1]) {
       const tag=side<0?'L':'R';
-      const upper=[shoulder[0]-side*.192*Math.sin(pose.torsoTurn||0),shoulder[1]-.025,shoulder[2]+side*.192*Math.cos(pose.torsoTurn||0)];
-      const elbow=armPoint(pose.elbow,side,.081);
-      const wrist=armPoint(pose.hand,side,.132);
+      const [upper,elbow,wrist]=athleteArm(side);
       const grip=subtract(wrist,normalize(subtract(elbow,wrist)).map(n=>n*.085));
       rig.joints['arm'+tag]=[upper,elbow];
       rig.joints['forearm'+tag]=[elbow,wrist];
@@ -3849,9 +3915,7 @@ function skier(actor=s,rig=null) {
     }
   }
   for(const side of [-1,1]) {
-    const sh=[shoulder[0],shoulder[1]-.022,side*.163];
-    const elbow=armPoint(pose.elbow,side,.081);
-    const end=armPoint(pose.hand,side,.132);
+    const [sh,elbow,end]=athleteArm(side);
     limb(sh,elbow,.073,team?outfit.legs:outfit.suit,outfit.suit);limb(elbow,end,.052,team?outfit.legs:outfit.suit,team?outfit.legs:outfit.suit);
     limb(end,subtract(end,normalize(subtract(elbow,end)).map(v=>v*.095)),.042,'#283745','#4c6372');
   }
