@@ -65,5 +65,11 @@ export function careerVideoLibrary() {
     writes.set(name,pending);
     pending.finally(()=>{if(writes.get(name)===pending) writes.delete(name);});
   }
-  return {read,add};
+  async function remove(id) {
+    const prefix=id+':';
+    for(const name of cache.keys()) if(name.startsWith(prefix)) cache.delete(name);
+    await Promise.all([...writes].filter(([name])=>name.startsWith(prefix)).map(([,pending])=>pending));
+    await access('readwrite',store=>store.delete(IDBKeyRange.bound(prefix,prefix+'\uffff')));
+  }
+  return {read,add,remove};
 }

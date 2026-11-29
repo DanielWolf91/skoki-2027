@@ -210,8 +210,9 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   </section>
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
-    <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span></div>
-    <fieldset class="mode-setup" id="game-mode"><legend>Tryb gry</legend>
+    <button id="menu-career" type="button" hidden>Kariera</button>
+    <fieldset class="mode-setup menu-section" id="game-mode"><legend>Szybka gra</legend>
+      <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span></div>
       <div class="mode-grid">
         <label><input type="radio" name="game-mode" value="training" checked>Trening</label>
         <label><input type="radio" name="game-mode" value="contest">Konkurs</label>
@@ -225,15 +226,17 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
       </div>
       <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label><p id="mode-details" hidden></p>
     </fieldset>
-    <div class="menu-options">
+    <section class="menu-section" aria-labelledby="menu-profile-title"><h2 id="menu-profile-title">Zawodnik i skocznia</h2><div class="menu-options">
       <button id="menu-athlete"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
       <button id="menu-hill"><small>Skocznie</small><b>Wybierz skocznię</b></button>
+      <button id="menu-records"><small>Rekordy skoczni</small><b>Wszystkie skocznie</b></button>
+    </div></section>
+    <section class="menu-section" aria-labelledby="menu-settings-title"><h2 id="menu-settings-title">Ustawienia</h2><div class="menu-options">
       <button id="menu-weather"><small>Pogoda i pora dnia</small><b id="menu-conditions"></b></button>
       <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
       <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>
-      <button id="menu-records"><small>Rekordy skoczni</small><b>Wszystkie skocznie</b></button>
-    </div>
-    <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button><button id="menu-career" type="button" hidden>Kariera</button></div>
+    </div></section>
+    <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
   <section class="broadcast-result" id="result" aria-label="Wynik skoku" hidden>
     <div class="tv-result-head"><div class="tv-name"><span class="flag" id="result-flag" aria-hidden="true"></span><small id="result-country"></small><strong id="result-athlete"></strong></div><div class="tv-result-meta"><span id="landing"></span><span>Wybicie <b id="timing"></b></span></div></div>
@@ -1710,16 +1713,24 @@ function cpuActor() {
 function openPodium() {
   const event=competition?.events[competition.index];
   if(!event?.result?.length||replay||(cpuShow&&!cpuShow.summary)) return;
-  const medallists=event.result.slice(0,3).map(row=>({...row,prize:podiumPrize(event.result,row.place),
-    medal:event.medals?['Złoto','Srebro','Brąz'][row.place-1]:null}));
+  const medallists=event.result.slice(0,3).map(row=>{
+    const careerReward=careerAttempt?(row.human&&careerAttempt.saveFailed?null:
+      window.PodmuchCareer?.careerPayout(row.place)??null):null;
+    const cheque=careerReward!==null?prizeLabel(careerReward,'PLN'):
+      competition.mode==='cup'?prizeLabel(podiumPrize(event.result,row.place)):null;
+    return {...row,cheque,medal:event.medals?['Złoto','Srebro','Brąz'][row.place-1]:null};
+  });
   const list=$('podium-results');
   list.textContent='';
   for(const row of medallists) {
     const item=document.createElement('li'),title=document.createElement('b'),score=document.createElement('span'),prize=document.createElement('span');
     title.textContent=`${row.place}. ${row.name}`;
     score.textContent=`${row.country} · ${num(row.points)} pkt`;
-    prize.className='podium-prize';prize.textContent=row.medal??prizeLabel(row.prize);
-    item.append(title,score,prize);list.append(item);
+    prize.className='podium-prize';
+    prize.textContent=[row.medal,row.cheque].filter(Boolean).join(' · ');
+    item.append(title,score);
+    if(prize.textContent) item.append(prize);
+    list.append(item);
   }
   $('podium-title').textContent=`Podium · ${event.hill.name}`;
   $('result').hidden=true;
@@ -1736,9 +1747,9 @@ function podiumPrize(results,place) {
   const tied=results.filter(row=>row.place===place).length||1;
   return cupPrizes.slice(place-1,place-1+tied).reduce((sum,amount)=>sum+amount,0)/tied;
 }
-function prizeLabel(amount) {
+function prizeLabel(amount,currency='EUR') {
   const value=new Intl.NumberFormat('pl-PL',{maximumFractionDigits:2,useGrouping:'always'}).format(amount);
-  return `${value.replace(/\u00a0/g,' ')} EUR`;
+  return `${value.replace(/\u00a0/g,' ')} ${currency}`;
 }
 function closePodium() {
   if(!ceremony) return;
@@ -1750,7 +1761,7 @@ function closePodium() {
 function podiumActor(row,index) {
   const {x,y,z,prop}=resultsVenue();
   return {state:'ready',ceremony:true,x:x+(3.2+[0,1.12,-1.12][index])*prop,y:y-.13+[.52,.41,.31][index]*prop,
-    z:z+7.12*prop,yaw:-Math.PI*.5,tick:0,v:0,wind:0,windSide:0,skiHand:index===2?-1:1,rank:row.place,prize:row.prize,medal:row.medal,
+    z:z+7.12*prop,yaw:-Math.PI*.5,tick:0,v:0,wind:0,windSide:0,skiHand:index===2?-1:1,rank:row.place,cheque:row.cheque,
     appearance:competitionAppearance(row,ceremony?.leaderBib)};
 }
 function recordFrame(tick=s.tick) {
@@ -3803,13 +3814,14 @@ function podiumEquipment(actor,world,draw,geometry) {
     };
     draw([edge(i,-.007),edge(i+1,-.007),edge(i+1,.007),edge(i,.007)],shade[1]);
   }
+  if(!actor.cheque) return;
   const [x,y,z]=world([.386,.35,0]),axis=[-1,0],width=Math.min(.98,1.03*resultsVenue().prop);
   for(const offset of [-.27,.27]) box(x+offset*width-.014,y-.35,z+.014,.028,.24,.03,'#667f91',geometry);
   eventPanel([x,y,z],axis,width,.30,'#182d4a',geometry);
   eventPanel([x,y,z-.009],axis,width-.035,.27,'#f0f7f7',geometry);
   eventPanel([x,y+.106,z-.014],axis,width-.035,.058,'#2b6a85',geometry);
   compactLabel('NAGRODA',x,y+.121,z-.02,axis,width-.09,.007,'#f0f7f7',geometry);
-  compactLabel(actor.medal??prizeLabel(actor.prize),x,y+.023,z-.023,axis,width-.09,.017,'#123f54',geometry);
+  compactLabel(actor.cheque,x,y+.023,z-.023,axis,width-.09,.017,'#123f54',geometry);
 }
 function poseRotation({angle,roll},yaw) {
   const ca=Math.cos(angle),sa=Math.sin(angle),cr=Math.cos(roll),sr=Math.sin(roll);

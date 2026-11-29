@@ -1,6 +1,16 @@
-.menu-card .menu-footer:has(#menu-career) {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:8px}
-#menu-career {background:#e7f2f6;color:#143340;text-align:center;min-height:48px}
+#menu-career {width:100%;margin:12px 0 0;background:#e7f2f6;color:#143340;text-align:center;min-height:46px}
 #menu-career:hover {background:#fff}
+.menu-card .menu-section {margin:10px 0 0;padding:9px;border:1px solid #ffffff25;border-radius:10px;min-width:0}
+.menu-card .menu-section legend,.menu-section h2 {padding:0 4px;color:#c9ebf3;font-size:.76rem;letter-spacing:.05em;font-weight:780}
+.menu-section h2 {margin:0 0 5px}
+.menu-section .menu-options {margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.menu-section .menu-options:has(#menu-hill[hidden]) #menu-records {grid-column:span 2}
+.menu-section .menu-options button {padding:5px 6px;min-height:43px}
+.menu-section .menu-options b {font-size:.77rem}
+.menu-section .menu-options small {font-size:.67rem}
+.menu-section .menu-hill-summary {margin:0 0 6px}
+.career-save {display:flex;justify-content:flex-end;margin-top:14px}
+.career-save button,[data-command="delete-career"] {border-color:#e29083;color:#ffd1c9;background:#492d32}
 #panel[data-kind="career"] {width:min(990px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:0;border-radius:20px;border:1px solid #466274;background:#0e2430;color:#f0f7fb;overscroll-behavior:contain}
 #panel[data-kind="career"]::backdrop {background:#061219cc;backdrop-filter:blur(4px)}
 #panel[data-kind="career"] #panel-title {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}

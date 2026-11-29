@@ -137,7 +137,7 @@ const skillStatus=(s,id)=>{
 const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||!newStaff(s)&&id===staffFor(s)?.drill||
   s.skills.includes(({takeoff:'rytm',flight:'analiza',landing:'telemark'})[id]);
 const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&item.place<=chapters[s.chapter].top).length;
-const rewardFor=place=>place===1?190:place&&place<=8?145:place?100:65;
+export const careerPayout=place=>place===1?190:place&&place<=8?145:place?100:65;
 
 export function preparation(s,command,id) {
   if(s.pending) return false;
@@ -212,7 +212,9 @@ export function finishAttempt(s,id,jump,contest) {
     if(current(s).tour&&Array.isArray(scores)) entry.tourScores=scores;
     s.history.push(entry);
     report.contest=entry;
-    report.reward=rewardFor(place);
+    report.reward=careerPayout(place);
+    report.balance=s.budget+report.reward;
+    entry.reward=report.reward;
     report.earned=place?2:1;
     s.budget+=report.reward;
     s.xp+=report.earned;
@@ -308,7 +310,8 @@ function jumpReport(s) {
     ${s.skills.includes('analiza')?`<p>Średni błąd lotu ${number(jump.flight,2)}${comparison}</p>`:''}
     <p>${advice}</p>
     ${s.reviewHill?action('Otwórz odprawę wideo','tab','video'):''}
-    ${reward||earned?`<p class="career-metric">${reward?'+'+money(reward):''}${reward&&earned?' · ':''}${earned?'+'+earned+' pkt umiejętności':''}</p>`:''}`);
+    ${reward?`<p class="career-metric">Wpłata do budżetu +${money(reward)}${Number.isFinite(s.report.balance)?' · Saldo po wypłacie '+money(s.report.balance):''}</p>`:''}
+    ${earned?`<p class="career-metric">+${earned} pkt umiejętności</p>`:''}`);
 }
 function planView(s,hillName) {
   const chapter=chapters[s.chapter],race=current(s),incident=incidents[race.incident];
@@ -433,6 +436,7 @@ function historyView(s) {
 export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,button,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
   let activeSlot='skis',review;
+  let confirmReset=false;
   const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??findHill(id);
   const hillName=id=>escapeHTML(hillFor(id).name)+' · HS'+hillFor(id).hs;
@@ -484,8 +488,13 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${name}</button>`).join('')}</nav>
        ${({plan:()=>planView(state,hillName),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
          gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state)})[page]()}`:setupView();
+    const resetView=confirmReset&&state?card(`<h3>Zresetować karierę?</h3>
+      <p>Usuniesz zapis zawodnika ${escapeHTML(state.profile.name)}, jego wyniki, budżet, sprzęt i powtórki.</p>
+      <div class="career-actions">${action('Zachowaj karierę','cancel-reset','',{primary:true})}
+      ${action('Usuń zapis kariery','delete-career')}</div>`):null;
     const html=`<div class="career-shell"><header class="career-top"><strong>KARIERA SKOCZKA</strong>${action('Menu gry','close')}</header>
-      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${content}</div>`;
+      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${resetView??content}
+      ${state&&!resetView?`<footer class="career-save">${action('Resetuj karierę','ask-reset')}</footer>`:''}</div>`;
     const focus=document.activeElement?.dataset;
     const top=panel.scrollTop;
     if(panel.open&&panel.dataset.kind==='career') {
@@ -493,7 +502,9 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       panel.scrollTop=top;
       const choices=[...body.querySelectorAll('[data-command]')];
       const preferred=choices.find(element=>element.dataset.command===focus?.command&&element.dataset.value===focus?.value&&!element.disabled);
-      (preferred??choices.find(element=>element.dataset.command==='tab'&&element.dataset.value===page)??body.querySelector('[data-primary]'))?.focus({preventScroll:true});
+      const next=preferred??choices.find(element=>element.dataset.command==='tab'&&element.dataset.value===page)??body.querySelector('[data-primary], input');
+      if(resetView) panel.scrollTop=0;
+      next?.focus({preventScroll:true});
     } else {
       openPanel('Kariera skoczka',html,'career');
       panel.scrollTop=0;
@@ -513,6 +524,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   }
   function open(tab='plan') {
     refresh();
+    confirmReset=false;
     page=tab;
     if(page==='video') loadVideo();
     render();
@@ -565,7 +577,26 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     if(command==='close') {closePanel();focusMenu();return;}
     if(!state) return;
     notice='';
-    if(command==='tab') {
+    if(command==='ask-reset') {
+      confirmReset=true;
+    } else if(command==='cancel-reset') {
+      confirmReset=false;
+    } else if(command==='delete-career'&&confirmReset) {
+      try {
+        if(localStorage.getItem(storageKey)===raw) {
+          localStorage.removeItem(storageKey);
+          library.remove(state.id);
+          review=undefined;
+          activeSlot='skis';
+          page='plan';
+          notice='Zapis kariery usunięty. Możesz utworzyć nowego zawodnika.';
+        } else notice='Zapis zmienił się w innej karcie. Sprawdź go przed ponownym resetem.';
+        confirmReset=false;
+        refresh();
+      } catch {
+        notice='Nie udało się usunąć zapisu. Spróbuj ponownie.';
+      }
+    } else if(command==='tab') {
       page=value;
       if(page==='video') loadVideo();
     } else if(command==='slot') {
@@ -601,6 +632,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   globalThis.addEventListener('storage',event=>{
     if(event.key!==storageKey) return;
     if(panel.open&&panel.dataset.kind==='career') {
+      confirmReset=false;
       refresh();
       notice='Wczytano zapis z innej karty.';
       if(page==='video') loadVideo();

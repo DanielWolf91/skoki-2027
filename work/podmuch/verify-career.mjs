@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {alignedTime,beginAttempt,chapters,escapeHTML,finishAttempt,loadCareer,newCareer,nextWeek,preparation,raceFormat,tourStanding} from './career.mjs';
+import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,newCareer,nextWeek,preparation,raceFormat,tourStanding} from './career.mjs';
 import {loadout,simulateKit} from './career-workshop.mjs';
 import {mergeReview,practiceFor} from './career-video.mjs';
 
@@ -63,7 +63,13 @@ assert.equal(test.bench.runs.length,2);
 assert(simulateKit(test.bench.b).gustScale<simulateKit(test.bench.a).gustScale);
 assert.equal(loadout(test).skis,'club');
 assert(beginAttempt(test,'contest',14,'after-ab'));
+const balanceBefore=test.budget;
 assert(finishAttempt(test,'after-ab',jump,report));
+assert.equal(test.history.at(-1).reward,careerPayout(1));
+assert.equal(test.report.balance,balanceBefore+careerPayout(1));
+assert.equal(test.budget,test.report.balance);
+assert(!finishAttempt(test,'after-ab',jump,report));
+assert.equal(test.budget,test.report.balance);
 assert(beginAttempt(test,'flight',15,'guided','club',{guided:true}));
 assert(finishAttempt(test,'guided',jump));
 assert.equal(test.report.contest.place,1);

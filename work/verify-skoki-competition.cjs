@@ -239,7 +239,8 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     assert(run(`ceremony.medallists.every((row,i)=>{
       const rig={};const faces=skier(podiumActor(row,i),rig);
       const [hip,knee]=rig.joints.thighL,[,boot]=rig.joints.shinL;
-      return Math.abs(hip[2]-knee[2])<.01&&Math.abs(hip[2]-boot[2])<.01&&faces.length>100&&row.prize>0;
+      const cheque=competition.mode==='cup'?row.cheque?.endsWith(' EUR'):row.cheque===null;
+      return Math.abs(hip[2]-knee[2])<.01&&Math.abs(hip[2]-boot[2])<.01&&faces.length>100&&cheque;
     })`));
     assert(run("competition.events[competition.index].result[0].jumps.length===2"));
     click('podium-close');
