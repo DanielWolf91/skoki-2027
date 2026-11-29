@@ -321,6 +321,41 @@ for(const stage of ['qual','first','final']) {
 assert.equal(run('competition.history[0].result.filter(row=>row.human).length'),2);
 assert(run('competitionStandings().filter(row=>row.human).every(row=>row.points>0)'));
 click('round-menu');
+run(`
+  let savedFlying=null;
+  function beginFlying(checkpoint=null) {
+    const hill=starterHills.find(item=>item.id==='planica');
+    startCareerAttempt({profile:athlete,hill,race:{rounds:4,medals:'flying'},level:'medium',
+      format:{count:50,qualify:40,final:30,rounds:4},seed:1930,checkpoint,onReturn(){},
+      onResult(_jump,result,round){savedFlying=round;return true;}});
+  }
+  beginFlying();
+`);
+for(const stage of ['qual','first','second','third','final']) {
+  assert.equal(run('competition.stage'),stage);
+  run('complete(247)');
+  if(stage==='qual') assert.equal(run('competition.events[0].entry.length'),40);
+  if(stage==='second') {
+    assert.equal(run('competition.events[0].second.length'),40);
+    assert.equal(run('competition.events[0].finalists.length'),30);
+    assert.equal(run('savedFlying.next'),'third');
+    run("$('panel').close();returnToMenu();beginFlying(savedFlying);");
+  } else if(stage!=='final') next();
+}
+assert(run(`(() => {
+  const row=competition.events[0].result.find(item=>item.human);
+  return row.jumps.length===4&&row.points===tenth(row.jumps.reduce((total,jump)=>total+jump.points,0));
+})()`));
+next();
+run('beginFlying();complete(247)');
+next();
+run('complete(110,true)');
+next();
+run('complete(110,true)');
+assert.equal(run('competition.next'),'end');
+assert.equal(run('competition.events[0].result.find(row=>row.human).jumps.length'),2);
+assert.equal(run('competition.events[0].result[0].jumps.length'),4);
+next();
 const gateClearance = run(`
   [45,82,140,250].map(hs=>{
     prepareHill({id:'gate-test',name:'Test bramki',k:Math.round(hs*.89),hs});

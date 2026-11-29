@@ -1,9 +1,15 @@
+import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearUnlocked,purchasedPrice,gearChange,expireLoans,simulateKit} from './career-workshop.mjs';
+import {careerVideoLibrary,practiceFor} from './career-video.mjs';
+export {alignedTime} from './career-video.mjs';
+
 const localHills={
   'career-small':{id:'career-small',name:'Klubowa · Podhale',k:35,hs:45,inrun:'slope'},
   'career-medium':{id:'career-medium',name:'Średnia Krokiew · Zakopane',k:65,hs:70,inrun:'slope'},
   'career-iron':{id:'career-iron',name:'Szczyrk · Skalite',k:70,hs:77,inrun:'slope'},
   'career-stams':{id:'career-stams',name:'Stams',k:105,hs:115,inrun:'slope'},
-  'career-falun':{id:'career-falun',name:'Falun · Lugnet',k:90,hs:100,inrun:'tower'}
+  'career-falun':{id:'career-falun',name:'Falun · Lugnet',k:90,hs:100,inrun:'tower'},
+  'career-predazzo-nh':{id:'career-predazzo-nh',name:'Predazzo · normalna',k:98,hs:107,inrun:'tower'},
+  'career-predazzo-lh':{id:'career-predazzo-lh',name:'Predazzo · duża',k:128,hs:141,inrun:'tower'}
 };
 const event=(title,hill,options={})=>({title,hill,...options});
 export const chapters=[
@@ -19,21 +25,28 @@ export const chapters=[
   {name:'Puchar Kontynentalny',goal:'Dwa razy ukończ konkurs w najlepszej piętnastce, aby wejść do selekcji kadry.',top:15,required:2,count:26,qualify:22,final:16,level:'easy',events:[
     event('Puchar Kontynentalny · Stams','career-stams',{source:'fis'}),event('Puchar Kontynentalny · Bischofshofen','bischofshofen',{source:'fis'}),event('Puchar Kontynentalny · Oberstdorf','oberstdorf',{source:'fis',incident:'camp'})
   ]},
-  {name:'Puchar Świata',goal:'Dwa wyniki w najlepszej dwudziestce dają nominację na mistrzostwa świata.',top:20,required:2,count:50,qualify:40,final:30,level:'medium',events:[
+  {name:'Puchar Świata',goal:'Dwa wyniki w najlepszej dwudziestce otwierają sezon mistrzowski.',top:20,required:2,count:50,qualify:40,final:30,level:'medium',events:[
     event('Puchar Świata · Lillehammer','lillehammer',{source:'fis',incident:'support'}),
     ...['oberstdorf','garmisch','innsbruck','bischofshofen'].map((hill,index)=>event('Turniej Czterech Skoczni',hill,{
       source:'fis',ko:true,tour:index+1,edition:['29 grudnia 2026','1 stycznia 2027','3 stycznia 2027','6 stycznia 2027'][index]
     })),
     event('Puchar Świata · Zakopane','zakopane',{source:'fis'})
   ]},
-  {name:'Mistrzostwa świata',goal:'Wygraj indywidualny konkurs na skoczni normalnej.',top:1,required:1,count:44,qualify:36,final:30,level:'medium',events:[
-    event('Mistrzostwa świata · Falun','career-falun',{source:'falun',edition:'28 lutego 2027'})
+  {name:'Sezon mistrzowski',goal:'Walcz o medale w każdym z czterech konkursów.',top:1,required:1,count:44,qualify:36,final:30,level:'medium',events:[
+    event('Mistrzostwa świata · Falun','career-falun',{source:'falun',edition:'28 lutego 2027',medals:'world'}),
+    event('Igrzyska olimpijskie · skocznia normalna','career-predazzo-nh',{source:'olympicsNormal',edition:'9 lutego 2026',medals:'olympic',qualify:0,count:50}),
+    event('Igrzyska olimpijskie · skocznia duża','career-predazzo-lh',{source:'olympicsLarge',edition:'14 lutego 2026',medals:'olympic',qualify:0,count:50}),
+    event('Mistrzostwa świata w lotach · Planica','planica',{source:'flying',edition:'Planica 2028',medals:'flying',qualify:40,count:50,rounds:4})
   ]}
 ];
 const sources={
   pzn:['Kalendarz PZN 2026/27','https://www.test.pzn.pl/uploaded_files/1794938406_kalendarz-pzn-skn-zima-2026-2027-z-dn-17112026.pdf'],
   fis:['Kalendarz FIS 2026/27','https://www.fis-ski.com/DB/ski-jumping/calendar-results.html?sectorcode=JP&seasoncode=2027'],
-  falun:['Program FIS · Falun 2027','https://www.fis-ski.com/DB/general/results.html?raceid=7930&sectorcode=JP']
+  falun:['Program FIS · Falun 2027','https://www.fis-ski.com/DB/general/results.html?raceid=7930&sectorcode=JP'],
+  olympicsNormal:['FIS · konkurs olimpijski HS107','https://medias4.fis-ski.com/pdf/2026/JP/3188/2026JP3188RL1.pdf'],
+  olympicsLarge:['FIS · konkurs olimpijski HS141','https://medias4.fis-ski.com/pdf/2026/JP/3190/2026JP3190SLR1.pdf'],
+  flying:['FIS · gospodarz MŚ w lotach 2028','https://www.fis-ski.com/inside-fis/news/2024-25/council-appoints-hosts-of-fis-world-championships'],
+  staff:['PZN · składy sztabów 2026/27','https://www.pzn.pl/skoki-narciarskie']
 };
 const clubs={podhale:{name:'KS Podhale',color:'#a52636'},beskidy:{name:'KS Beskidy',color:'#158180'}};
 const drills={takeoff:'Rytm progu',flight:'Kontrola wiatru',landing:'Pewny telemark',test:'Test zestawu'};
@@ -42,12 +55,17 @@ const coaches={
   technique:{name:'Piotr Wysocki',role:'Technika wybicia',fee:140,drill:'takeoff',note:'Specjalistyczny trening progu. Regeneracja +20%.'},
   flight:{name:'Ewa Wilk',role:'Analiza lotu',fee:180,drill:'flight',note:'Specjalistyczny trening przy bocznym wietrze. Regeneracja +20%.'}
 };
-const gear={
-  club:{name:'Zestaw klubowy',price:0,control:0,launch:0,color:'#efaa34',description:'Neutralna reakcja na wiatr i standardowe odbicie.'},
-  stable:{name:'Narty Turnia S',price:360,control:.13,launch:0,color:'#5ddeca',description:'O 13% mniejsze wychylenie wywołane podmuchami.'},
-  impulse:{name:'Narty Próg R',price:440,control:0,launch:.04,color:'#ed5a52',description:'Do +4% impulsu z dobrze trafionego wybicia. Standardowa reakcja na podmuchy.'},
-  balanced:{name:'Zestaw Północ C',price:690,control:.075,launch:.022,color:'#7ec4ff',description:'O 7,5% mniejsze wychylenie od wiatru i do +2,2% impulsu przy dobrym wybiciu.'}
+const staffs={
+  junior:{name:'Daniel Kwiatkowski',role:'Kadra Narodowa Juniorów',drill:'takeoff',
+    briefing:'Pierwsze zgrupowanie · pracuj nad powtarzalnością wybicia.'},
+  b:{name:'Wojciech Topór',role:'Kadra B mężczyzn',drill:'flight',
+    briefing:'Przed debiutem w Pucharze Kontynentalnym sprawdź pozycję przy bocznym wietrze.'},
+  a:{name:'Maciej Maciusiak',role:'Kadra A mężczyzn',drill:'landing',
+    briefing:'Przed debiutem w Pucharze Świata przećwicz telemark na większej skoczni.'}
 };
+const staffId=s=>[null,'junior','junior','b','a','a'][s.chapter]??null;
+const staffFor=s=>staffs[staffId(s)]??null;
+const newStaff=s=>staffFor(s)&&!s.staffAccepted.includes(staffId(s));
 const skills={
   rytm:{name:'Rytm progu',branch:'Wybicie',metric:'takeoff',target:1,cost:1,effect:'Pokazuje dokładny błąd wybicia także po zbyt wczesnym ruchu.'},
   odbicie:{name:'Czyste odbicie',branch:'Wybicie',metric:'takeoff',target:3,cost:2,needs:'rytm',effect:'Dodaje do 2% impulsu przy dobrym wybiciu.'},
@@ -64,33 +82,43 @@ const incidents={
   support:{name:'Oferta wsparcia klubu',description:'Klub pokryje część kosztów wyjazdu po udanym awansie do kadry.',yes:'Przyjmij wsparcie · +240 zł',no:'Jedź samodzielnie',fee:0}
 };
 export const storageKey='podmuch-career-v1';
-const version=1;
+const version=2;
 const clone=value=>JSON.parse(JSON.stringify(value));
 const has=(obj,key)=>Object.hasOwn(obj,key);
 const current=state=>chapters[state.chapter].events[state.week];
+export const raceFormat=(chapter,race)=>({count:race.ko?51:race.count??chapter.count,
+  qualify:race.qualify??chapter.qualify??0,final:chapter.final,rounds:race.rounds??2});
 const isInteger=(v,low,high)=>Number.isInteger(v)&&v>=low&&v<=high;
 const kinds=['contest',...Object.keys(drills)];
 const emptyStats=()=>Object.fromEntries(Object.keys(drills).map(id=>[id,0]));
 const cleanName=value=>typeof value==='string'?value.trim().slice(0,28):'';
+const newWorkshop=()=>({fittings:{boots:starterKit.boots,bindings:starterKit.bindings},tune:'neutral',loans:{},bench:null,
+  staffAccepted:[],reviewHill:null});
 export function newCareer(profile,club,coach,id) {
   if(!has(clubs,club)||!has(coaches,coach)||!cleanName(profile.name)) return null;
   return {version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,
     chapter:0,week:0,season:1,chapterStart:0,budget:650-coaches[coach].fee,xp:0,readiness:88,stats:emptyStats(),
-    owned:['club'],equipment:'club',skills:[],remaining:2,incident:null,history:[],report:null,pending:null};
+    owned:Object.values(starterKit),equipment:'club',skills:[],remaining:2,incident:null,history:[],report:null,pending:null,...newWorkshop()};
 }
 export function loadCareer(serialized) {
   try {
     const s=JSON.parse(serialized);
+    if(s?.version===1&&Array.isArray(s.owned)) {
+      Object.assign(s,newWorkshop(),{version,owned:[...new Set([...s.owned,...Object.values(starterKit)])]});
+      if(s.pending) s.pending.kit={...loadout(s),skis:s.pending.item};
+    }
     if(!s||s.version!==version||typeof s.id!=='string'||!cleanName(s.profile?.name)||!has(clubs,s.club)||
       !has(coaches,s.coach)||!isInteger(s.chapter,0,chapters.length-1)||!isInteger(s.week,0,chapters[s.chapter].events.length-1)||
       !isInteger(s.season,1,1e6)||!isInteger(s.budget,0,1e9)||!isInteger(s.xp,0,1e9)||!isInteger(s.readiness,0,100)||
-      !isInteger(s.remaining,0,3)||!Array.isArray(s.owned)||!s.owned.every(id=>has(gear,id))||!s.owned.includes(s.equipment)||
+      !isInteger(s.remaining,0,3)||!Array.isArray(s.owned)||!s.owned.every(id=>has(gear,id))||
+      !s.fittings||!s.loans||!validKit(loadout(s))||!Object.keys(slots).every(slot=>inInventory(s,loadout(s)[slot]))||
+      !Array.isArray(s.staffAccepted)||!s.staffAccepted.every(id=>has(staffs,id))||
       !Array.isArray(s.skills)||!s.skills.every(id=>has(skills,id))||!Object.keys(drills).every(key=>isInteger(s.stats?.[key],0,1e9))||
       !Array.isArray(s.history)||!isInteger(s.chapterStart,0,s.history.length)) return null;
     if(s.pending) {
       const {kind,seed,id,item,checkpoint}=s.pending;
-      if(!kinds.includes(kind)||!isInteger(seed,0,0x7fffffff)||typeof id!=='string'||!has(gear,item)) return null;
-      if(checkpoint&&(!['first','final'].includes(checkpoint.next)||!Array.isArray(checkpoint.jumps)||
+      if(!kinds.includes(kind)||!isInteger(seed,0,0x7fffffff)||typeof id!=='string'||!has(gear,item)||!validKit(s.pending.kit)) return null;
+      if(checkpoint&&(!['first','second','third','final'].includes(checkpoint.next)||!Array.isArray(checkpoint.jumps)||
         !Array.isArray(checkpoint.events?.[0]?.entry)||!Array.isArray(checkpoint.events[0].bibNumbers)||
         !Array.isArray(checkpoint.roster)||!Array.isArray(checkpoint.history))) return null;
     }
@@ -98,7 +126,6 @@ export function loadCareer(serialized) {
   } catch {return null;}
 }
 const nextReadiness=(value,delta)=>Math.max(0,Math.min(100,value+delta));
-const purchasedPrice=(s,id)=>Math.round(gear[id].price*(s.skills.includes('serwis')?.9:1));
 const skillStatus=(s,id)=>{
   const node=skills[id];
   if(s.skills.includes(id)) return 'Odblokowane';
@@ -107,26 +134,24 @@ const skillStatus=(s,id)=>{
   if(s.xp<node.cost) return 'Potrzeba '+node.cost+' pkt umiejętności';
   return null;
 };
-const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||s.skills.includes(({takeoff:'rytm',flight:'analiza',landing:'telemark'})[id]);
+const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||!newStaff(s)&&id===staffFor(s)?.drill||
+  s.skills.includes(({takeoff:'rytm',flight:'analiza',landing:'telemark'})[id]);
 const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&item.place<=chapters[s.chapter].top).length;
 const rewardFor=place=>place===1?190:place&&place<=8?145:place?100:65;
 
 export function preparation(s,command,id) {
   if(s.pending) return false;
+  if(command==='staff'&&newStaff(s)) {
+    s.staffAccepted.push(staffId(s));
+    s.remaining=Math.min(3,s.remaining+1);
+    return true;
+  }
   if(command==='coach'&&has(coaches,id)&&id!==s.coach&&s.budget>=coaches[id].fee) {
     s.coach=id;
     s.budget-=coaches[id].fee;
     return true;
   }
-  if(command==='buy'&&has(gear,id)&&!s.owned.includes(id)&&s.budget>=purchasedPrice(s,id)) {
-    s.budget-=purchasedPrice(s,id);
-    s.owned.push(id);
-    return true;
-  }
-  if(command==='equip'&&s.owned.includes(id)&&s.equipment!==id) {
-    s.equipment=id;
-    return true;
-  }
+  if(['buy','equip','borrow','tune'].includes(command)) return gearChange(s,command,id);
   if(command==='unlock'&&has(skills,id)&&!skillStatus(s,id)) {
     s.skills.push(id);
     s.xp-=skills[id].cost;
@@ -150,20 +175,34 @@ export function preparation(s,command,id) {
   }
   return false;
 }
-export function beginAttempt(s,kind,seed,id,item=s.equipment) {
+export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench=false}={}) {
   if(s.pending) return false;
+  const secondTest=bench&&s.bench?.runs.length===1;
   if(kind==='contest') {
-    if(s.report?.contest||current(s).incident&&s.incident===null) return false;
-  } else if(!has(drills,kind)||!hasDrill(s,kind)||s.remaining<1||s.report?.contest) {
+    if(s.report?.contest||newStaff(s)||current(s).incident&&s.incident===null) return false;
+  } else if(!has(drills,kind)||!guided&&!hasDrill(s,kind)||!secondTest&&s.remaining<1||s.report?.contest&&!guided) {
     return false;
   }
-  if(!has(gear,item)||item!==s.equipment&&kind!=='test') return false;
-  s.pending={kind,seed,id,item,checkpoint:null};
+  if(!has(gear,item)||kind!=='test'&&item!==s.equipment||kind==='test'&&!gearUnlocked(s,item)) return false;
+  const kit=loadout(s);
+  if(bench&&kind==='test') {
+    if(secondTest) {
+      s.pending={kind,seed,id,item:s.bench.item,kit:s.bench.b,checkpoint:null,bench:2};
+      return true;
+    }
+    const slot=gear[item].slot;
+    if(kit[slot]===item&&kit.tune==='neutral') return false;
+    s.bench={a:kit,b:kit[slot]===item?{...kit,tune:'neutral'}:{...kit,[slot]:item},item,skills:[...s.skills],
+      hill:current(s).hill,runs:[]};
+    s.pending={kind,seed,id,item,kit,checkpoint:null,bench:1};
+    return true;
+  }
+  s.pending={kind,seed,id,item,kit:{...kit,[gear[item].slot]:item},checkpoint:null,guided};
   return true;
 }
 export function finishAttempt(s,id,jump,contest) {
   if(s.pending?.id!==id) return false;
-  const {kind,item}=s.pending;
+  const {kind,item,bench,guided}=s.pending;
   if(kind==='contest'&&!contest) return false;
   const previous=s.report?.jump;
   const report={jump,kind,item,previousFlight:previous?.flight??null};
@@ -182,9 +221,12 @@ export function finishAttempt(s,id,jump,contest) {
     const met=({takeoff:jump.timing>=.82,flight:jump.flight<=.14&&jump.landing!=='Upadek',landing:jump.landing==='Telemark',test:jump.landing!=='Upadek'})[kind];
     // A sound all-round trial can fulfil the first practice milestone in multiple disciplines.
     const baseline=kind==='test'?{takeoff:jump.timing>=.82,flight:jump.flight<=.14&&jump.landing!=='Upadek',landing:jump.landing==='Telemark'}:{};
-    s.remaining--;
-    s.readiness=nextReadiness(s.readiness,-9);
-    if(met) {
+    if(bench) s.bench.runs.push(jump);
+    if(bench!==2) {
+      s.remaining--;
+      s.readiness=nextReadiness(s.readiness,-9);
+    }
+    if(met&&bench!==1) {
       s.stats[kind]++;
       report.earned=s.stats[kind]<=3?1:0;
       s.xp+=report.earned;
@@ -192,7 +234,7 @@ export function finishAttempt(s,id,jump,contest) {
     for(const [key,fulfilled] of Object.entries(baseline)) if(fulfilled&&s.stats[key]===0) s.stats[key]=1;
     report.met=met;
   }
-  s.report=report;
+  if(!guided||!s.report?.contest) s.report=report;
   s.pending=null;
   return true;
 }
@@ -219,19 +261,22 @@ export function nextWeek(s) {
     s.season++;
     s.week=0;
     s.chapterStart=s.history.length;
-    transition=qualifies?'Tytuł zdobyty. Rozpoczynasz kolejny sezon Pucharu Świata.':'Kolejna szansa po ponownej selekcji w Pucharze Świata.';
+    transition='Zakończono sezon mistrzowski. Rozpoczynasz kolejny sezon Pucharu Świata.';
   }
   s.report=null;
   s.remaining=2;
   s.incident=null;
+  expireLoans(s);
+  if(s.bench?.runs.length!==2) s.bench=null;
   s.readiness=nextReadiness(s.readiness,22);
   return transition||true;
 }
 export const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
-const medal=s=>s.history.some(entry=>entry.chapter===chapters.length-1&&entry.place===1);
-const pageNames={plan:'Plan',calendar:'Kalendarz',skills:'Rozwój',gear:'Sprzęt',coach:'Trener',history:'Historia'};
+const eventFor=entry=>chapters[entry.chapter]?.events[entry.week];
+const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
+const pageNames={plan:'Plan',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia'};
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
 const sourceLink=id=>id?`<a href="${sources[id][1]}" target="_blank" rel="noopener">${sources[id][0]}</a>`:'';
@@ -262,6 +307,7 @@ function jumpReport(s) {
     ${contest?.place?`<p>${number(contest.points)} pkt w konkursie</p>`:''}
     ${s.skills.includes('analiza')?`<p>Średni błąd lotu ${number(jump.flight,2)}${comparison}</p>`:''}
     <p>${advice}</p>
+    ${s.reviewHill?action('Otwórz odprawę wideo','tab','video'):''}
     ${reward||earned?`<p class="career-metric">${reward?'+'+money(reward):''}${reward&&earned?' · ':''}${earned?'+'+earned+' pkt umiejętności':''}</p>`:''}`);
 }
 function planView(s,hillName) {
@@ -269,21 +315,26 @@ function planView(s,hillName) {
   const report=s.report?.contest;
   const pending=s.pending;
   const waiting=incident&&s.incident===null;
-  const weekAction=report?action('Następny tydzień','next','',{primary:true}):
-    pending?action('Wznów '+(pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
+  const staffPending=newStaff(s);
+  const weekAction=pending?action('Wznów '+(pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
+    report?action('Następny tydzień','next','',{primary:true}):
+    staffPending?action('Odbierz powołanie','tab','coach',{primary:true}):
     waiting?'':action('Na belkę konkursu','jump','contest',{primary:true});
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
-  const format=race.ko?'Kwalifikacje do 50 · 1. seria w parach KO':chapter.qualify?`Kwalifikacje do ${chapter.qualify} · dwie serie`:'Dwie serie konkursowe';
+  const {qualify,rounds}=raceFormat(chapter,race);
+  const format=race.ko?'Kwalifikacje do 50 · 1. seria w parach KO':
+    rounds===4?'Kwalifikacje do 40 · cztery serie · najlepszych 30 po dwóch skokach':
+    qualify?`Kwalifikacje do ${qualify} · dwie serie`:'Dwie serie konkursowe';
   return `<div class="career-board">
     ${card(`<span class="career-kicker">Następny start</span><h3>${race.title}</h3><p>${hillName(race.hill)} · ${format}</p>
-      <p>${chapter.goal} Wyniki spełniające cel: ${Math.min(chapterHits(s),chapter.required)}/${chapter.required}.</p>
+      <p>${chapter.goal}${race.medals?'':` Wyniki spełniające cel ${Math.min(chapterHits(s),chapter.required)}/${chapter.required}.`}</p>
       <div class="career-actions">${weekAction}</div>
       ${waiting?`<div class="career-card"><h4>${incident.name}</h4><p>${incident.description}</p><div class="career-actions">
         ${action(incident.yes,'incident','yes',{disabled:s.budget<incident.fee,primary:true})}${action(incident.no,'incident','no')}
       </div></div>`:''}
       ${s.incident?`<p>Wydarzenie rozstrzygnięte · ${s.incident==='yes'?incident.yes:incident.no}</p>`:''}`)}
     ${jumpReport(s)||card(`<span class="career-kicker">Plan przygotowań</span><h3>Bloki do dyspozycji · ${s.remaining}</h3>
-      <p>${coaches[s.coach].name} · ${gear[s.equipment].name}</p>
+      <p>${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
       <progress max="100" value="${s.readiness}" aria-label="Gotowość"></progress><p>Gotowość ${s.readiness}% · wpływa na odporność na podmuchy.</p>
       ${!pending&&s.remaining?`<div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div>`:''}`)}
     ${s.report&&!report&&!pending&&s.remaining?`<div class="career-card"><h3>Przygotowania</h3><p>Pozostałe bloki: ${s.remaining}</p><div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div></div>`:''}
@@ -292,9 +343,9 @@ function planView(s,hillName) {
 function calendarView(s,hillName) {
   const chapter=chapters[s.chapter];
   return `<h3 class="career-section">Sezon ${s.season} · ${chapter.name}</h3><div class="career-board">
-    ${card(`<h4>Plan startów</h4><ol class="career-list">${chapter.events.map((e,i)=>`<li${i===s.week?' data-good':''}><strong>${e.title}</strong>${e.tour?` · etap ${e.tour}/4`:''}<br>${hillName(e.hill)} · ${i<s.week?'Rozegrano':i===s.week?'Obecny tydzień':'Nadchodzący'}${e.source?` · ${sourceLink(e.source)}`:''}${e.edition?`<br>Data edycji 2026/27 · ${e.edition}`:''}</li>`).join('')}</ol>`)}
+    ${card(`<h4>Plan startów</h4><ol class="career-list">${chapter.events.map((e,i)=>`<li${i===s.week?' data-good':''}><strong>${e.title}</strong>${e.tour?` · etap ${e.tour}/4`:''}<br>${hillName(e.hill)} · ${i<s.week?'Rozegrano':i===s.week?'Obecny tydzień':'Nadchodzący'}${e.source?` · ${sourceLink(e.source)}`:''}${e.edition?`<br>Edycja źródłowa · ${e.edition}`:''}</li>`).join('')}</ol>`)}
     ${card(`<h4>Szczeble kariery</h4><ol class="career-list">${chapters.map((c,i)=>`<li${i===s.chapter?' data-good':''}>${c.name} · ${i===s.chapter?'Obecny etap':i<s.chapter||s.history.some(entry=>entry.chapter===i)?'Osiągnięty':'Do zdobycia'}</li>`).join('')}</ol>`)}
-  </div><p class="career-sources">Skrócone sezony męskiej kariery. Obiekty i imprezy są inspirowane kalendarzami PZN i FIS. Daty, liczebność i progi awansu dostosowano do gry.</p>`;
+  </div><p class="career-sources">Skrócona kariera mężczyzn. Sezon mistrzowski łączy konkursy z różnych lat. Selekcja i limity startowe są dostosowane do gry.</p>`;
 }
 function skillView(s) {
   const groups={};
@@ -305,37 +356,84 @@ function skillView(s) {
     ${node.needs?`<p>Po „${skills[node.needs].name}”</p>`:''}
     ${skillStatus(s,id)?`<p${s.skills.includes(id)?' data-good':''}>${skillStatus(s,id)}</p>`:action('Odblokuj','unlock',id,{disabled:!!s.pending})}</li>`).join('')}</ol>`)).join('')}</div>`;
 }
-function gearView(s) {
-  const equipped=gear[s.equipment];
-  return `<h3 class="career-section">Sprzęt · ${money(s.budget)}</h3><p class="career-note">Założony zestaw: <strong>${equipped.name}</strong>. Na treningu zmierz różnicę przy tym samym wietrze.</p>
-    <div class="career-split">${Object.entries(gear).map(([id,item])=>{
-      const owned=s.owned.includes(id),active=s.equipment===id,price=purchasedPrice(s,id);
-      return card(`<h4>${item.name}</h4><p>${item.description}</p>
-        ${!active?`<p>Względem założonego: stabilizacja ${number((item.control-equipped.control)*100)} p.p., impuls ${number((item.launch-equipped.launch)*100)} p.p.</p>`:''}
-        <div class="career-actions">${active?'<span class="career-metric">Założony</span>':owned?action('Załóż','equip',id,{disabled:!!s.pending}):
-          action('Kup · '+money(price),'buy',id,{disabled:!!s.pending||s.budget<price})}
-          ${action('Przetestuj','test',id,{disabled:!!s.pending||!s.remaining||!!s.report?.contest})}</div>`,active);
+function gearView(s,hillName,activeSlot) {
+  const kit=loadout(s),bench=s.bench,between=bench?.runs.length===1;
+  const pending=!!s.pending;
+  const compare=bench?card(`<h4>Test A/B · ${hillName(bench.hill)}</h4>
+    <p>Ta sama belka, skocznia i sekwencja podmuchów. Dwie próby zajmują jeden blok.</p>
+    <p>A · ${Object.keys(slots).map(slot=>gear[bench.a[slot]].name).join(' / ')} · ${tuning[bench.a.tune].name}</p>
+    <p>B · ${Object.keys(slots).map(slot=>gear[bench.b[slot]].name).join(' / ')} · ${tuning[bench.b.tune].name}</p>
+    <ol class="career-list">${bench.runs.map((jump,i)=>`<li>${i===0?'A':'B'} · ${number(jump.distance)} m · wybicie ${number(jump.timing*100,0)}% · błąd lotu ${number(jump.flight,2)} · ${escapeHTML(jump.landing)}</li>`).join('')}</ol>
+    ${between?action('Skocz na zestawie B','bench',bench.item,{primary:true,disabled:pending||!!s.report?.contest}):''}`):'';
+  return `<h3 class="career-section">Warsztat · ${money(s.budget)}</h3>${between?`<div class="career-after">${compare}</div>`:''}<div class="career-board">
+    ${card(`<h4>Założone wyposażenie</h4><p>${Object.keys(slots).map(slot=>gear[kit[slot]].name).join(' · ')}</p><p>Wypożyczenia wygasają po tym tygodniu. Dane producentów są podane przy modelach.</p>`)}
+    ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><p>Ustawienie warsztatu zmienia reakcję zestawu w symulacji.</p><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
+      action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
+    </div>${compare&&!between?`<div class="career-after">${compare}</div>`:''}<nav class="career-tabs career-subtabs" aria-label="Kategorie sprzętu">${Object.entries(slots).map(([id,label])=>
+      `<button type="button" data-command="slot" data-value="${id}"${id===activeSlot?' aria-current="page"':''}>${label}</button>`).join('')}</nav>
+    <div class="career-split">${Object.entries(gear).filter(([,item])=>item.slot===activeSlot).map(([id,item])=>{
+      const owned=s.owned.includes(id),loan=s.loans[item.slot]===id,active=kit[item.slot]===id,price=purchasedPrice(s,id),unlocked=gearUnlocked(s,id);
+      return card(`<h4>${item.name}</h4>
+        ${item.detail?`<p>${item.detail} · <a href="${item.url}" target="_blank" rel="noopener">Katalog</a></p>`:''}
+        <p>W grze · stabilizacja ${number((item.control??0)*100)}% · impuls +${number((item.launch??0)*100)}%</p>
+        ${unlocked?'':`<p>Dostęp od etapu ${chapters[item.level].name}.</p>`}
+        ${active?'<p class="career-metric">Założony</p>':''}${loan?'<p>Wypożyczenie na ten tydzień</p>':''}
+        <div class="career-actions">
+          ${!active&&(owned||loan)?action('Załóż','equip',id,{disabled:pending}):''}
+          ${!owned?action('Kup · '+money(price),'buy',id,{disabled:pending||!unlocked||s.budget<price}):''}
+          ${!owned&&!loan&&item.loan?action('Wypożycz · '+money(item.loan),'borrow',id,{disabled:pending||!unlocked||!!s.loans[item.slot]||s.budget<item.loan}):''}
+          ${!active||kit.tune!=='neutral'?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
+        </div>`,active);
     }).join('')}</div>`;
 }
 function coachView(s) {
-  return `<h3 class="career-section">Trener · ${money(s.budget)}</h3><p class="career-note">Koszt zmiany jest jednorazowy. Dotychczasowe umiejętności zostają w zapisie.</p>
+  const staff=staffFor(s);
+  return `<h3 class="career-section">Sztab szkoleniowy</h3>
+    ${staff?card(`<span class="career-kicker">${staff.role} · 2026/27</span><h4>${staff.name}</h4><p>${staff.briefing}</p>
+      <p>Plan sztabu w grze · ${drills[staff.drill]}. Pierwsze powołanie daje dodatkowy blok przygotowań.</p>
+      <p>${sourceLink('staff')}</p>
+      ${newStaff(s)?action('Przyjmij powołanie','staff','',{primary:true,disabled:!!s.pending}):'<p class="career-metric">Powołanie przyjęte</p>'}`):
+      card('<h4>Droga do kadry</h4><p>Pierwsze powołanie do sztabu pojawi się po awansie do juniorów.</p>')}
+    <h3 class="career-section career-after">Trener indywidualny · ${money(s.budget)}</h3><p class="career-note">Koszt zmiany jest jednorazowy. Dotychczasowe umiejętności zostają w zapisie.</p>
     <div class="career-split">${Object.entries(coaches).map(([id,coach])=>card(
     `<span class="career-kicker">${coach.role}</span><h4>${coach.name}</h4><p>${coach.note}</p>
     ${s.coach===id?'<p class="career-metric">Obecny trener</p>':action(coach.fee?'Zatrudnij · '+money(coach.fee):'Wybierz bez opłat','coach',id,{disabled:!!s.pending||s.budget<coach.fee})}`,s.coach===id)).join('')}</div>`;
 }
+function videoView(s,review,hillName) {
+  if(!s.reviewHill) return card('<h3>Odprawa wideo</h3><p>Po pierwszym skoku zobaczysz tutaj powtórkę i analizę techniki.</p>');
+  if(review===undefined) return card('<h3>Odprawa wideo</h3><p role="status">Wczytywanie powtórki…</p>');
+  if(!review) return card('<h3>Odprawa wideo</h3><p>Powtórka tej próby jest jeszcze niedostępna. Spróbuj ponownie po kolejnym skoku.</p>');
+  const {last,best}=review,practice=practiceFor(last.jump);
+  const metrics=(clip,label)=>card(`<span class="career-kicker">${label}</span><h4>${number(clip.jump.distance)} m</h4>
+    <dl class="career-metrics"><div><dt>Wybicie</dt><dd>${clip.jump.lead===null?'Brak wybicia':number(Math.abs(clip.jump.lead),0)+' ms '+(clip.jump.lead<0?'po':'przed')+' krawędzią'}</dd></div>
+    <div><dt>Średni błąd lotu</dt><dd>${number(clip.jump.flight,2)}</dd></div>
+    <div><dt>Lądowanie</dt><dd>${escapeHTML(clip.jump.landing)}${clip.jump.landingMs===null?'':' · '+number(clip.jump.landingMs,0)+' ms do kontaktu'}</dd></div></dl>`);
+  return `<h3 class="career-section">Odprawa wideo · ${hillName(s.reviewHill)}</h3>
+    <div class="career-actions career-after">${action('Odtwórz porównanie','video','',{primary:true})}
+      ${action('Przećwicz to','guided',practice,{disabled:!!s.pending||!s.remaining})}</div>
+    <p class="career-note">Zalecany trening · ${drills[practice]}</p>
+    <div class="career-board">${metrics(last,'Ostatni skok')}${best?metrics(best,'Najdłuższy bez upadku'):card('<p>Ukończ skok bez upadku, aby zapisać próbę odniesienia.</p>')}</div>`;
+}
 function historyView(s) {
   const recent=s.history.slice(-100).reverse();
   const tcs=tourStanding(s.history);
-  return `<h3 class="career-section">Historia startów${medal(s)?' · 🥇 Mistrz świata':''}</h3>
+  const medals={world:'Mistrzostwa świata',olympic:'Igrzyska olimpijskie',flying:'MŚ w lotach'};
+  return `<h3 class="career-section">Historia startów${titleEarned(s,'world')?' · 🥇 Mistrz świata':''}</h3>
+    <div class="career-split career-medals">${Object.entries(medals).map(([kind,label])=>{
+      const podium=s.history.filter(row=>eventFor(row)?.medals===kind&&row.place&&row.place<=3);
+      return card(`<h4>${label}</h4><p>${['🥇','🥈','🥉'].map((icon,i)=>icon+' '+podium.filter(row=>row.place===i+1).length).join(' · ')}</p>`);
+    }).join('')}</div>
     ${card(`${tcs?`<p>Turniej Czterech Skoczni · sezon ${tcs.season} · ${tcs.rounds}/4 etapów · ${tcs.place?`${tcs.place}. miejsce · ${number(tcs.points)} pkt`:'Bez klasyfikacji'}</p>`:''}
     ${recent.length?`<ol class="career-list career-history">${recent.map(row=>{
-      const title=chapters[row.chapter]?.events[row.week]?.title??'Konkurs';
-      return `<li><strong>${title}</strong> · sezon ${row.season} · ${row.place?`${row.place}. miejsce · ${number(row.points)} pkt`:'Brak awansu'}</li>`;
+      const race=eventFor(row);
+      return `<li><strong>${race?.title??'Konkurs'}</strong> · sezon ${row.season} · ${row.place?`${row.place}. miejsce · ${number(row.points)} pkt`:'Brak awansu'}${race?.medals&&row.place&&row.place<=3?' · '+['złoto','srebro','brąz'][row.place-1]:''}</li>`;
     }).join('')}</ol>`:'<p>Tu pojawią się wyniki rozegranych konkursów.</p>'}`)}`;
 }
 
-export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,button,panel,body,focusMenu}) {
+export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,button,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
+  let activeSlot='skis',review;
+  const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??findHill(id);
   const hillName=id=>escapeHTML(hillFor(id).name)+' · HS'+hillFor(id).hs;
   const refresh=()=>{
@@ -369,7 +467,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   };
   function setupView() {
     return `<div class="career-cover"><span class="career-kicker">Kariera · SKOKI 2027</span>
-      <h3>Droga na szczyt</h3><p class="career-meta">Zacznij jako młodzik i wywalcz miejsce na mistrzostwach świata.</p></div>
+      <h3>Droga na szczyt</h3><p class="career-meta">Od pierwszego skoku w klubie do mistrzostw świata i igrzysk.</p></div>
       <form id="career-setup" class="career-setup career-card"><h3>Twój zawodnik</h3><div class="career-split">
       <label>Imię i nazwisko<input name="name" maxlength="28" value="${escapeHTML(readProfile().name)}" required></label>
       <label>Klub<select name="club">${Object.entries(clubs).map(([id,club])=>`<option value="${id}">${club.name}</option>`).join('')}</select></label>
@@ -380,11 +478,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   }
   function render() {
     const chapter=state&&chapters[state.chapter];
-    const content=state?`<div class="career-cover"><span class="career-kicker">Sezon ${state.season} · ${chapter.name}${medal(state)?' · Mistrz świata':''}</span>
+    const content=state?`<div class="career-cover"><span class="career-kicker">Sezon ${state.season} · ${chapter.name}${titleEarned(state,'olympic')?' · Mistrz olimpijski':titleEarned(state,'world')?' · Mistrz świata':titleEarned(state,'flying')?' · Mistrz świata w lotach':''}</span>
        <h3>${escapeHTML(state.profile.name)}</h3><div class="career-meta"><span>${clubs[state.club].name}</span><span>${money(state.budget)}</span><span>${state.xp} pkt umiejętności</span><span>${state.readiness}% gotowości</span></div></div>
        <nav class="career-tabs" aria-label="Centrum kariery">${Object.entries(pageNames).map(([id,name])=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${name}</button>`).join('')}</nav>
-       ${({plan:()=>planView(state,hillName),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),gear:()=>gearView(state),coach:()=>coachView(state),history:()=>historyView(state)})[page]()}`:setupView();
+       ${({plan:()=>planView(state,hillName),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
+         gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state)})[page]()}`:setupView();
     const html=`<div class="career-shell"><header class="career-top"><strong>KARIERA SKOCZKA</strong>${action('Menu gry','close')}</header>
       <p class="career-notice" role="status">${escapeHTML(notice)}</p>${content}</div>`;
     const focus=document.activeElement?.dataset;
@@ -401,28 +500,39 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       body.querySelector('[data-primary], input')?.focus({preventScroll:true});
     }
   }
-  function open() {
+  function loadVideo() {
+    const id=state?.id,hill=state?.reviewHill;
+    review=undefined;
+    if(!hill) return;
+    library.read(id,hill).then(value=>{
+      if(page==='video'&&state?.id===id&&state.reviewHill===hill&&panel.open) {
+        review=value;
+        render();
+      }
+    });
+  }
+  function open(tab='plan') {
     refresh();
-    page='plan';
+    page=tab;
+    if(page==='video') loadVideo();
     render();
   }
   function launch() {
-    const pending=state.pending,chapter=chapters[state.chapter],race=current(state),item=gear[pending.item],id=pending.id;
-    if(!item) {notice='Zapis próby zawiera nieznany zestaw.';render();return;}
+    const {pending}=state,chapter=chapters[state.chapter],race=current(state),id=pending.id,career=state.id;
+    if(!validKit(pending.kit)) {notice='Zapis próby zawiera nieznany zestaw.';render();return;}
     const hill=hillFor(race.hill),training=pending.kind!=='contest';
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
-    const readinessEffect=pending.kind==='test'?0:(state.readiness-70)*.0016;
-    const damp=Math.max(.77,1-item.control-(state.skills.includes('pozycja')?.05:0)-readinessEffect);
-    const impulse=1+item.launch+(state.skills.includes('odbicie')?.02:0);
+    const {color,gustScale,impulse}=simulateKit(pending.kit,pending.bench?state.bench.skills:state.skills,pending.kind==='test'?70:state.readiness);
     inAttempt=true;
     closePanel();
     startAttempt({
-      profile:{...state.profile,skis:item.color},
-      hill,race,chapter,training,trainingWind,
-      seed:pending.seed,checkpoint:pending.checkpoint,gustScale:damp,impulse,
-      onResult(jump,result,checkpoint) {
+      profile:{...state.profile,skis:color},
+      hill,race,format:raceFormat(chapter,race),club:chapter.club,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
+      seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse,
+      onResult(jump,result,checkpoint,clip) {
         if(!store(next=>{
           if(next?.pending?.id!==id) return false;
+          if(clip) next.reviewHill=hill.id;
           if(training||result) return finishAttempt(next,id,jump,result);
           next.pending.checkpoint=checkpoint;
           return true;
@@ -430,9 +540,10 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           notice||= 'Postęp próby nie został zapisany. Możesz wznowić ostatnią zapisaną serię.';
           return false;
         }
+        if(clip) library.add(career,hill.id,clip);
         return true;
       },
-      onReturn:()=>{inAttempt=false;open();}
+      onReturn:()=>{inAttempt=false;open(pending.bench?'gear':pending.guided?'video':'plan');}
     });
   }
   body.addEventListener('submit',event=>{
@@ -456,13 +567,22 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     notice='';
     if(command==='tab') {
       page=value;
+      if(page==='video') loadVideo();
+    } else if(command==='slot') {
+      activeSlot=value;
+    } else if(command==='video'&&review) {
+      const data=review;
+      closePanel();
+      playReview(data,hillFor(state.reviewHill),()=>open('video'));
+      return;
     } else if(command==='resume'&&state.pending) {
       launch();
       return;
-    } else if(command==='jump'||command==='test') {
+    } else if(['jump','bench','guided'].includes(command)) {
       const seed=Math.floor(Math.random()*0x7fffffff);
       const id=state.id+'-'+state.season+'-'+state.week+'-'+seed;
-      if(store(next=>beginAttempt(next,command==='test'?'test':value,seed,id,command==='test'?value:next.equipment))) {
+      const bench=command==='bench',guided=command==='guided';
+      if(store(next=>beginAttempt(next,bench?'test':value,seed,id,bench?value:next.equipment,{bench,guided}))) {
         launch();
         return;
       }
@@ -471,6 +591,9 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     } else if(store(next=>preparation(next,command,value))) {
       if(command==='buy') notice='Zakupiono '+gear[value].name+'. Możesz założyć sprzęt w tym widoku.';
       if(command==='equip') notice='Założono '+gear[value].name+'.';
+      if(command==='borrow') notice='Wypożyczono i założono '+gear[value].name+' na ten tydzień.';
+      if(command==='tune') notice='Ustawiono dopasowanie '+tuning[value].name+'.';
+      if(command==='staff') {notice='Powołanie przyjęte. Dodatkowy trening jest dostępny w planie.';page='plan';}
       if(command==='unlock') notice='Odblokowano umiejętność „'+skills[value].name+'”.';
     }
     render();
@@ -480,6 +603,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     if(panel.open&&panel.dataset.kind==='career') {
       refresh();
       notice='Wczytano zapis z innej karty.';
+      if(page==='video') loadVideo();
       render();
     } else if(!inAttempt) refresh();
   });

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {beginAttempt,chapters,escapeHTML,finishAttempt,loadCareer,newCareer,nextWeek,preparation,tourStanding} from './career.mjs';
+import {alignedTime,beginAttempt,chapters,escapeHTML,finishAttempt,loadCareer,newCareer,nextWeek,preparation,raceFormat,tourStanding} from './career.mjs';
+import {loadout,simulateKit} from './career-workshop.mjs';
+import {mergeReview,practiceFor} from './career-video.mjs';
 
 const profile={name:'Hanna & <Góral>',country:'FIN',suit:'#aa0044'};
 const jump={distance:43.5,timing:.96,lead:12,landing:'Telemark',flight:.08,landingMs:247};
@@ -17,10 +19,10 @@ assert(!preparation(career,'buy','stable'));
 assert(!preparation(career,'buy','impulse'));
 assert.equal(career.budget,150);
 assert(preparation(career,'equip','stable'));
-assert(beginAttempt(career,'test',30,'first','balanced'));
+assert(beginAttempt(career,'test',30,'first','stable'));
 assert(!beginAttempt(career,'test',30,'repeated'));
 assert(!preparation(career,'coach','club'));
-assert.equal(loadCareer(JSON.stringify(career)).pending.item,'balanced');
+assert.equal(loadCareer(JSON.stringify(career)).pending.item,'stable');
 assert(finishAttempt(career,'first',jump));
 assert(!finishAttempt(career,'first',jump));
 assert.equal(career.equipment,'stable');
@@ -31,6 +33,52 @@ assert(preparation(career,'coach','club'));
 assert(preparation(career,'rest'));
 assert.equal(career.remaining,0);
 assert(!preparation(career,'rest'));
+
+const old=make();
+old.version=1;
+old.owned=['club','balanced'];
+old.equipment='balanced';
+old.fittings=undefined;
+old.pending={kind:'test',seed:8,id:'pending-old',item:'stable',checkpoint:null};
+const migrated=loadCareer(JSON.stringify(old));
+assert.equal(migrated.version,2);
+assert.equal(migrated.equipment,'balanced');
+assert.deepEqual(migrated.pending.kit,{skis:'stable',boots:'clubBoots',bindings:'clubBindings',tune:'neutral'});
+assert.deepEqual(migrated.owned,['club','balanced','clubBoots','clubBindings']);
+
+const test=make();
+assert(preparation(test,'borrow','rass'));
+assert.equal(loadout(test).boots,'rass');
+assert(!preparation(test,'borrow','rass'));
+assert(preparation(test,'tune','wind'));
+assert(beginAttempt(test,'test',12,'run-a','stable',{bench:true}));
+assert.equal(test.pending.kit.skis,'club');
+assert(finishAttempt(test,'run-a',jump));
+assert.equal(test.remaining,1);
+assert(beginAttempt(test,'test',13,'run-b','stable',{bench:true}));
+assert.equal(test.pending.kit.skis,'stable');
+assert(finishAttempt(test,'run-b',{...jump,distance:46}));
+assert.equal(test.remaining,1);
+assert.equal(test.bench.runs.length,2);
+assert(simulateKit(test.bench.b).gustScale<simulateKit(test.bench.a).gustScale);
+assert.equal(loadout(test).skis,'club');
+assert(beginAttempt(test,'contest',14,'after-ab'));
+assert(finishAttempt(test,'after-ab',jump,report));
+assert(beginAttempt(test,'flight',15,'guided','club',{guided:true}));
+assert(finishAttempt(test,'guided',jump));
+assert.equal(test.report.contest.place,1);
+assert(nextWeek(test));
+assert.equal(loadout(test).boots,'clubBoots');
+assert(test.bench);
+
+const clip={summary:{flightStart:3,outStart:6},jump,recording:{frames:[{tick:9}]}};
+const clipShort={summary:{flightStart:2,outStart:4},jump:{...jump,distance:40},recording:{frames:[{tick:6}]}};
+assert.equal(alignedTime(3,clip,clipShort),2);
+assert.equal(alignedTime(4.5,clip,clipShort),3);
+assert.equal(alignedTime(6,clip,clipShort),4);
+assert.equal(mergeReview(mergeReview(null,clip),clipShort).best,clip);
+assert.equal(mergeReview(null,{...clip,jump:{...jump,landing:'Upadek'}}).best,null);
+assert.equal(practiceFor({...jump,timing:.6}),'takeoff');
 
 function contest(attempt,state,finish) {
   assert(beginAttempt(state,'contest',attempt,attempt.toString()));
@@ -51,6 +99,12 @@ assert.equal(career.budget,280);
 let attempts=2;
 for(const [index,chapter] of chapters.entries()) {
   assert.equal(career.chapter,index);
+  if([1,3,4].includes(index)) {
+    assert(!beginAttempt(career,'contest',9,'staff-unread'));
+    assert(preparation(career,'staff'));
+    assert(!preparation(career,'staff'));
+    assert.equal(career.remaining,3);
+  }
   for(const event of chapter.events) {
     if(event.incident) {
       assert(!beginAttempt(career,'contest',9,'incident-unresolved'));
@@ -67,6 +121,9 @@ for(const [index,chapter] of chapters.entries()) {
 }
 assert.equal(career.chapter,4);
 assert(career.history.some(row=>row.chapter===5&&row.place===1));
+assert.deepEqual(chapters.at(-1).events.map(race=>race.medals),['world','olympic','olympic','flying']);
+assert.deepEqual(chapters.at(-1).events.map(race=>raceFormat(chapters.at(-1),race).rounds),[2,2,2,4]);
+assert.equal(career.history.filter(row=>row.chapter===5).length,4);
 assert.equal(career.history.filter(row=>chapters[row.chapter].events[row.week].tour).length,4);
 assert.deepEqual(tourStanding(career.history),{season:6,rounds:4,points:1168,place:1});
 assert.equal(tourStanding([{season:1,tourScores:[[1,90]]}]).place,null);

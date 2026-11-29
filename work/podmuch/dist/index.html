@@ -249,6 +249,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
     <div class="replay-phase" id="replay-phase"></div>
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-landing">Lądowanie</button><button id="replay-close">Wynik</button></div>
+    <div class="replay-controls" id="career-review-controls" aria-label="Porównanie skoków" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
   <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><div class="track" id="track" aria-label="Pochylenie w locie" hidden><div class="zone" id="zone"></div><div class="pointer" id="pointer"></div></div><div class="telemark-track" id="telemark-track" aria-hidden="true" hidden><div class="telemark-window" id="telemark-window"></div><div class="telemark-marker" id="telemark-marker"></div></div><p id="instruction"></p></section>
   <section class="replay-panel" id="cpu-panel" aria-label="Skoki CPU" hidden>
@@ -490,7 +491,7 @@ let s;
 let best=0;
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
 let competition=null,modeChoice='training',trialChoice=false;
-let careerAttempt=null;
+let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const savedCupDifficulty=stored('podmuch-cup-difficulty','medium');
 let cupDifficulty=Object.hasOwn(cupDifficulties,savedCupDifficulty)?savedCupDifficulty:'medium';
@@ -501,7 +502,7 @@ function cupProfiles() {
 }
 let menuHill=null;
 const modeNames={training:'Trening',contest:'Konkurs',cup:'Puchar Świata',tour:'Turniej Czterech Skoczni'};
-const roundNames={trial:'Trening',qual:'Kwalifikacje',first:'1. seria',final:'2. seria'};
+const roundNames={trial:'Trening',qual:'Kwalifikacje',first:'1. seria',second:'2. seria',third:'3. seria',final:'2. seria'};
 const cupPoints=[100,80,60,50,45,40,36,32,29,26,24,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
 const tenth=value=>Math.round(value*10)/10;
 function metreValue(k) {
@@ -638,8 +639,12 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
   broadcastMode(null);
   $('replay-panel').hidden=true;
+  $('career-review-controls').hidden=true;
   updateWind();
-  rerollConditions();
+  if(careerAttempt?.fixedWeather) {
+    Object.assign(conditions,{day:'day',weather:'clear'});
+    updateConditions();
+  } else rerollConditions();
   $('start-signal').hidden=true;
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
@@ -656,12 +661,13 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearHeldControls();
 }
 function resetAttempt() {
-  if(cpuShow||ceremony||careerAttempt) return;
+  if(cpuShow||ceremony||careerAttempt||careerReview) return;
   if(competition&&s.state==='result') return;
   init(s.baseWind,s.baseWindSide,s.variableWind);
   if(competition) start();
 }
 function simWind(age) {
+  if(careerAttempt?.fixedWeather) return;
   if(!s.variableWind) {
     if(s.state==='waiting') s.wind=s.baseWind+.70*Math.sin(age*1.09)+.29*Math.sin(age*2.47);
     return;
@@ -1168,7 +1174,7 @@ function createCompetition(mode,hill,trial,profile=athlete) {
 }
 function competitionRandom(bib,stage) {
   let seed=competition.seed^Math.imul(competition.index+4,2654435761)^
-    Math.imul(bib+7,1013904223)^Math.imul(['qual','first','final'].indexOf(stage)+8,1597334677);
+    Math.imul(bib+7,1013904223)^Math.imul(['qual','first','final','second','third'].indexOf(stage)+8,1597334677);
   return ()=>{
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -1226,20 +1232,31 @@ function includeLongFalls(advanced,rows,hill) {
   const allowed=new Set(advanced.map(row=>row.bib));
   return [...advanced,...rows.filter(row=>!allowed.has(row.bib)&&row.fall&&corrected(row)>=maximum*.95)];
 }
-function combinedFinalScores(event,finals) {
-  const firstByBib=new Map(event.first.map(row=>[row.bib,row]));
-  return rankScores(finals.map(row=>{
-    const first=firstByBib.get(row.bib);
-    return {...row,points:tenth(row.points+first.points),jumps:[first,row]};
+function combinedRoundScores(rows,previous) {
+  const rounds=previous.map(items=>new Map(items.map(item=>[item.bib,item])));
+  return rankScores(rows.map(row=>{
+    const jumps=[...rounds.map(round=>round.get(row.bib)),row];
+    return {...row,points:tenth(jumps.reduce((total,jump)=>total+jump.points,0)),jumps};
   }));
+}
+function combinedFinalScores(event,finals) {
+  return combinedRoundScores(finals,event.rounds===4?[event.first,event.second,event.third]:[event.first]);
 }
 function finishContest(event,finals) {
   const finalsBib=new Set(finals.map(row=>row.bib));
   const top=combinedFinalScores(event,finals);
-  const bottom=rankScores(event.first.filter(row=>!finalsBib.has(row.bib)),top.length);
+  const bottom=rankScores((event.dayOne??event.first).filter(row=>!finalsBib.has(row.bib)),top.length);
   event.result=[...top,...bottom];
   competition.history.push(event);
   competition.next=competition.index+1<competition.events.length?'event':'end';
+}
+function completeFlyingDayOne(event) {
+  event.dayOne=combinedRoundScores(event.second,[event.first]);
+  event.finalists=event.dayOne.slice(0,event.finalLimit);
+}
+function simulateFlyingFinish(event) {
+  event.third=roundResults(event.finalists,'third');
+  finishContest(event,roundResults(event.finalists,'final'));
 }
 function resolveCompetitionJump(actor) {
   const {stage}=competition;
@@ -1268,7 +1285,8 @@ function settleCompetitionRound() {
     event.bibNumbers=new Map(event.qual.map((row,i)=>[row.bib,i+1]));
     const limit=event.qualifyingLimit??(isFlyingHill(event.hill)?40:50);
     event.entry=event.ko?event.qual.slice(0,50):includeLongFalls(event.qual.filter(row=>row.place<=limit),event.qual,event.hill);
-    if(isFlyingHill(event.hill)) event.entry=addHostJumpers(event.entry,event.qual,event.hill);
+    if(event.rounds===4) event.entry=event.qual.slice(0,limit);
+    else if(isFlyingHill(event.hill)) event.entry=addHostJumpers(event.entry,event.qual,event.hill);
     const rank=event.qual.find(row=>row.bib===bib)?.place;
     const advanced=event.entry.some(row=>row.bib===bib);
     if(competition.live||event.entry.some(row=>row.human)) {
@@ -1276,11 +1294,19 @@ function settleCompetitionRound() {
       return rank?`${eventRoundName()} · ${rank}. miejsce · ${advanced?'Awans':'Brak awansu'}`:`${eventRoundName()} zakończone`;
     }
     event.first=roundResults(event.entry,'first');
-    finishContest(event,roundResults(cutForFinal(event.first,event),'final'));
+    if(event.rounds===4) {
+      event.second=roundResults(event.first,'second');
+      completeFlyingDayOne(event);
+      simulateFlyingFinish(event);
+    } else finishContest(event,roundResults(cutForFinal(event.first,event),'final'));
     return `Kwalifikacje · ${rank}. miejsce · Brak awansu`;
   }
   if(stage==='first') {
     event.first=roundResults(event.entry,'first');
+    if(event.rounds===4) {
+      competition.next='second';
+      return `1. seria · ${event.first.find(row=>row.bib===bib).place}. miejsce`;
+    }
     event.finalists=cutForFinal(event.first,event);
     const rival=event.ko?event.first.find(row=>row.bib===event.entry[49-event.entry.findIndex(row=>row.bib===bib)]?.bib):null;
     const rank=event.first.find(row=>row.bib===bib)?.place;
@@ -1292,11 +1318,28 @@ function settleCompetitionRound() {
     finishContest(event,roundResults(event.finalists,'final'));
     return `1. seria · ${rank}. miejsce${duel} · Brak awansu do finału`;
   }
+  if(stage==='second') {
+    event.second=roundResults(event.first,'second');
+    completeFlyingDayOne(event);
+    const position=event.dayOne.find(row=>row.bib===bib).place;
+    if(event.finalists.some(row=>row.human)) {
+      competition.next='third';
+      return `Po dwóch seriach · ${position}. miejsce · Awans do drugiego dnia`;
+    }
+    simulateFlyingFinish(event);
+    return `Po dwóch seriach · ${position}. miejsce · Brak awansu do drugiego dnia`;
+  }
+  if(stage==='third') {
+    event.third=roundResults(event.finalists,'third');
+    competition.next='final';
+    const totals=combinedRoundScores(event.third,[event.first,event.second]);
+    return `Po trzech seriach · ${totals.find(row=>row.bib===bib).place}. miejsce`;
+  }
   finishContest(event,roundResults(event.finalists,'final'));
   const result=event.result.find(row=>row.bib===bib);
   if(!competition.jumps.has(bib)||!result) return 'Konkurs zakończony';
   const bonus=mode==='cup'?` · ${cupPoints[result.place-1]||0} pkt PŚ`:'';
-  return `Konkurs · ${result.place}. miejsce · ${num(result.points)} pkt za obie serie${bonus}`;
+  return `Konkurs · ${result.place}. miejsce · ${num(result.points)} pkt za ${event.rounds===4?'cztery serie':'obie serie'}${bonus}`;
 }
 function competitionStandings(history=competition.history) {
   const totals=new Map(competition.roster.map(row=>[row.bib,{...row,points:0,places:[]}]));
@@ -1337,11 +1380,12 @@ function updateCompetitionResult(actor) {
 function nextRoundLabel() {
   if(careerAttempt&&(careerAttempt.saveFailed||competition.next==='end')) return 'Odprawa w karierze';
   return ({round:'Do kolejnego skoku',player:'Następny gracz',qual:eventRoundName('qual')==='Prolog'?'Do prologu':'Do kwalifikacji',
-    first:'Do 1. serii',final:'Do finału',event:'Następny konkurs',end:'Menu główne'})[competition.next];
+    first:'Do 1. serii',second:'Do 2. serii',third:'Do 3. serii · drugi dzień',final:'Do finału',event:'Następny konkurs',end:'Menu główne'})[competition.next];
 }
 const isFlyingHill=hill=>hill.k>=185;
 function eventRoundName(stage=competition.stage) {
   const event=competition.events[competition.index];
+  if(stage==='final'&&event.rounds===4) return '4. seria';
   return stage==='qual'&&competition.live&&!event.ko&&!isFlyingHill(event.hill)&&competition.roster.length<=50?
     'Prolog':roundNames[stage];
 }
@@ -1378,7 +1422,8 @@ function seededStartList(event) {
 }
 function roundEntries() {
   const {stage,index,events,players,roster}=competition,event=events[index];
-  return stage==='first'?event.entry:stage==='final'?event.finalists:stage==='trial'?players:roster;
+  return stage==='first'?event.entry:stage==='second'?event.first:
+    stage==='third'||stage==='final'?event.finalists:stage==='trial'?players:roster;
 }
 function setRoundOrder() {
   const entries=roundEntries();
@@ -1444,24 +1489,37 @@ function startCareerAttempt(attempt) {
   careerAttempt=attempt;
   menuHill=activeHill;
   if(!attempt.training) {
-    const {chapter,race,hill,checkpoint}=attempt;
+    const {race,hill,checkpoint,format,club,level}=attempt;
     if(checkpoint) {
       competition={...checkpoint,jumps:new Map(checkpoint.jumps)};
       const event=competition.events[0];
+      event.medals??=race.medals;
       if(event.bibNumbers) event.bibNumbers=new Map(event.bibNumbers);
     } else {
       competition=createCompetition('contest',hill,false,attempt.profile);
       competition.seed=attempt.seed;
-      const roster=race.ko?51:chapter.count;
+      const roster=format.count;
       const local=competition.roster.filter(row=>row.human||row.country==='POL');
-      competition.roster=(chapter.club?[...local,...competition.roster.filter(row=>!local.includes(row))]:competition.roster).slice(0,roster);
-      competition.difficulty=chapter.level;
+      if(format.rounds===4||race.medals==='olympic') {
+        const quotas=new Map([[attempt.profile.country,1]]);
+        competition.roster=[competition.active,...worldCupRivals.flatMap(([country,name],index)=>{
+          const used=quotas.get(country)??0;
+          if(used>=4) return [];
+          quotas.set(country,used+1);
+          return [{country,name,bib:index+1}];
+        })].slice(0,roster);
+      } else {
+        competition.roster=(club?[...local,...competition.roster.filter(row=>!local.includes(row))]:competition.roster).slice(0,roster);
+      }
+      competition.difficulty=level;
       competition.live=false;
       const event=competition.events[0];
+      event.rounds=format.rounds;
+      event.medals=race.medals;
       event.ko=!!race.ko;
-      event.qualifyingLimit=chapter.qualify;
-      event.finalLimit=chapter.final;
-      if(!chapter.qualify) {
+      event.qualifyingLimit=format.qualify;
+      event.finalLimit=format.final;
+      if(!format.qualify) {
         event.entry=competition.roster;
         event.bibNumbers=new Map(event.entry.map((row,index)=>[row.bib,index+1]));
         competition.stage='first';
@@ -1485,11 +1543,11 @@ function settleCareerAttempt() {
   } else if(competition) {
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
   }
-  careerAttempt.saveFailed=!careerAttempt.onResult(jump,result,checkpoint);
+  careerAttempt.saveFailed=!careerAttempt.onResult(jump,result,checkpoint,captureCareerClip(jump));
   $('again-label').textContent=competition?nextRoundLabel():'Odprawa w karierze';
 }
 function competitionRoundComplete() {
-  return competition&&competition.stage!=='trial'&&['first','final','event','end'].includes(competition.next);
+  return competition&&competition.stage!=='trial'&&['first','second','third','final','event','end'].includes(competition.next);
 }
 function showCompetitionTable() {
   if(!competition) return;
@@ -1497,7 +1555,8 @@ function showCompetitionTable() {
   const {stage}=competition;
   const complete=competitionRoundComplete();
   const entries=stage==='qual'?competition.roster:stage==='first'?event.entry:event.finalists;
-  let round=event.result||(stage==='qual'?event.qual:event.first)||[];
+  let round=event.result||(stage==='qual'?event.qual:stage==='second'?event.dayOne:
+    stage==='third'?combinedRoundScores(event.third,[event.first,event.second]):event.first)||[];
   if((competition.live&&!event.result||competition.next==='player')&&stage!=='trial') {
     round=roundResults(entries,stage);
     if(stage==='final') round=combinedFinalScores(event,round);
@@ -1525,7 +1584,8 @@ function showCompetitionTable() {
       const jumps=row.jumps||[row];
       const details=general?[]:[jumps.map(jump=>`${num(jump.distance)} m`).join(' / '),
         jumps.map(jump=>`${jump.windPoints>0?'+':''}${num(jump.windPoints)}`).join(' / ')];
-      const advanced=stage==='qual'?event.entry:stage==='first'?event.finalists:null;
+      const hasCut=stage==='second'||(stage==='first'&&event.rounds!==4);
+      const advanced=stage==='qual'?event.entry:hasCut?event.finalists:null;
       const status=!general&&!event.result&&advanced&&row.human?
         (advanced.some(entry=>entry.bib===row.bib)?' · Awans':' · Brak awansu'):'';
       for(const value of [`${row.place}.`,`${row.name} · ${row.country}${status}`,...details,num(row.points,general&&competition.mode==='cup'?0:1)]) {
@@ -1650,14 +1710,15 @@ function cpuActor() {
 function openPodium() {
   const event=competition?.events[competition.index];
   if(!event?.result?.length||replay||(cpuShow&&!cpuShow.summary)) return;
-  const medallists=event.result.slice(0,3).map(row=>({...row,prize:podiumPrize(event.result,row.place)}));
+  const medallists=event.result.slice(0,3).map(row=>({...row,prize:podiumPrize(event.result,row.place),
+    medal:event.medals?['Złoto','Srebro','Brąz'][row.place-1]:null}));
   const list=$('podium-results');
   list.textContent='';
   for(const row of medallists) {
     const item=document.createElement('li'),title=document.createElement('b'),score=document.createElement('span'),prize=document.createElement('span');
     title.textContent=`${row.place}. ${row.name}`;
     score.textContent=`${row.country} · ${num(row.points)} pkt`;
-    prize.className='podium-prize';prize.textContent=prizeLabel(row.prize);
+    prize.className='podium-prize';prize.textContent=row.medal??prizeLabel(row.prize);
     item.append(title,score,prize);list.append(item);
   }
   $('podium-title').textContent=`Podium · ${event.hill.name}`;
@@ -1689,7 +1750,7 @@ function closePodium() {
 function podiumActor(row,index) {
   const {x,y,z,prop}=resultsVenue();
   return {state:'ready',ceremony:true,x:x+(3.2+[0,1.12,-1.12][index])*prop,y:y-.13+[.52,.41,.31][index]*prop,
-    z:z+7.12*prop,yaw:-Math.PI*.5,tick:0,v:0,wind:0,windSide:0,skiHand:index===2?-1:1,rank:row.place,prize:row.prize,
+    z:z+7.12*prop,yaw:-Math.PI*.5,tick:0,v:0,wind:0,windSide:0,skiHand:index===2?-1:1,rank:row.place,prize:row.prize,medal:row.medal,
     appearance:competitionAppearance(row,ceremony?.leaderBib)};
 }
 function recordFrame(tick=s.tick) {
@@ -1701,6 +1762,17 @@ function recordFrame(tick=s.tick) {
   frame.tick=tick;
   if(last?.tick===tick) recording.frames[recording.frames.length-1]=frame;
   else recording.frames.push(frame);
+}
+function captureCareerClip(jump) {
+  const frames=recording?.frames;
+  if(!frames?.length||!(s.flightStart<s.outStart)) return null;
+  const compact=[];
+  for(const [i,item] of frames.entries()) {
+    const before=compact.at(-1);
+    if(!before||i===frames.length-1||before.state!==item.state||item.tick-before.tick>=.042) compact.push(item);
+  }
+  const {previous,...summary}=s;
+  return {jump,summary,recording:{...recording,frames:compact}};
 }
 const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','armFold','wind','windSide','brake','landCountdown'];
 function replayFrame(time) {
@@ -1780,8 +1852,48 @@ function openReplay(record=false) {
   $(record?'replay-close':'replay-toggle').focus?.();
   return true;
 }
+function startCareerReview(clips,hill,onReturn) {
+  careerReview={clips,onReturn,hill:activeHill,choice:'last'};
+  useHill(hill,false);
+  const clip=clips.last;
+  s={...clip.summary};
+  recording=clip.recording;
+  $('intro').hidden=true;
+  openReplay();
+  seekReplay(clip.summary.flightStart);
+  $('career-review-controls').hidden=false;
+  $('career-replay-best').disabled=!clips.best;
+  updateCareerReviewControls();
+}
+function updateCareerReviewControls() {
+  const best=careerReview.choice==='best';
+  $('replay-title').textContent=best?'Odprawa · Najdłuższy skok bez upadku':'Odprawa · Ostatni skok';
+  $('replay-close').textContent='Do odprawy';
+  $('career-replay-last').setAttribute('aria-pressed',String(!best));
+  $('career-replay-best').setAttribute('aria-pressed',String(best));
+}
+function chooseCareerReplay(choice) {
+  if(!careerReview||careerReview.choice===choice||!careerReview.clips[choice]) return;
+  const clip=careerReview.clips[choice];
+  const time=window.PodmuchCareer.alignedTime(replay.time,careerReview.clips[careerReview.choice],clip);
+  careerReview.choice=choice;
+  s={...clip.summary};
+  recording=clip.recording;
+  replay.duration=recording.frames.at(-1).tick;
+  $('replay-seek').max=String(replay.duration);
+  seekReplay(time);
+  updateConditions();
+  updateCareerReviewControls();
+}
 function closeReplay() {
   if(!replay) return;
+  if(careerReview) {
+    const review=careerReview;
+    careerReview=null;
+    useHill(review.hill,false);
+    review.onReturn();
+    return;
+  }
   const record=!!replay.clips;
   replay=null;
   $('replay-panel').hidden=true;
@@ -1809,7 +1921,7 @@ function toggleReplay() {
 function seekReplayMoment(landing) {
   const clips=replay?.clips;
   seekReplay(clips?(landing?clips.takeoffLength+clips.landingAt:clips.takeoffAt):
-    (landing?s.outStart:s.takeoffTime??s.flightStart));
+    (landing?s.outStart:careerReview?s.flightStart:s.takeoffTime??s.flightStart));
 }
 function showSpeed(actor) {
   const live=stage?.dataset.metrics==='compact';
@@ -3697,7 +3809,7 @@ function podiumEquipment(actor,world,draw,geometry) {
   eventPanel([x,y,z-.009],axis,width-.035,.27,'#f0f7f7',geometry);
   eventPanel([x,y+.106,z-.014],axis,width-.035,.058,'#2b6a85',geometry);
   compactLabel('NAGRODA',x,y+.121,z-.02,axis,width-.09,.007,'#f0f7f7',geometry);
-  compactLabel(prizeLabel(actor.prize),x,y+.023,z-.023,axis,width-.09,.017,'#123f54',geometry);
+  compactLabel(actor.medal??prizeLabel(actor.prize),x,y+.023,z-.023,axis,width-.09,.017,'#123f54',geometry);
 }
 function poseRotation({angle,roll},yaw) {
   const ca=Math.cos(angle),sa=Math.sin(angle),cr=Math.cos(roll),sr=Math.sin(roll);
@@ -4656,6 +4768,8 @@ $('replay-seek').addEventListener('input',e=>seekReplay(Number(e.target.value)))
 $('replay-rate').addEventListener('change',e=>{if(replay) replay.rate=Number(e.target.value);});
 $('replay-takeoff').addEventListener('click',()=>seekReplayMoment(false));
 $('replay-landing').addEventListener('click',()=>seekReplayMoment(true));
+$('career-replay-last').addEventListener('click',()=>chooseCareerReplay('last'));
+$('career-replay-best').addEventListener('click',()=>chooseCareerReplay('best'));
 $('reset').addEventListener('click',resetAttempt);
 $('return-menu').addEventListener('click',returnToMenu);
 function updateModeMenu() {
@@ -5116,7 +5230,7 @@ const careerButton=$('menu-career');
 if(window.PodmuchCareer) {
   window.PodmuchCareer.mountCareer({
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
-    findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,
+    findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,
     button:careerButton,panel:$('panel'),body:$('panel-body'),
     focusMenu:()=>{if(s.state==='ready'&&!$('panel').open) careerButton.focus();}
   });
