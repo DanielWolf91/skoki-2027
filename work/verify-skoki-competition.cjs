@@ -236,6 +236,16 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     click('round-podium');
     if(mode==='cup') assert(run('podiumActor(ceremony.medallists[0],0).appearance.yellowBib'));
     assert.equal(run('ceremony.medallists.length'),3);
+    if(index===0) assert(run(`(() => {
+      const row=ceremony.medallists[0],rig={};
+      const sample=time=>{
+        const actor={...podiumActor(row,0),tick:time};
+        skier(actor,rig);
+        return rig.joints.forearmL[1][1];
+      };
+      const idle=sample(0),raised=sample(1.6),rest=sample(5.95);
+      return raised-idle>.55&&Math.abs(idle-rest)<.001;
+    })()`));
     assert(run(`ceremony.medallists.every((row,i)=>{
       const rig={};const faces=skier(podiumActor(row,i),rig);
       const [hip,knee]=rig.joints.thighL,[,boot]=rig.joints.shinL;
