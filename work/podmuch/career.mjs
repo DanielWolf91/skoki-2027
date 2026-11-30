@@ -300,7 +300,8 @@ const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const eventFor=entry=>chapters[entry.chapter]?.events[entry.week];
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',cabinet:'Trofea'};
+const pageNames={plan:'Plan',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',cabinet:'Trofea',save:'Zapis kariery'};
+const careerSections={Plan:['plan','video'],Rozwój:['skills','coach'],Sprzęt:['gear','finance'],Sezon:['calendar','history','cabinet','save']};
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
 const sourceLink=id=>id?`<a href="${sources[id][1]}" target="_blank" rel="noopener">${sources[id][0]}</a>`:'';
@@ -335,8 +336,8 @@ function jumpReport(s) {
     ${reward?`<p class="career-metric">Wpłata do budżetu +${money(reward)}${Number.isFinite(s.report.balance)?' · Saldo po wypłacie '+money(s.report.balance):''}</p>`:''}
     ${earned?`<p class="career-metric">+${earned} pkt umiejętności</p>`:''}`);
 }
-function planView(s,hillName) {
-  const chapter=chapters[s.chapter],race=current(s),incident=incidents[race.incident];
+function nextRaceView(s,hillName) {
+  const race=current(s),incident=incidents[race.incident];
   const report=s.report?.contest;
   const pending=s.pending;
   const waiting=incident&&s.incident===null&&!report&&pending?.kind!=='contest';
@@ -345,19 +346,24 @@ function planView(s,hillName) {
     report?action('Następny tydzień','next','',{primary:true}):
     staffPending?action('Odbierz powołanie','tab','coach',{primary:true}):
     waiting?'':s.campAvailable?action('Skok na skoczni zawodów','jump','test',{primary:true}):action('Na belkę konkursu','jump','contest',{primary:true});
+  return `<div class="career-next">
+    <div><span class="career-kicker">${report?'Rozegrany konkurs':'Następny start'}</span>
+      <strong>${race.title}</strong><span>${hillName(race.hill)} · Gotowość ${s.readiness}%</span></div>
+    <div class="career-actions">${weekAction}</div>
+    ${waiting&&!staffPending?`<div class="career-incident"><strong>${incident.name}</strong><p>${incident.description}</p><div class="career-actions">
+      ${action(incident.yes,'incident','yes',{disabled:s.budget<incident.fee,primary:true})}${action(incident.no,'incident','no')}
+    </div></div>`:''}</div>`;
+}
+function planView(s) {
+  const chapter=chapters[s.chapter],race=current(s),incident=incidents[race.incident];
+  const report=s.report?.contest,pending=s.pending,staffPending=newStaff(s);
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
   const {qualify,rounds}=raceFormat(chapter,race);
   const format=race.ko?'Kwalifikacje do 50 · 1. seria w parach KO':
     rounds===4?'Kwalifikacje do 40 · cztery serie · najlepszych 30 po dwóch skokach':
     qualify?`Kwalifikacje do ${qualify} · dwie serie`:'Dwie serie konkursowe';
   return `<div class="career-board">
-    ${card(`<span class="career-kicker">Następny start</span><h3>${race.title}</h3><p>${hillName(race.hill)} · ${format}</p>
-      <p>${chapter.goal}</p>
-      ${race.medals?'':promotionCard(s)}
-      <div class="career-actions">${weekAction}</div>
-      ${waiting?`<div class="career-card"><h4>${incident.name}</h4><p>${incident.description}</p><div class="career-actions">
-        ${action(incident.yes,'incident','yes',{disabled:s.budget<incident.fee,primary:true})}${action(incident.no,'incident','no')}
-      </div></div>`:''}
+    ${card(`<h3>Cel sezonu</h3><p>${format}</p><p>${chapter.goal}</p>${race.medals?'':promotionCard(s)}
       ${s.incident&&incident?`<p>Wydarzenie rozstrzygnięte · ${s.incident==='yes'?incident.yes:incident.no}</p>`:''}`)}
     ${jumpReport(s)||card(`<span class="career-kicker">Plan przygotowań</span><h3>Bloki do dyspozycji · ${s.remaining}</h3>
       <p>${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
@@ -535,21 +541,27 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   }
   function render() {
     const chapter=state&&chapters[state.chapter];
+    const sections=Object.entries(careerSections);
+    const active=sections.find(([,pages])=>pages.includes(page))?.[1]??careerSections.Plan;
     const content=state?`<div class="career-cover"><span class="career-kicker">Sezon ${state.season} · ${chapter.name}${titleEarned(state,'olympic')?' · Mistrz olimpijski':titleEarned(state,'world')?' · Mistrz świata':titleEarned(state,'flying')?' · Mistrz świata w lotach':''}</span>
-       <h3>${escapeHTML(state.profile.name)}</h3><div class="career-meta"><span>${clubs[state.club].name}</span><span>${money(state.budget)}</span><span>${state.xp} pkt umiejętności</span><span>${state.readiness}% gotowości</span></div></div>
-       <nav class="career-tabs" aria-label="Centrum kariery">${Object.entries(pageNames).map(([id,name])=>
-         `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${name}</button>`).join('')}</nav>
-       ${({plan:()=>planView(state,hillName),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
-         gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),finance:()=>financeView(state),cabinet:()=>cabinetView(state)})[page]()}`:setupView();
+       <h3>${escapeHTML(state.profile.name)}</h3><div class="career-meta"><span>${clubs[state.club].name}</span><span>${money(state.budget)}</span><span>${state.xp} pkt umiejętności</span></div></div>
+       ${page==='plan'?nextRaceView(state,hillName):''}
+       <nav class="career-tabs career-sections" aria-label="Sekcje kariery">${sections.map(([label,pages])=>
+         `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
+       <nav class="career-tabs career-pages" aria-label="Widoki sekcji">${active.map(id=>
+         `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>
+       ${({plan:()=>planView(state),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
+         gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
+         finance:()=>financeView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Zapis kariery</h3>
+           <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}`:setupView();
     const resetView=confirmReset&&state?card(`<h3>Zresetować karierę?</h3>
       <p>Usuniesz zapis zawodnika ${escapeHTML(state.profile.name)}, jego wyniki, budżet, sprzęt i powtórki.</p>
       <div class="career-actions">${action('Zachowaj karierę','cancel-reset','',{primary:true})}
       ${action('Usuń zapis kariery','delete-career')}</div>`):null;
     const html=`<div class="career-shell"><header class="career-top"><strong>KARIERA SKOCZKA</strong>${action('Menu gry','close')}</header>
-      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${resetView??content}
-      ${state&&!resetView?`<footer class="career-save">${action('Resetuj karierę','ask-reset')}</footer>`:''}</div>`;
+      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${resetView??content}</div>`;
     const focus=document.activeElement?.dataset;
-    const top=panel.scrollTop;
+    const top=['tab','section'].includes(focus?.command)?0:panel.scrollTop;
     if(panel.open&&panel.dataset.kind==='career') {
       body.innerHTML=html;
       panel.scrollTop=top;
@@ -651,7 +663,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       } catch {
         notice='Nie udało się usunąć zapisu. Spróbuj ponownie.';
       }
-    } else if(command==='tab') {
+    } else if(command==='tab'||command==='section') {
       page=value;
       if(page==='video') loadVideo();
     } else if(command==='slot') {

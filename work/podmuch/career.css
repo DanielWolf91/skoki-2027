@@ -4,7 +4,7 @@
 .menu-card .menu-section legend,.menu-section h2 {padding:0 4px;color:#c9ebf3;font-size:.76rem;letter-spacing:.05em;font-weight:780}
 .menu-section h2 {margin:0 0 5px}
 .menu-section .menu-options {margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
-.menu-section .menu-options:has(#menu-hill[hidden]) #menu-records {grid-column:span 2}
+.menu-section:has(#menu-athlete) .menu-options {grid-template-columns:repeat(2,minmax(0,1fr))}
 .menu-section .menu-options button {padding:5px 6px;min-height:43px}
 .menu-section .menu-options b {font-size:.77rem}
 .menu-section .menu-options small {font-size:.67rem}
@@ -83,3 +83,18 @@
   background:linear-gradient(110deg,var(--ski-color) 0 18%,#342130 18% 48%,var(--ski-color) 48% 62%,#f3d5be 62% 86%,var(--ski-color) 86%)}
 .career-ski-preview[data-model="balanced"]::before,.career-ski-preview[data-model="balanced"]::after {
   background:linear-gradient(113deg,var(--ski-color) 0 20%,#e6fcff 20% 39%,#1b264e 44% 68%,var(--ski-color) 68% 74%,#e6fcff 74%)}
+
+.career-shell .career-cover {min-height:0;padding:14px 18px}
+.career-shell .career-cover h3 {font-size:clamp(1.35rem,3vw,2rem)}
+.career-next {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;margin-top:10px;padding:12px 16px;border:1px solid #568394;border-radius:12px;background:#163542}
+.career-next>div:first-child {display:grid;gap:3px}
+.career-next>div:first-child span:last-child {color:#c6dbe4;font-size:.85rem}
+.career-next .career-actions:empty {display:none}
+.career-next .career-incident {grid-column:1/-1}
+.career-next .career-incident p {margin:4px 0 8px}
+.career-sections {margin-bottom:0;padding-bottom:5px}
+.career-sections button[aria-pressed="true"] {background:#274c5b;color:white;border-color:#72b7c7}
+.career-pages {grid-template-columns:repeat(auto-fit,minmax(70px,1fr));padding-block:5px}
+.career-shell .career-top button {margin:0}
+@media(max-width:590px){.career-next {grid-template-columns:minmax(0,1fr);padding:9px 11px}.career-next button[data-primary]{width:100%;min-height:44px}.career-top{margin-bottom:8px}}
+@media(max-height:480px){.career-shell .career-cover{background:#132e3b;padding:6px 12px}.career-shell .career-cover h3{font-size:1.2rem}.career-shell .career-cover .career-meta{display:none}}

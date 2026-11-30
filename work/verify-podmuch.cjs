@@ -8,7 +8,7 @@ const elements = new Map();
 const gradient = {addColorStop(){}};
 const snowLines=[];
 const draw = new Proxy({}, {get:(_, key)=>key.startsWith('create')?()=>gradient:()=>{}});
-const document = {activeElement:null,querySelector:()=>document.getElementById('stage'),createElement:()=>({setAttribute(){},getContext:()=>null}),getElementById(id){
+const document = {activeElement:null,querySelector:()=>document.getElementById('stage'),createElement:()=>({setAttribute(){},addEventListener(){},getContext:()=>null}),getElementById(id){
   if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>id==='snow-screen'?{
     clearRect(){snowLines.length=0;},beginPath(){},moveTo(x,y){snowLines.push([x,y]);},lineTo(){},stroke(){},setTransform(){}
   }:draw,style:{},dataset:{},events:{},classList:{toggle(){}},addEventListener(event,listener){this.events[event]=listener;},showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},append(){},focus(){},setPointerCapture(id){this.captured=id;}});
@@ -656,6 +656,7 @@ assert(vm.runInContext(`(() => {
 })()`,context));
 
 el('menu-hill').events.click();
+el('create-hill').events.click();
 el('new-hill-name').value='Dolina próbna';
 el('new-k').value='105';el('new-hs').value='100';
 el('new-hill').events.submit({preventDefault(){}});
