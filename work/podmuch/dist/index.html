@@ -862,6 +862,22 @@ function glideError(pitch) {
   const deviation=Math.abs(pitch-idealFlightPitch);
   return deviation*mix(.25,1,smooth(goodFlightPitch,11,deviation))/20;
 }
+function skiTrim(age) {
+  return mix(18,31,smooth(.21,1.22,age))+3*smooth(1.55,3.4,age);
+}
+function skiPitchTarget(actor,path,age) {
+  const incidence=skiTrim(age)+.76*(actor.pitch-idealFlightPitch);
+  const target=clamp(path+radians(incidence),-.54,.50);
+  return mix(actor.takeoffAngle??path,target,smooth(.055,.44,age));
+}
+function skiAerodynamics(incidence,trim) {
+  const offset=clamp(incidence-trim,-22,22);
+  const excess=Math.max(0,offset-6);
+  return {
+    lift:1+.008*offset-.0015*excess*excess,
+    drag:1+.013*offset+.0034*offset*offset
+  };
+}
 function windPitchChange(actor,gust,age,dt) {
   const speed=Math.hypot(actor.wind,actor.windSide);
   const amplitude=smooth(.08,.45,speed)*mix(.55,4.35,smooth(.42,1.90,speed));
@@ -901,7 +917,7 @@ function simulate(stepSize) {
     if(s.waited>=startWindow-1e-9) setPhase('inrun');
     return;
   }
-  s.previous={x:s.x,y:s.y,z:s.z,yaw:s.yaw,tick:s.tick,pitch:s.pitch,armFold:s.armFold||0,
+  s.previous={x:s.x,y:s.y,z:s.z,yaw:s.yaw,tick:s.tick,pitch:s.pitch,skiPitch:s.skiPitch,armFold:s.armFold||0,
     vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide};
   s.tick+=dt;
   simWind(s.tick+(s.waited||0));
@@ -923,6 +939,7 @@ function simulate(stepSize) {
       addTakeoffImpulse(1.25+playerTakeoffImpulse*s.appliedTiming*(careerAttempt?.impulse??1));
       s.flightStart=s.lipTime;
       s.pitch=openFlightPitch;
+      s.skiPitch=s.takeoffAngle;
       s.pitchControl=0;
       s.pitchHeld=0;
       setPhase('flight');
@@ -959,12 +976,18 @@ function simulate(stepSize) {
     const postureLoss=error*error*postureWeight;
     const setting=Math.exp(-1.2*postureLoss);
     const ax=s.vx+s.wind+gust, ay=s.vy;
-    const airspeed=Math.hypot(ax,ay,s.vz-s.windSide);
+    const airspeed=Math.hypot(ax,ay,s.vz-s.windSide),path=Math.atan2(ay,ax);
+    const target=skiPitchTarget(s,path,age);
+    s.skiPitch=mix(s.skiPitch??target,target,-Math.expm1(-dt/.19));
+    const trim=(clamp(path+radians(skiTrim(age)),-.54,.50)-path)*180/Math.PI;
+    const incidence=(s.skiPitch-path)*180/Math.PI;
+    const skis=skiAerodynamics(incidence,trim);
+    const skiWeight=smooth(.17,.68,age);
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting);
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss));
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight);
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight);
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
     s.vz+=(s.windSide-s.vz)*.48*dt;
@@ -1827,7 +1850,7 @@ function captureCareerClip(jump) {
   const {previous,...summary}=s;
   return {jump,summary,recording:{...recording,frames:compact}};
 }
-const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','armFold','wind','windSide','brake','landCountdown'];
+const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown'];
 function replayFrame(time) {
   const frames=recording.frames;
   let low=0,high=frames.length-1;
@@ -3888,8 +3911,10 @@ function airPose(actor) {
   const slopeAngle=Math.atan(slope(terrain,actor.x));
   // Angle of attack uses the direction of motion relative to the air.
   const relativePath=Math.atan2(actor.vy,actor.vx+actor.wind+gust);
-  const incidence=radians(mix(18,31,smooth(.21,1.22,age))+smooth(1.55,3.4,age)*3+(actor.pitch-idealFlightPitch)*.20);
-  const skiAngle=mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),clamp(relativePath+incidence,-.54,.36),smooth(.055,.44,age));
+  const incidence=radians(skiTrim(age)+(actor.pitch-idealFlightPitch)*.20);
+  // Archived clips and broadcast jumps without simulated skis still have a visual pose.
+  const skiAngle=actor.skiPitch??mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),
+    clamp(relativePath+incidence,-.54,.36),smooth(.055,.44,age));
   const motion=smooth(.055,.44,age)*(1-prepare);
   const wobble=mix(.32,1,smooth(goodFlightPitch,13,Math.abs(actor.pitch-idealFlightPitch)));
   const pose=blendPose(air,preparedLandingPose(actor),prepare);
@@ -4591,7 +4616,8 @@ function render(elapsed,blend=1,visualTime=0) {
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
     vx:mix(s.previous.vx,s.vx,blend),vy:mix(s.previous.vy,s.vy,blend),
     wind:mix(s.previous.wind,s.wind,blend),windSide:mix(s.previous.windSide,s.windSide,blend),
-    pitch:mix(s.previous.pitch,s.pitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
+    pitch:mix(s.previous.pitch,s.pitch,blend),
+    skiPitch:s.skiPitch===undefined?undefined:mix(s.previous.skiPitch??s.takeoffAngle,s.skiPitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s);
   const panorama=menuPanorama();
   const recordReplay=!!replay?.clips;

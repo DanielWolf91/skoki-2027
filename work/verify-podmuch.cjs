@@ -322,6 +322,26 @@ samples;
 `,context);
 assert(angles.length>100);
 assert(angles.every(sample=>sample.angle>24&&sample.angle<38));
+assert(vm.runInContext(`(() => {
+  const neutral=skiAerodynamics(30,30),raised=skiAerodynamics(35,30),excess=skiAerodynamics(50,30);
+  return raised.lift>neutral.lift&&raised.drag>neutral.drag&&excess.drag>raised.drag&&excess.lift<raised.lift;
+})()`,context));
+assert(vm.runInContext(`(() => {
+  init(0);start();action();
+  while(s.state==='inrun') {
+    if(secondsToLip(s)<=step&&s.takeoffTime===undefined) action();
+    simulate(step);
+  }
+  while(s.tick-s.flightStart<1.1) {steerFlight();simulate(step);}
+  down.clear();
+  const pitch=s.pitch, skis=s.skiPitch;
+  s.mousePitch=8;
+  simulate(step);
+  const atInput=s.skiPitch, time=s.tick;
+  const immediate=s.pitch-pitch>7&&Math.abs(atInput-skis)<.01;
+  for(let i=0;i<18;i++) simulate(step);
+  return immediate&&s.skiPitch>atInput+.022&&replayFrame(time).skiPitch===atInput;
+})()`,context));
 assert(Math.max(...angles.map(s=>s.roll))-Math.min(...angles.map(s=>s.roll))>.020);
 const venues=vm.runInContext(`
 const generated=[...starterHills.slice(1),{id:'small-test',name:'Min',k:35,hs:45},{id:'large-test',name:'Max',k:223,hs:250}];
