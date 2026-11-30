@@ -60,7 +60,7 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
   .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
   .keys,.card kbd,.tv-result-actions kbd{display:none}
   .touch{position:absolute;z-index:1;inset:auto max(10px,env(safe-area-inset-right)) var(--controls-bottom) max(10px,env(safe-area-inset-left));display:flex;justify-content:flex-end;align-items:end;gap:8px;pointer-events:none}
-  .touch[data-phase="flight"]{justify-content:space-between}
+  .touch:is([data-phase="inrun"],[data-phase="flight"]){justify-content:space-between}
   .touch-group{display:flex;align-items:end;gap:5px;pointer-events:auto}
   .touch button{min-width:0;min-height:49px;padding:6px 9px;background:#112a35ef;border:1px solid #d5eef04f;border-radius:11px;font-size:.76rem;touch-action:none;user-select:none;-webkit-user-select:none}
   .touch button.primary{background:#ff806b;color:#16262d;min-width:83px}
@@ -371,7 +371,7 @@ body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broad
     <button id="podium-close">Wyniki</button>
   </section>
   <div class="touch" id="touch" aria-label="Sterowanie dotykowe" hidden>
-    <div class="touch-group" id="touch-flight" role="group" aria-label="Pozycja w locie" hidden>
+    <div class="touch-group" id="touch-flight" role="group" aria-label="Pochylenie skoczka" hidden>
       <button type="button" id="lower">Pochyl ↓</button>
       <button type="button" id="raise">Unieś ↑</button>
     </div>
@@ -6225,6 +6225,7 @@ function simWind(age) {
   s.wind=Math.cos(angle)*speed;
   s.windSide=Math.sin(angle)*speed;
 }
+const showsTouchSteering=state=>state==='inrun'||state==='flight';
 function setPhase(state) {
   s.state=state;
   broadcastMode(state==='waiting'?'start':null);
@@ -6234,9 +6235,10 @@ function setPhase(state) {
   $('start-signal').hidden=state!=='waiting';
   $('phase').textContent=({waiting:'Na belce',inrun:'Rozbieg',flight:'Lot'})[state]||'';
   $('touch').dataset.phase=state;
-  $('touch-flight').hidden=state!=='flight';
+  const touchSteering=showsTouchSteering(state);
+  $('touch-flight').hidden=!touchSteering;
   if(state==='outrun') $('touch').hidden=true;
-  if(state!=='flight') clearTouchButtons();
+  if(!touchSteering) clearTouchButtons();
   updateTouchActions();
   $('track').hidden=state!=='flight';
   $('telemark-track').hidden=true;
@@ -10460,7 +10462,7 @@ for(const name of ['pointerup','pointercancel','lostpointercapture']) stage?.add
 for(const [id,key] of [['lower','down'],['raise','up']]) {
   const button=$(id);
   button.addEventListener('pointerdown',e=>{
-    if(e.button!==0||touchHeld.has(key)||s.state!=='flight') return;
+    if(e.button!==0||touchHeld.has(key)||!showsTouchSteering(s.state)) return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     touchHeld.set(key,e.pointerId);

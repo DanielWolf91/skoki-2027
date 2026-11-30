@@ -772,13 +772,20 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
     button.events.click({detail:1,timeStamp:0});
   };
   document.getElementById('panel').open=false;
-  init(0);start();tap('action');
+  init(0);start();
+  const hiddenOnGate=$('touch-flight').hidden;
+  tap('action');
+  const visibleOnStart=s.state==='inrun'&&!$('touch-flight').hidden&&!$('action').disabled;
+  const press={button:0,pointerId:3,preventDefault(){}};
+  $('lower').events.pointerdown(press);
+  const beforeLip=s.pitch;
+  simulate(step);
+  const runUnchanged=s.pitch===beforeLip&&touchHeld.get('down')===3;
   while(s.state==='inrun'&&secondsToLip(s)>step) simulate(step);
   tap('action');
   while(s.state==='inrun') simulate(step);
   const pitch=s.pitch;
-  const press={button:0,pointerId:3,preventDefault(){}};
-  $('lower').events.pointerdown(press);
+  const heldAcrossLip=touchHeld.get('down')===3&&!$('touch-flight').hidden;
   simulate(step);
   const lowered=s.pitch<pitch;
   $('lower').events.pointercancel(press);
@@ -790,9 +797,9 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const cue=$('phase').textContent==='Telemark teraz'&&!$('telemark-track').hidden&&$('touch').dataset.cue==='land';
   tap(style==='both'?'land-both':'action');
   updateHUD();
-  return {style,lowered,sensitiveRelease,cue,hiddenAfterPress:$('telemark-track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
+  return {style,hiddenOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,cue,hiddenAfterPress:$('telemark-track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
 })`,context);
-assert(touches.every(t=>t.lowered&&t.sensitiveRelease&&t.cue&&t.hiddenAfterPress&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
+assert(touches.every(t=>t.hiddenOnGate&&t.visibleOnStart&&t.runUnchanged&&t.heldAcrossLip&&t.lowered&&t.sensitiveRelease&&t.cue&&t.hiddenAfterPress&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
   JSON.stringify(touches));
 assert(vm.runInContext(`(() => {
   const early=crowdReaction({state:'flight',tick:2,flightStart:1,x:xAtDistance(activeHill.k*.4)});
