@@ -18,8 +18,8 @@ const times={
     cloud:[1,.48,.33],glare:[1,.31,.13],fog:0xc4a6ae,ambient:0xa6b7e0,ground:0x79758b,
     direct:0xffa76d,key:2.65,hemi:1.12,fill:.44,exposure:1.13,disc:4.1,night:0},
   night:{sun:[.69,.48,.50],horizon:[.023,.051,.105],zenith:[.003,.010,.041],low:[.011,.021,.046],
-    cloud:[.026,.047,.090],glare:[.052,.087,.17],fog:0x273a58,ambient:0x9bb4dc,ground:0x405173,
-    direct:0xb4cbff,key:.39,hemi:.50,fill:.25,exposure:1.15,disc:1.38,night:1}
+    cloud:[.026,.047,.090],glare:[.052,.087,.17],fog:0x273a58,ambient:0xb3c8eb,ground:0x526682,
+    direct:0xb4cbff,key:.48,hemi:.66,fill:.30,exposure:1.14,disc:1.38,night:1}
 };
 const weather={
   clear:{cover:.16,fog:.00113,haze:0,key:1,diffuse:0},
@@ -137,11 +137,11 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     for(let i=0;i<banks.length;i++) {
       const {lamp,halo,bulb,beam}=banks[i];
       lamp.visible=halo.visible=bulb.visible=beam.visible=current.night===1;
-      lamp.intensity=i===0?395:i<4?520:i<6?880:1250;
-      halo.scale.setScalar(5.2+haze*6.0);
+      lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
+      halo.scale.setScalar(4.85+haze*5.1);
       halo.material.opacity=.51+haze*.29;
       bulb.material.opacity=.98;
-      beam.material.uniforms.strength.value=.018+haze*.145;
+      beam.material.uniforms.strength.value=.016+haze*.108;
     }
     environment();
   }
@@ -266,7 +266,7 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid},skiContacts) {
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall},skiContacts) {
     const braking=skid>.035;
     const down=impact>0;
     const launchAge=actor.tick-actor.flightStart;
@@ -277,13 +277,13 @@ function spray(terrain) {
     const speed=actor.touchdownSpeed??actor.v;
     const strength=braking?skid:down?impact:1;
     const max=braking?budget:down?Math.floor(budget*mix(.54,1,clamp(impact-.57,0,1))):29;
-    const spread=braking?1+skid*.55:actor.landing==='Telemark'?.58:1.18;
+    const spread=braking?1+skid*.55:fall?2.5:actor.landing==='Telemark'?.55:1.18;
     const yaw=braking?actor.yaw||0:actor.touchdownYaw||0;
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
     let count=0;
     for(let i=0;i<max;i++) {
-      const sample=powderSamples[i],life=(braking?.23:down?.41:.25)+sample.size*2.8;
-      const delay=sample.delay*(down?.67:.43);
+      const sample=powderSamples[i],life=(braking?.23:down?(fall?.59:.32):.25)+sample.size*2.8;
+      const delay=sample.delay*(down?(fall?1.45:.67):.43);
       const t=braking?(actor.tick*.81+sample.delay*9.4)%life:(down?age:launchAge)-delay;
       if(t<=0||t>=life) continue;
       const decay=ease(0,.035,t)*(1-ease(life*.25,life,t));
@@ -293,7 +293,7 @@ function spray(terrain) {
       const edgeX=tail*cos-blade*.29*sin,edgeZ=tail*sin+blade*.29*cos;
       const x=braking?(ski?ski.x+tail*Math.cos(ski.angle):actor.x+edgeX)-t*(actor.v*.47+sample.back):
         down?actor.touchdownX+edgeX+delay*speed+t*(speed*.33-sample.back):-.45-t*(sample.back+3.7);
-      const lift=Math.max(0,t*sample.lift*(braking?.70+skid:strength)-4.8*t*t)*(braking?.78:down?1:.48);
+      const lift=Math.max(0,t*sample.lift*(braking?.70+skid:strength)-4.8*t*t)*(braking?.78:down?(fall?.64:1):.48);
       const y=(braking||down?terrain(x):.02-x*.183)+.055+lift;
       const fan=braking?(actor.runout?.plow?blade:-Math.sign(yaw)||blade)*skid*5.2:0;
       const z=braking?(ski?ski.z+tail*Math.sin(ski.angle):actor.z+edgeZ)+t*(sample.side*spread+fan):

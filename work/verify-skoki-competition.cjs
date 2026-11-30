@@ -54,6 +54,28 @@ assert.equal(run('distancePoints(zakopane,131)'), 70.8);
 assert.equal(run('distancePoints({k:200},200)'), 120);
 assert.equal(run('windCompensation(zakopane,1)'), -10.8);
 assert.equal(run('windCompensation(zakopane,-1)'), 16.2);
+const officialJumps=[
+  // Predazzo HS107, Ilya Mizernykh, Olympic first round: FIS 2026JP3188RL1.
+  // https://medias3.fis-ski.com/pdf/2026/JP/3188/2026JP3188RL1.pdf
+  {hill:{k:98,hs:107,windFactor:9},distance:100,marks:[17,17,17,17,17],wind:-.15,gate:0,expected:[64,51,2,117]},
+  // Willingen HS147, Domen Prevc, World Cup first round: FIS 2026JP3130RL.
+  // https://medias3.fis-ski.com/pdf/2026/JP/3130/2026JP3130RL.pdf
+  {hill:{k:130,hs:147,windFactor:11.70},distance:147,marks:[19.5,19.5,19.5,19.5,19.5],wind:1.32,gate:4.4,expected:[90.6,58.5,-15.4,138.1]},
+  // Oberstdorf HS235, Philipp Raimund, Ski Flying World Championships first round: FIS 2026JP3294RL.
+  // https://medias2.fis-ski.com/pdf/2026/JP/3294/2026JP3294RL.pdf
+  {hill:{k:200,hs:235,windFactor:14.4,tailwindFactor:21.6},distance:201.5,marks:[17,17.5,18,17.5,17.5],wind:-.80,gate:0,expected:[121.8,52.5,17.3,191.6]}
+];
+for(const {hill,distance,marks,wind,gate,expected} of officialJumps) {
+  const actual=run(`(() => {
+    const hill=${JSON.stringify(hill)};
+    const distance=distancePoints(hill,${distance});
+    const style=trimmedJudgeMarks(${JSON.stringify(marks)}.map(score=>({score,excluded:false}))).points;
+    const wind=windCompensation(hill,${wind});
+    return [distance,style,wind,totalJumpPoints(distance,style,wind,${gate})];
+  })()`);
+  assert.deepEqual([...actual],expected);
+}
+
 assert.equal(run("targetDistance({wind:0,windTarget:{leader:117,previous:0}},zakopane)"),125.5);
 assert.equal(run("targetDistance({wind:0,windTarget:{leader:240,previous:123}},zakopane)"),125.5);
 assert.equal(run("targetDistance({wind:0,windTarget:{record:139}},zakopane)"),139.5);

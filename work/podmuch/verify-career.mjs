@@ -18,6 +18,7 @@ assert(preparation(career,'buy','stable'));
 assert(!preparation(career,'buy','stable'));
 assert(!preparation(career,'buy','impulse'));
 assert.equal(career.budget,150);
+assert.deepEqual(career.finance.map(({amount,balance})=>[amount,balance]),[[0,650],[-140,510],[-360,150]]);
 assert(preparation(career,'equip','stable'));
 assert(beginAttempt(career,'test',30,'first','stable'));
 assert(!beginAttempt(career,'test',30,'repeated'));
@@ -41,7 +42,9 @@ old.equipment='balanced';
 old.fittings=undefined;
 old.pending={kind:'test',seed:8,id:'pending-old',item:'stable',checkpoint:null};
 const migrated=loadCareer(JSON.stringify(old));
-assert.equal(migrated.version,2);
+assert.equal(migrated.version,3);
+assert.equal(migrated.finance.at(-1).balance,old.budget);
+assert.equal(migrated.finance.length,1);
 assert.equal(migrated.equipment,'balanced');
 assert.deepEqual(migrated.pending.kit,{skis:'stable',boots:'clubBoots',bindings:'clubBindings',tune:'neutral'});
 assert.deepEqual(migrated.owned,['club','balanced','clubBoots','clubBindings']);
@@ -116,6 +119,14 @@ for(const [index,chapter] of chapters.entries()) {
       assert(!beginAttempt(career,'contest',9,'incident-unresolved'));
       assert(preparation(career,'incident','yes'));
       assert(!preparation(career,'incident','yes'));
+    }
+    if(event.incident==='majorCamp') {
+      const {remaining,budget}=career;
+      assert(!beginAttempt(career,'contest',9,'camp-unfinished'));
+      assert(beginAttempt(career,'test',9,'camp-training'));
+      assert(finishAttempt(career,'camp-training',jump));
+      assert.equal(career.remaining,remaining);
+      assert.equal(career.finance.at(-1).balance,budget);
     }
     contest(++attempts,career,event.tour?{...report,scores:[[0,292],[1,event.tour===1?294:288],[2,288]]}:report);
     const packed=JSON.stringify(career);
