@@ -3001,7 +3001,7 @@ function digitMask(letter) {
 }
 const eventBoards=[];
 const bandInk='#153653',eventWhite='#f5f8f7',eventBlue='#008bd2';
-const sponsorArt=window.PodmuchSponsorLogo;
+const sponsorArt=window.PodmuchSponsorLogo,insertArt=window.PodmuchInsertLogo;
 function eventPanel(origin,axis,width,height,color,into=worldFaces,lean=0) {
   const [x,y,z]=origin,[dx,dz]=axis;
   const p=(u,v)=>[x+dx*u,y+v+lean*u,z+dz*u];
@@ -3018,6 +3018,19 @@ function sponsorLogo(origin,axis,width,lean=0,into=worldFaces) {
     return [x+dx*u,y+(sponsorArt.height/2-b)*unit+lean*u,z+dz*u];
   };
   for(const [a,b,c,d] of sponsorArt.rectangles) face([p(a,b),p(c,b),p(c,d),p(a,d)],sponsorArt.color,into);
+}
+function insertLogo(origin,axis,width,maxHeight,lean=0) {
+  if(!insertArt) {
+    letters('InsERT',origin,axis,width/43,'#0171b7',worldFaces,lean);
+    return;
+  }
+  const [x,y,z]=origin,[dx,dz]=axis;
+  const scale=Math.min(width/insertArt.width,maxHeight/insertArt.height);
+  const points=insertArt.points.map(([a,b])=>{
+    const u=(a-insertArt.width/2)*scale;
+    return [x+dx*u,y+(insertArt.height/2-b)*scale+lean*u,z+dz*u];
+  });
+  for(const triangle of insertArt.triangles) face(triangle.map(i=>points[i]),insertArt.color,worldFaces);
 }
 function resultsVenue() {
   const x=baseExitX*hillScale,y=terrain(x),z=landingWidth(x);
@@ -3042,12 +3055,15 @@ function buildEventVenue(hill) {
   for(const z of [-1.14,1.14]) {
     box(lx-.08,ly-.88,z-.045,.084,1.40,.09,steel,startBackdrop);
   }
-  compactLabel('NORDLINE',initialX-.05,ramp(initialX)+1.13,-1.988,[0,1],.23,.010,'#e7f3fb');
-  for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-16,1,1.5,'NORDLINE']]) {
+  const signalY=ramp(initialX-.26)+1.095;
+  eventPanel([initialX-.018,signalY,-1.887],[0,1],.236,.134,eventWhite);
+  insertLogo([initialX-.024,signalY,-1.887],[0,1],.207,.108);
+  for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-16,1,1.5,'InsERT']]) {
     const x=ref*hillScale,y=ramp(x)+.52,z=side*2.22,dir=[-side,0],lean=slope(ramp,x)*dir[0];
     eventPanel([x,y,z],dir,width,.50,bandInk,worldFaces,lean);
-    eventPanel([x,y,z-side*.018],dir,width-.10,.40,brand==='SELLO'?eventWhite:'#204969',worldFaces,lean);
+    eventPanel([x,y,z-side*.018],dir,width-.10,.40,brand==='SKOKI 2027'?'#204969':eventWhite,worldFaces,lean);
     if(brand==='SELLO') sponsorLogo([x,y,z-side*.029],dir,1.10,lean);
+    else if(brand==='InsERT') insertLogo([x,y,z-side*.031],dir,1.20,.335,lean);
     else letters(brand,[x,y+.113,z-side*.031],dir,.031,'#eaf3f8',worldFaces,lean);
   }
   const noseY=terrain(0)+1.69*hillHeight;
@@ -3082,11 +3098,12 @@ function buildEventVenue(hill) {
     if(side>0&&Math.abs(bx-x)<gap+1.6*prop) continue;
     const bandWidth=2.4*prop;
     eventPanel([bx,by+.68*prop,bz],dir,bandWidth,1.24*prop,bandInk);
-    eventPanel([bx,by+.49*prop,bz-side*.021],dir,bandWidth-.12,.68*prop,i%2?'#245278':'#e7eef1');
+    eventPanel([bx,by+.49*prop,bz-side*.021],dir,bandWidth-.12,.68*prop,i%2?eventWhite:'#e7eef1');
     eventPanel([bx,by+1.122*prop,bz-side*.021],dir,bandWidth-.12,.23*prop,eventWhite);
     if(i===0||i===3) sponsorLogo([bx,by+1.122*prop,bz-side*.034],dir,.66*prop);
     else letters('SELLO NX',[bx,by+1.178*prop,bz-side*.034],dir,.015*prop,eventBlue,worldFaces);
-    compactLabel(i%2?'NORDLINE':'SKOKI 2027',bx,by+.60*prop,bz-side*.034,dir,bandWidth-.25,.042*prop,i%2?'#f0f8fa':bandInk);
+    if(i%2) insertLogo([bx,by+.49*prop,bz-side*.034],dir,bandWidth-.36,.55*prop);
+    else compactLabel('SKOKI 2027',bx,by+.60*prop,bz-side*.034,dir,bandWidth-.25,.042*prop,bandInk);
   }
   podiumStageStart=worldFaces.length;
   const stageX=x+3.2*prop,stageZ=z+8.1*prop,stageY=terrain(x)-.13;
@@ -3114,7 +3131,8 @@ function sponsorWall(x,y,z,width,height,title,cols,rows) {
     const xx=x+(col-(cols-1)/2)*cellW,yy=y+height*.69-row*cellH;
     eventPanel([xx,yy,z-.027],axis,cellW*.94,cellH*.87,eventWhite);
     if((row+col)%3===0) sponsorLogo([xx,yy,z-.041],axis,cellW*.72);
-    else compactLabel((row+col)%3===1?'SKOKI 2027':'NORDLINE',xx,yy+cellH*.13,z-.039,axis,cellW*.78,cellH*.030,bandInk);
+    else if((row+col)%3===2) insertLogo([xx,yy,z-.041],axis,cellW*.79,cellH*.72);
+    else compactLabel('SKOKI 2027',xx,yy+cellH*.13,z-.039,axis,cellW*.78,cellH*.030,bandInk);
   }
 }
 const eventScreenFaces=[];
