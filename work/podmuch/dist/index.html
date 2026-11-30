@@ -2564,23 +2564,83 @@ function flagAt(pole,span,direction,phase,poleHeight,width,height,fan=null,color
   }
   markMotion(start,{phase,direction,fan,flag:{pole,span,width}});
 }
-function spectator(x,y,z,facing,role='fan') {
+const spectatorSkin=['#e0b491','#bc8b69','#93644d','#d4a589','#815644','#e6bc9c'];
+const spectatorTints=new Map();
+function spectatorTint(color,shade) {
+  const key=color+shade;
+  if(!spectatorTints.has(key)) {
+    const base=Number.parseInt(color.slice(1),16);
+    const channel=shift=>Math.min(255,Math.round((base>>shift&255)*shade)).toString(16).padStart(2,'0');
+    spectatorTints.set(key,'#'+channel(16)+channel(8)+channel(0));
+  }
+  return spectatorTints.get(key);
+}
+function spectatorShape(at,facing,rings,sides) {
+  const [dx,dz]=facing;
+  const outline=rings.map(([y,width,depth],i)=>{
+    const below=rings[Math.max(0,i-1)],above=rings[Math.min(i+1,rings.length-1)];
+    const slope=(below[1]-above[1])/(above[0]-below[0]);
+    return Array.from({length:sides},(_,side)=>{
+      const angle=(side+.5)*2*Math.PI/sides;
+      const across=Math.cos(angle),forward=Math.sin(angle);
+      return {point:at(across*width,y,forward*depth),
+        normal:normalize([dz*across+dx*forward*width/depth,slope,-dx*across+dz*forward*width/depth])};
+    });
+  });
+  for(let i=1;i<outline.length;i++) {
+    const lower=outline[i-1],upper=outline[i],color=rings[i][3];
+    for(let side=0;side<sides;side++) {
+      const next=(side+1)%sides;
+      const corners=[lower[side],upper[side],upper[next],lower[next]];
+      const light=Math.sin((side+1)*2*Math.PI/sides);
+      const tint=spectatorTint(color,light>.4?1.07:light<-.4?.89:.98);
+      face(corners.map(corner=>corner.point),tint,mesh,0,corners.map(corner=>corner.normal));
+    }
+  }
+  const top=outline.at(-1);
+  face(top.map(corner=>corner.point).reverse(),rings.at(-1)[3],mesh,0,top.map(corner=>corner.normal).reverse());
+}
+function spectator(x,y,z,facing,role='fan',near=false) {
   const coach=role!=='fan',signals=role==='signal';
   const height=coach?1.76:mix(1.32,1.73,random()),coat=coach?(signals?'#405c7a':'#354859'):coats[Math.floor(random()*coats.length)];
   const hat=random()<.33?'#dfe7ed':random()<.48?'#a6333a':'#243646';
   const dir=facing[0],side=facing[1];
-  const shoulders=.20+random()*.055,skin='#c6a48b';
-  box(x-.12,y-.02,z-.115,.24,height*.44,.23,['#474b54','#344352','#2e3d4c']);
-  const upper=mesh.length;
-  box(x-shoulders*.72,y+height*.40,z-shoulders*.72,shoulders*1.44,height*.38,shoulders*1.44,[coat,coat,coat]);
-  box(x-.099,y+height*.76,z-.095,.198,.18,.19,[skin,skin,skin]);
-  box(x-.107,y+height*.76+.126,z-.103,.214,.118,.206,[hat,hat,hat]);
-  if(!coach) {
-    const scarf=mesh.length;
-    box(x-.129,y+height*.70,z-.124,.258,.086,.248,[hat,hat,hat]);
-    for(let i=scarf;i<mesh.length;i++) mesh[i].detail=72;
+  const shoulders=.20+random()*.055;
+  const variant=Math.floor(Math.abs(Math.sin(x*37.2+z*59.8))*spectatorSkin.length);
+  const skin=spectatorSkin[Math.min(variant,spectatorSkin.length-1)];
+  const at=(across,up,forward)=>[x+side*across+dir*forward,y+up*height,z-dir*across+side*forward];
+  const detailed=near||coach;
+  const sides=detailed?8:6;
+  const pants='#344352';
+  if(detailed) {
+    for(const leg of [-1,1]) {
+      const legAt=(across,up,forward)=>at(across+leg*mix(.080,.071,up/.43),up,forward-(variant%2)*leg*.027);
+      spectatorShape(legAt,facing,[[0,.055,.070,pants],[.43,.072,.087,pants]],6);
+    }
+  } else {
+    spectatorShape(at,facing,[[0,.113,.093,pants],[.43,.134,.108,pants]],6);
   }
-  if(signals||(!coach&&random()<.28)) {
+  const upper=mesh.length;
+  const scarf=!coach&&variant%3!==0?hat:coat;
+  spectatorShape(at,facing,[
+    [.39,shoulders*.61,.100,coat],[.63,shoulders,.125,coat],
+    ...(detailed||scarf!==coat?[[.70,shoulders*.87,.105,coat]]:[]),[.764,.077,.070,scarf]
+  ],sides);
+  const head=(across,up,forward)=>at(across+(variant-2)*.008,up,forward+.012);
+  const crown=variant%2===0?.99:.957;
+  spectatorShape(head,facing,[
+    [.719,.052,.051,skin],...(detailed?[[.774,.087,.077,skin]]:[]),[.838,.106,.092,skin],
+    [.889,.104,.092,hat],[crown,.057,.053,hat]
+  ],sides);
+  const cheers=signals||(!coach&&random()<.28);
+  if(near) {
+    for(const arm of [-1,1]) {
+      if(cheers&&arm===1) continue;
+      const armAt=(across,up,forward)=>at(across+arm*shoulders*mix(1.06,.76,(up-.37)/.30),up,forward+.046);
+      spectatorShape(armAt,facing,[[.39,.032,.035,coat],[.656,.064,.066,coat]],5);
+    }
+  }
+  if(cheers) {
     const phase=x*1.86+z*3.31,fan={y:y+height*.43,strength:signals?4.2:.65+.30*Math.sin(x*7.3+z)};
     const motion={phase,direction:facing,fan};
     const moving=signals?mesh.length:upper;
@@ -2656,7 +2716,7 @@ for(const sign of [-1,1]) {
       const palette=seating[Math.floor(column/19)%3];
       box(x-.27,top+.06,z-.24,.53,.11,.49,palette);
       box(x-.27,top+.15,z+sign*.24-.035,.53,.30,.073,palette);
-      if(random()>.13) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign]);
+      if(random()>.13) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign],'fan',row<2);
     }
     for(const x of [173.8,192.6,211.4]) {
       if(x+1.65>end) continue;
@@ -2690,7 +2750,7 @@ for(let row=0;row<8;row++) {
       continue;
     }
     box(x+.66,top+.11,z-.26,.43,.14,.52,seating[Math.floor(column/19)%3]);
-    if(random()>.13) spectator(x+.48,top,z,[-1,0]);
+    if(random()>.13) spectator(x+.48,top,z,[-1,0],'fan',row<2);
   }
 }
 const standsEnd=mesh.length;
