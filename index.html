@@ -55,32 +55,29 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 @media(max-width:480px){.tv-result-head{flex-wrap:wrap;gap:5px}.tv-result-head .tv-name{width:100%}.tv-result-meta{width:100%;justify-content:space-between;white-space:normal}.tv-id .tv-name small{display:none}}
 .tv-result-actions button{color:#fff}.mode-setup{display:grid;gap:7px;margin-top:12px;font-size:.85rem}.mode-setup select{width:100%;padding:7px;font:inherit;color:var(--text);background:#25434e;border:1px solid var(--line);border-radius:7px}.mode-setup input{accent-color:#78dfa7}.mode-setup p{font-size:.76rem}.competition-note{padding:5px 13px;background:#dceee9;color:#194a4c;font-size:.75rem;font-weight:700}.competition-table{width:100%;border-collapse:collapse;margin-top:10px;text-align:left;font-size:.83rem;font-variant-numeric:tabular-nums}.competition-table th,.competition-table td{padding:6px;border-bottom:1px solid var(--line)}.competition-table :is(th,td):last-child{text-align:right}.competition-table tr.player{background:#235255}
 .mobile-guide{display:none}
-@media (any-pointer:coarse) {
-  .game{--controls-bottom:calc(44px + env(safe-area-inset-bottom));min-height:0}
-  .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
-  .keys,.card kbd,.tv-result-actions kbd{display:none}
-  .touch{position:absolute;z-index:1;inset:auto max(10px,env(safe-area-inset-right)) var(--controls-bottom) max(10px,env(safe-area-inset-left));display:flex;justify-content:flex-end;align-items:end;gap:8px;pointer-events:none}
-  .touch:is([data-phase="inrun"],[data-phase="flight"]){justify-content:space-between}
-  .touch-group{display:flex;align-items:end;gap:5px;pointer-events:auto}
-  .touch button{min-width:0;min-height:49px;padding:6px 9px;background:#112a35ef;border:1px solid #d5eef04f;border-radius:11px;font-size:.76rem;touch-action:none;user-select:none;-webkit-user-select:none}
-  .touch button.primary{background:#ff806b;color:#16262d;min-width:83px}
-  .touch button:disabled{opacity:.68}
-  .touch button[data-held],.touch button:active:not(:disabled){background:#306371;color:white}
-  .touch button.primary:active:not(:disabled){background:#ffae9f;color:#16262d}
-  .touch:not([data-phase="flight"]) .primary{min-width:120px}
-  .touch[data-cue="land"] .primary{box-shadow:0 0 0 2px #ffe0a6,0 0 16px #ffd4868a}
-  .game #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 58px)}
-  .game[data-broadcast="start"] #hud[data-phase="waiting"]{display:none}
-  .game .broadcast-start{bottom:calc(var(--controls-bottom) + 58px)}
-  .mobile-guide{display:block}
-  .desktop-guide{display:none}
-  dialog{max-height:calc(100dvh - 24px);overflow:auto}
-}
-@media (any-pointer:coarse) and (max-height:500px) and (orientation:landscape) {
-  .top{gap:7px;padding:7px max(11px,env(safe-area-inset-right)) 7px max(11px,env(safe-area-inset-left))}
-  .top-actions button{padding:6px 9px}
-  .game #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 7px);width:min(222px,34vw)}
-  .game .menu-card{max-height:calc(100dvh - 98px);bottom:37px}
+.game[data-touch-controls]{--controls-bottom:calc(44px + env(safe-area-inset-bottom));min-height:0}
+.game[data-touch-controls] .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
+.game[data-touch-controls] :is(.keys,.card kbd,.tv-result-actions kbd){display:none}
+.game[data-touch-controls] .touch{position:absolute;z-index:1;inset:auto max(10px,env(safe-area-inset-right)) var(--controls-bottom) max(10px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:end;gap:8px;pointer-events:none}
+.game[data-touch-controls] .touch-group{display:flex;align-items:end;gap:5px;pointer-events:auto}
+.game[data-touch-controls] .touch button{min-width:0;min-height:49px;padding:6px 9px;background:#112a35ef;border:1px solid #d5eef04f;border-radius:11px;font-size:.76rem;touch-action:none;user-select:none;-webkit-user-select:none}
+.game[data-touch-controls] .touch button.primary{background:#ff806b;color:#16262d;min-width:83px}
+.game[data-touch-controls] .touch button:disabled{opacity:.68}
+.game[data-touch-controls] .touch button[data-held],.game[data-touch-controls] .touch button:active:not(:disabled){background:#306371;color:white}
+.game[data-touch-controls] .touch button.primary:active:not(:disabled){background:#ffae9f;color:#16262d}
+.game[data-touch-controls] .touch:not([data-phase="flight"]) .primary{min-width:120px}
+.game[data-touch-controls] .touch[data-cue="land"] .primary{box-shadow:0 0 0 2px #ffe0a6,0 0 16px #ffd4868a}
+.game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 58px)}
+.game[data-touch-controls][data-broadcast="start"] #hud[data-phase="waiting"]{display:none}
+.game[data-touch-controls] .broadcast-start{bottom:calc(var(--controls-bottom) + 58px)}
+body:has(.game[data-touch-controls]) .mobile-guide{display:block}
+body:has(.game[data-touch-controls]) .desktop-guide{display:none}
+body:has(.game[data-touch-controls]) dialog{max-height:calc(100dvh - 24px);overflow:auto}
+@media (max-height:500px) and (orientation:landscape) {
+  .game[data-touch-controls] .top{gap:7px;padding:7px max(11px,env(safe-area-inset-right)) 7px max(11px,env(safe-area-inset-left))}
+  .game[data-touch-controls] .top-actions button{padding:6px 9px}
+  .game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 7px);width:min(222px,34vw)}
+  .game[data-touch-controls] .menu-card{max-height:calc(100dvh - 98px);bottom:37px}
 }
 </style>
 <style>
@@ -6225,7 +6222,7 @@ function simWind(age) {
   s.wind=Math.cos(angle)*speed;
   s.windSide=Math.sin(angle)*speed;
 }
-const showsTouchSteering=state=>state==='inrun'||state==='flight';
+const showsTouchSteering=state=>state==='waiting'||state==='inrun'||state==='flight';
 function setPhase(state) {
   s.state=state;
   broadcastMode(state==='waiting'?'start':null);
@@ -7676,6 +7673,20 @@ document.addEventListener?.('visibilitychange',()=>{
 
 const canvas=$('scene'), ctx=canvas.getContext('2d',{alpha:false});
 const stage=document.querySelector('.game');
+const touchLayout=window.matchMedia?.('(any-pointer: coarse), (max-width: 650px)');
+let touchDetected=(window.navigator?.maxTouchPoints??0)>0;
+function updateTouchLayout() {
+  if(!stage) return;
+  if(touchDetected||touchLayout?.matches) stage.dataset.touchControls='';
+  else delete stage.dataset.touchControls;
+}
+touchLayout?.addEventListener?.('change',updateTouchLayout);
+stage?.addEventListener('pointerdown',event=>{
+  if(touchDetected||event.pointerType!=='touch') return;
+  touchDetected=true;
+  updateTouchLayout();
+});
+updateTouchLayout();
 const snowCanvas=$('snow-screen'),snowContext=snowCanvas.getContext('2d');
 const wideCamera=7;
 const cameraNames=['Za skoczkiem','Transmisja','Panorama','Z boku','Od przodu','Z góry','Strefa wyników','Szerokie ujęcie'];
@@ -9375,25 +9386,25 @@ function airPose(actor) {
   const fold=1-smooth(idealFlightPitch,openFlightPitch,actor.pitch);
   const arms=actor.armFold??fold;
   const timing=actor.timing??0;
-  // A late push delays the recovery. Each part then settles in sequence.
+  // Finish the leg extension, then settle the torso and trailing arms into flight.
   const delay=.105*(1-timing);
   const openAge=age-delay;
-  const open=blendPose(extension,poses.open,smooth(.095,.43,openAge));
+  const open=blendPose(extension,poses.open,smooth(.12,.58,openAge));
   const air=blendPose(open,glidePose(actor.pitch,age,gust),key=>
-    key==='elbow'||key==='hand'?arms*smooth(.20,.52,openAge):fold*smooth(.105,.45,openAge));
+    key==='elbow'||key==='hand'?arms*smooth(.23,.68,openAge):fold*smooth(.16,.65,openAge));
   // The bindings leave the table first. Keep the tips together until the tails clear.
   const tailClear=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
   const opening=age-tailClear-delay*.72;
-  const initialV=7.5*smooth(0,.33,opening);
-  const steadyV=7.1*mix(fold,arms,.65)*smooth(.15,.60,opening);
+  const initialV=7.5*smooth(0,.42,opening);
+  const steadyV=7.1*mix(fold,arms,.65)*smooth(.19,.72,opening);
   air.spread=radians(initialV+steadyV);
   const prepare=1-smooth(.015,.70,actor.landCountdown??Infinity);
   const slopeAngle=Math.atan(slope(terrain,actor.x));
   // Angle of attack uses the direction of motion relative to the air.
   const relativePath=Math.atan2(actor.vy,actor.vx+actor.wind+gust);
   const incidence=radians(mix(18,31,smooth(.21,1.22,age))+smooth(1.55,3.4,age)*3+(actor.pitch-idealFlightPitch)*.20);
-  const skiAngle=mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),clamp(relativePath+incidence,-.54,.36),smooth(.036,.29,age));
-  const motion=smooth(.035,.29,age)*(1-prepare);
+  const skiAngle=mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),clamp(relativePath+incidence,-.54,.36),smooth(.055,.44,age));
+  const motion=smooth(.055,.44,age)*(1-prepare);
   const wobble=mix(.32,1,smooth(goodFlightPitch,13,Math.abs(actor.pitch-idealFlightPitch)));
   const pose=blendPose(air,preparedLandingPose(actor),prepare);
   return {...pose,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,angle:mix(skiAngle,slopeAngle,prepare),motion,gust,age,wobble};
