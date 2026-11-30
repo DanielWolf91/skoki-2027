@@ -95,6 +95,16 @@ run('updateWind({wind:1,windSide:0})');
 assert.equal(el('wind-arrow').style.transform,'rotate(0.0deg)');
 run('updateWind({wind:0,windSide:1})');
 assert.equal(el('wind-arrow').style.transform,'rotate(-90.0deg)');
+run('updateWind({wind:2.4,windSide:0})');
+assert.equal(el('wind').textContent,'2,4');
+assert.equal(el('wind-level-fill').style.width,'60%');
+assert.equal(el('wind-arrow').dataset.calm,'false');
+run('updateWind({wind:8,windSide:0})');
+assert.equal(el('wind-level-fill').style.width,'100%');
+run('updateWind({wind:.04,windSide:0})');
+assert.equal(el('wind').textContent,'0,0');
+assert.equal(el('wind-level-fill').style.width,'0%');
+assert.equal(el('wind-arrow').dataset.calm,'true');
 assert.equal(el('wind-picture').dataset.windFrom,undefined);
 assert(run(`
   const koRows=Array.from({length:50},(_,i)=>({bib:i+1,points:i===0||i===49?80:i<25?210+i:100+i,

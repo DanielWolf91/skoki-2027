@@ -137,13 +137,20 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .metrics-cell{display:grid;min-width:0;align-content:center;row-gap:2px;padding:5px 8px 6px}
 .metrics-label{display:block;color:#315b63;font-size:.66rem;font-weight:750;line-height:1.13;white-space:nowrap}
 .metrics-value{display:block;color:#123f49;font-size:.98rem;line-height:1.10;white-space:nowrap}
-.wind-cell{grid-column:1/-1;padding:5px 8px;border-bottom:1px solid #aecfd2;row-gap:2px}
-.wind-cell .metrics-label{font-size:.72rem;color:#184f5b}
-.wind-reading{display:flex;align-items:center;gap:6px}
-.wind-graphic{display:flex;align-items:center;gap:3px;flex:none;--skier-body:#155b63;--skier-ski:#147779;--skier-helmet:#155b63;--skier-visor:#e5f4f3}
-.wind-skier{display:block;width:22px;height:19px}
-.wind-vector-slot{display:grid;place-items:center;width:18px;height:18px}
-.wind-vector{width:17px;height:17px;color:#147779;transform-origin:center}
+.wind-cell{grid-column:1/-1;padding:7px 11px 7px 8px;border-bottom:1px solid #598a95;background:#133644;color:#f4fcff}
+.wind-reading{display:flex;align-items:center;gap:9px}
+.wind-vector-slot{display:grid;place-items:center;flex:none;width:35px;height:35px;border-radius:10px;background:#d9faff;color:#00696f}
+.wind-vector{display:grid;place-items:center;width:22px;height:22px}
+.wind-vector::after{content:"";width:100%;height:100%;background:currentColor;
+  clip-path:polygon(50% 0%,95% 56%,72% 56%,72% 100%,28% 100%,28% 56%,5% 56%);transform:rotate(-90deg)}
+.wind-vector[data-calm="true"]::after{width:8px;height:8px;clip-path:circle(50%)}
+.wind-strength{display:grid;gap:5px}
+.wind-value{display:flex;align-items:baseline;gap:4px;line-height:1;white-space:nowrap}
+#wind{font-size:1.24rem;letter-spacing:-.04em}
+.wind-value small{font-size:.74rem;font-weight:700}
+.wind-level{height:3px;overflow:hidden;background:#557481;
+  mask:repeating-linear-gradient(to right,#000 0 calc(20% - 2px),transparent calc(20% - 2px) 20%)}
+.wind-level span{display:block;width:0;height:100%;background:#71e8d2}
 .wind-target{border-left:1px solid #aecfd2}
 .metrics:has(.wind-target[hidden]) .speed-cell{grid-column:1/-1}
 #takeoff-result{grid-column:1/-1;padding:4px 8px;border-top:1px solid #aecfd2;color:#694c29;font-size:.71rem;font-weight:750;line-height:1.2}
@@ -155,13 +162,14 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .game[data-metrics="compact"] .metrics :is(.wind-cell,.speed-cell){grid-column:auto;display:flex;align-items:center;padding:5px 8px}
 .game[data-metrics="compact"] .wind-cell{border-bottom:0}
 .game[data-metrics="compact"] .speed-cell{border-left:1px solid #aecfd2}
-.game[data-metrics="compact"] .wind-reading{gap:4px}
-.game[data-metrics="compact"] .wind-graphic{gap:0}
+.game[data-metrics="compact"] .wind-reading{gap:7px}
+.game[data-metrics="compact"] .wind-vector-slot{width:29px;height:29px;border-radius:8px}
+.game[data-metrics="compact"] .wind-vector{width:18px;height:18px}
+.game[data-metrics="compact"] #wind{font-size:1.08rem}
+.game[data-metrics="compact"] .wind-value small{font-size:.68rem}
 .game[data-metrics="compact"] .metrics-value{font-size:.81rem}
 .game[data-metrics="compact"] .metrics-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.game[data-metrics="compact"] .metrics :is(.wind-skier,.wind-target,#takeoff-result){display:none}
-.game[data-metrics="compact"] .wind-cell{display:grid;gap:2px}
-.game[data-metrics="compact"] #wind-direction{position:static;width:auto;height:auto;clip-path:none;white-space:normal;font-size:.62rem;line-height:1.17}
+.game[data-metrics="compact"] .metrics :is(.wind-target,#takeoff-result){display:none}
 @media(max-width:650px){.game[data-metrics="compact"] .metrics{width:min(205px,56vw)}}
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
 #round-player-breakdown{color:#bde5e3}
@@ -194,14 +202,6 @@ body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broad
 </head>
 <body>
 <main class="game" aria-label="SKOKI 2027, skoki narciarskie">
-  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="flight-skier" viewBox="0 0 48 41">
-    <path d="M4 35.5 42 26l3-3M8 39l34-5.5 4-2.5" fill="none" stroke="var(--skier-ski)" stroke-width="2" stroke-linecap="round"/>
-    <path d="m14 31 8-7.5 4-5.5m-7 14 7-7.6" fill="none" stroke="var(--skier-body)" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M23 22.5 27 14l9-3.5 1.4 4-9.5 8.7Z" fill="var(--skier-body)"/>
-    <path d="m32 14-3 4-11.5 5.5" fill="none" stroke="var(--skier-body)" stroke-width="2.1" stroke-linecap="round"/>
-    <path d="M35 10.3a4.7 4.7 0 1 1 8.6-1l-3.4 3-4.3-.6Z" fill="var(--skier-helmet)"/>
-    <path d="m38.8 9.5 4.6-1.5" stroke="var(--skier-visor)" stroke-width="1.35" stroke-linecap="round"/>
-  </symbol></svg>
   <canvas id="scene" aria-label="Trójwymiarowa skocznia narciarska"></canvas><div class="shade"></div><canvas id="snow-screen" aria-hidden="true" hidden></canvas>
   <header class="top" id="game-header" hidden>
     <div class="brand"><span class="mark" aria-hidden="true">◢</span>SKOKI 2027</div>
@@ -210,13 +210,14 @@ body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broad
   </header>
   <section class="metrics" id="jump-metrics" aria-label="Parametry skoku">
     <div class="metrics-cell wind-cell">
-      <span class="metrics-label" id="wind-direction"></span>
       <div class="wind-reading">
-        <div class="wind-graphic" aria-hidden="true">
-          <svg class="wind-skier" viewBox="0 0 48 41"><use href="#flight-skier"/></svg>
-          <div class="wind-vector-slot"><svg class="wind-vector" id="wind-arrow" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M26 15H4m7-6-7 6 7 6"/></svg></div>
+        <div class="wind-vector-slot" id="wind-direction" role="img" aria-label="Kierunek wiatru">
+          <span class="wind-vector" id="wind-arrow" aria-hidden="true"></span>
         </div>
-        <strong class="metrics-value" id="wind"></strong>
+        <div class="wind-strength">
+          <div class="wind-value"><strong id="wind">0,0</strong><small>m/s</small></div>
+          <div class="wind-level" aria-hidden="true"><span id="wind-level-fill"></span></div>
+        </div>
       </div>
     </div>
     <div class="metrics-cell speed-cell"><span class="metrics-label" id="speed-label">Prędkość</span><strong class="metrics-value" id="speed">0 km/h</strong></div>
@@ -566,17 +567,24 @@ function windReading(actor) {
   const speed=Math.hypot(x,z),ahead=x*Math.cos(yaw)+z*Math.sin(yaw),side=-x*Math.sin(yaw)+z*Math.cos(yaw);
   const across=side>0?'z lewej':'z prawej';
   const along=ahead<0?'Pod narty':'W plecy';
-  const direction=speed<.08?'Cisza':Math.abs(ahead)<speed*.35?
+  const direction=speed<.05?'Cisza':Math.abs(ahead)<speed*.35?
     across[0].toUpperCase()+across.slice(1):Math.abs(side)<speed*.35?along:`${along} ${across}`;
   return {speed,direction,skierAngle:Math.atan2(-side,-ahead)*180/Math.PI};
 }
 function updateWind(actor=s) {
   const {speed,direction,skierAngle}=windReading(actor);
-  const label=`${num(speed)} m/s`;
+  const shown=tenth(speed),calm=shown===0;
+  const label=num(shown);
+  const description=calm?'Cisza':`Wiatr · ${direction}`;
+  const directionIcon=$('wind-direction');
   if($('wind').textContent!==label) $('wind').textContent=label;
-  if($('wind-direction').textContent!==direction) $('wind-direction').textContent=direction;
+  if(directionIcon.getAttribute?.('aria-label')!==description) directionIcon.setAttribute?.('aria-label',description);
   const arrow=$('wind-arrow');
-  arrow.toggleAttribute?.('hidden',speed<.08);
+  if(arrow.dataset.calm!==String(calm)) arrow.dataset.calm=String(calm);
+  const fill=$('wind-level-fill');
+  const level=Math.min(5,Math.ceil(shown));
+  const width=`${level*20}%`;
+  if(fill.style.width!==width) fill.style.width=width;
   const transform=`rotate(${skierAngle.toFixed(1)}deg)`;
   if(arrow.style.transform!==transform) arrow.style.transform=transform;
   updateWindTarget(actor);
