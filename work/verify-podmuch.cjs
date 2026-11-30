@@ -604,6 +604,12 @@ const coachFlags=vm.runInContext(`
 `,context);
 assert.equal(coachFlags.length,1);
 assert(Math.abs(coachFlags[0])<1);
+assert(vm.runInContext(`(() => {
+  const closeToLip=(x,z)=>Math.abs(x)<takeoffClearance-.05&&Math.abs(z)<12;
+  const aboveDeck=([x,y,z])=>closeToLip(x,z)&&y>(x<=0?baseRamp(x):baseTerrain(x))+.15;
+  const clear=[mesh,hillsideInrun,towerInrun].every(faces=>!faces.some(face=>face.list.some(aboveDeck)));
+  return clear&&lampPositions.every(({source:[x,,z]})=>!closeToLip(x,z));
+})()`,context));
 vm.runInContext("run(0,true,true)",context);
 el('show-venue').events.click();
 assert.equal(el('menu-camera-name').textContent,'Strefa wyników');

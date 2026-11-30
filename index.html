@@ -5827,6 +5827,7 @@ const num = (n, digits=1) => n.toLocaleString('pl-PL',{minimumFractionDigits:dig
 const profile=[[0,-2.85,-.11],[12,-4.65,-.185],[28,-9.4,-.37],[49,-19,-.52],[72,-31,-.565],
   [94,-42.9,-.52],[110,-50.4,-.42],[132,-58.2,-.30],[156,-63.3,-.13],[176,-64.5,0],[244,-64.5,0]];
 const baseRunoutEnd=232,baseStart=-88;
+const takeoffClearance=12;
 const baseExitX=baseRunoutEnd-8.6,exitHalfGap=1.60;
 let runoutEnd=baseRunoutEnd,initialX=baseStart,hillScale=1,hillHeight=1,hillWidth=1;
 const inrunNames={slope:'Na stoku',tower:'Wieża betonowa'};
@@ -7822,7 +7823,7 @@ for(let x=-108;x<0;x++) {
   for(const sign of [-1,1]) {
     const z=sign*2.27;
     face([point(x,ramp(x)-.72,z),point(b,ramp(b)-.72,z),point(b,ramp(b)+.08,z),point(x,ramp(x)+.08,z)],'#5d6d79');
-    if(x<-2) {
+    if(x< -takeoffClearance) {
       for(const h of [.23,.88]) strip(x,b,z-.055,z+.055,q=>ramp(q)+h,'#8a969c');
       if(x%2===0) box(x,ramp(x),z-.047,.12,.92,.094,steel);
     }
@@ -7837,38 +7838,11 @@ for(let x=-108;x<0;x++) {
 }
 strip(-.2,0,-2.28,2.28,q=>ramp(q)+.037,'#bd4939');
 strip(-.065,0,-2.28,2.28,q=>ramp(q)+.042,'#fff1bc');
-for(const side of [-1,1]) {
-  const z=side*2.23;
-  box(-.27,baseRamp(0)+.065,z-.06,.27,.34,.12,['#ffdf83','#d49c43','#ffdd83']);
-}
 {
   const nose=-.035,halfWidth=2.29,foot=terrain(0)-.17;
   const concrete=['#b9c3cb','#87949d','#75858f'];
   box(nose-.38,foot,-halfWidth,.38,ramp(nose)-foot,halfWidth*2,concrete,mesh,finishes.concrete);
   box(nose-.32,ramp(nose)-.39,-2.39,.33,.19,4.78,steel);
-  for(let z=-1.64;z<1.9;z+=1.64) {
-    box(nose+.005,foot+.47,z-.30,.026,.68,.60,['#687783','#586773','#647482']);
-    for(let row=0;row<4;row++) box(nose+.035,foot+.55+row*.135,z-.239,.017,.044,.478,['#3d4e5c','#384653','#435562']);
-  }
-  for(const side of [-1,1]) {
-    const outer=side*3.63,inner=side*2.28;
-    for(let x=-13;x<-0.1;x+=1) {
-      const end=Math.min(x+1,nose),top=q=>ramp(q)-.11,base=q=>snowfield(q,outer)-.14;
-      face([[x,base(x),outer],[end,base(end),outer],[end,top(end),outer],[x,top(x),outer]],'#8e9ca5');
-      face([[x,top(x),outer],[end,top(end),outer],[end,top(end)+.014,inner],[x,top(x)+.014,inner]],'#d8e2e9',mesh,1);
-    }
-    face([[nose,foot,inner],[nose,snowfield(nose,outer)-.14,outer],
-      [nose,ramp(nose)-.11,outer],[nose,ramp(nose)-.11,inner]],'#98a5af');
-    const shoulderZ=x=>side*mix(3.63,7.9,smooth(0,12,x));
-    for(let x=0;x<12;x+=1) {
-      const edge=x=>side*Math.max(halfWidth,Math.abs(shoulderZ(x))-.82);
-      const a=shoulderZ(x),b=shoulderZ(x+1);
-      face([[x,terrain(x)-.05,edge(x)],[x+1,terrain(x+1)-.05,edge(x+1)],
-        [x+1,terrain(x+1)-.14,b],[x,terrain(x)-.14,a]],'#d7e1e8',mesh,1);
-      face([[x,terrain(x)-.14,a],[x+1,terrain(x+1)-.14,b],
-        [x+1,snowfield(x+1,b)-.18,b],[x,snowfield(x,a)-.18,a]],'#9eabb4');
-    }
-  }
 }
 for(let x=-103;x<-78;x++) {
   const y=ramp(x);
@@ -7945,6 +7919,7 @@ for(let x=0;x<runoutEnd;x+=2) {
   for(let i=-1;i<1;i++) {
     face([point(x,terrain(x),w*i),point(b,terrain(b),nextW*i),point(b,terrain(b),nextW*(i+1)),point(x,terrain(x),w*(i+1))],'#edf2f6',mesh,2,[aNormal,bNormal,bNormal,aNormal]);
   }
+  if(x<takeoffClearance) continue;
   for(const sign of [-1,1]) {
     const sections=sign<0?[[x,b]]:[[x,Math.min(b,baseExitX-exitHalfGap)],[Math.max(x,baseExitX+exitHalfGap),b]];
     for(const [a,end] of sections) {
@@ -8052,11 +8027,11 @@ function beam(p,q,r,colors,into=mesh) {
   for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3],into,0,null,finish);
 }
 const lampPositions=[];
-for(const [x,z] of [[-92,4.2],[-60,-4.5],[-32,5],[-9,-6],[75,-24],[124,28],[168,-33],[195,34],[224,-31]]) {
+for(const [x,z,aimX=x+7,aimY=x<0?ramp(x):terrain(x)] of [[-92,4.2],[-60,-4.5],[-32,5],[-23,-6,0,ramp(0)],[75,-24],[124,28],[168,-33],[195,34],[224,-31]]) {
   const y=snowfield(x,z);
   const drop=towerDrop(x,z);
   if(drop>0) box(x,y-drop,z,.20,drop+.02,.21,steel,towerInrun);
-  lampPositions.push({source:[x,y+8.18,z-Math.sign(z)*1.30],target:[x+7,(x<0?ramp(x):terrain(x))-.7,0]});
+  lampPositions.push({source:[x,y+8.18,z-Math.sign(z)*1.30],target:[aimX,aimY-.7,0]});
   box(x,y,z,.20,8.3,.21,steel);
   beam([x+.1,y+7.55,z+.1],[x+.1,y+8.27,z-Math.sign(z)*1.28],.08,steel);
   for(let i=0;i<3;i++) box(x-.61+i*.46,y+8.16,z-Math.sign(z)*1.28-.25,.39,.23,.54,['#e0e6e3','#8a9c9d','#596c76']);
@@ -8282,8 +8257,6 @@ function eventInflatable(x,z,scale,palette,label,shape) {
   letters(label,[x,ground+2.86*scale,edge+side*.018],[-side,0],.042*scale,'#f3f1e4');
 }
 for(const [x,z,scale,palette,label,shape] of [
-  [29,21,1.30,['#b7263f','#d84650','#f2c86c'],'POD','bottle'],
-  [23,-16,1.34,['#e2a23b','#efbc59','#f1ead4'],'FALA','can'],
   [174,36,1.60,['#274f86','#4674a6','#c1dae9'],'NORD','can'],
   [226,-26,1.70,['#bd2542','#de4d5e','#eec16e'],'POD','bottle'],
   [197,39,1.35,['#d49a32','#e3b347','#f6efcf'],'FALA','can']
@@ -8595,7 +8568,7 @@ function buildEventVenue(hill) {
   const signalY=ramp(initialX-.26)+1.095;
   eventPanel([initialX-.018,signalY,-1.887],[0,1],.236,.134,eventWhite);
   insertLogo([initialX-.024,signalY,-1.887],[0,1],.207,.108);
-  for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-16,1,1.5,'InsERT']]) {
+  for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-36,1,1.5,'InsERT']]) {
     const x=ref*hillScale,y=ramp(x)+.52,z=side*2.22,dir=[-side,0],lean=slope(ramp,x)*dir[0];
     eventPanel([x,y,z],dir,width,.50,bandInk,worldFaces,lean);
     eventPanel([x,y,z-side*.018],dir,width-.10,.40,brand==='SKOKI 2027'?'#204969':eventWhite,worldFaces,lean);
@@ -8603,10 +8576,6 @@ function buildEventVenue(hill) {
     else if(brand==='InsERT') insertLogo([x,y,z-side*.031],dir,1.20,.335,lean);
     else letters(brand,[x,y+.113,z-side*.031],dir,.031,'#eaf3f8',worldFaces,lean);
   }
-  const noseY=terrain(0)+1.69*hillHeight;
-  eventPanel([.018,noseY,0],[0,-1],2.76,.67*Math.max(.70,hillHeight),eventWhite);
-  sponsorLogo([.027,noseY,0],[0,-1],Math.min(1.90,1.62*Math.max(.65,hillHeight)));
-
   const {x,y,z,gap,prop}=resultsVenue();
   const gateZ=z+.26,gateTop=2.60*Math.max(.91,prop),post=Math.min(.20*prop,gap*.24);
   face([[x-8.2*prop,y-.09,z+.27],[x+7.3*prop,y-.09,z+.27],
