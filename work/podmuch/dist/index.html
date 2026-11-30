@@ -2625,13 +2625,8 @@ function spectator(x,y,z,facing,role='fan') {
   }
 }
 {
-  const x=-14.1,z=5.65,length=7.3,depth=3.6,y=ramp(-10.5)+.92;
-  const base=snowfield(x+length,z)-.44;
-  for(const post of [x+.20,x+length-.44]) for(const edge of [z+.18,z+depth-.40]) {
-    box(post,base,edge,.29,y-base,.29,steel);
-  }
-  beam([x+.35,base+.78,z+.31],[x+length-.3,y-.32,z+.31],.07,steel);
-  beam([x+.35,y-.32,z+.31],[x+length-.3,base+.78,z+.31],.07,steel);
+  const length=7.3,depth=3.6,center=baseStart/2;
+  const x=center-length/2,z=5.65,y=baseRamp(center)+.92;
   box(x,y-.36,z,length,.36,depth,towerConcrete);
   for(const side of [z+.075,z+depth-.075]) {
     for(let step=0;step<=5;step++) box(x+.16+step*1.40,y,side-.031,.062,.98,.062,steel);
@@ -2639,15 +2634,35 @@ function spectator(x,y,z,facing,role='fan') {
   }
   box(x+.1,y+.30,z+depth-.13,length-.2,.57,.10,['#b6cbd9','#78a2bb','#6c90a9']);
   for(let i=0;i<6;i++) spectator(x+.72+i*1.14,y+.01,z+1.04+(i%2)*.18,[0,-1],i===2?'signal':'coach');
-  const stairsStart=x+length-.15,stairsZ=z+depth-1.07,steps=20,going=.34;
-  const low=snowfield(stairsStart+steps*going,stairsZ+.45)-.06;
-  for(let i=0;i<steps;i++) {
-    const a=stairsStart+i*going,h=mix(y-.11,low,(i+1)/steps);
-    box(a,h,stairsZ,going+.023,.115,.94,steel);
-    if(i%4===0) for(const side of [.034,.90]) box(a+.16,h,stairsZ+side,.052,.86,.052,steel);
-  }
-  for(const side of [.032,.93]) for(const rail of [-.16,.80]) {
-    beam([stairsStart,y+rail,stairsZ+side],[stairsStart+steps*going,low+rail,stairsZ+side],.038,steel);
+
+  for(const [tower,into] of [[false,hillsideInrun],[true,towerInrun]]) {
+    const front=x+.34,back=x+length-.34;
+    for(const side of [z+.32,z+depth-.26]) {
+      const footA=baseSnowfield(front,side,tower)-.40,footB=baseSnowfield(back,side,tower)-.40;
+      box(front-.145,footA,side-.145,.29,y-footA,.29,steel,into);
+      box(back-.145,footB,side-.145,.29,y-footB,.29,steel,into);
+      beam([front,footA+.78,side],[back,y-.32,side],.07,steel,into);
+      beam([front,y-.32,side],[back,footB+.78,side],.07,steel,into);
+    }
+
+    // The uphill stairs meet the actual hillside below each type of inrun.
+    const stairX=x+.11,stairZ=z+depth-1.07,going=.34,rise=.23;
+    let step=0,h=y;
+    do {
+      const a=stairX-(step+1)*going;
+      h=y-(step+1)*rise;
+      const foot=baseSnowfield(a+going/2,stairZ+.47,tower)-.06;
+      if(h<=foot) break;
+      box(a,h-.115,stairZ,going+.023,.115,.94,steel,into);
+      if(step%4===0) {
+        for(const side of [.034,.90]) box(a+.16,h,stairZ+side,.052,.86,.052,steel,into);
+        box(a+.11,foot,stairZ+.38,.17,h-foot,.17,steel,into);
+      }
+      step++;
+    } while(stairX-step*going>baseStart);
+    for(const side of [.032,.93]) for(const rail of [-.16,.80]) {
+      beam([stairX,y+rail,stairZ+side],[stairX-step*going,h+rise+rail,stairZ+side],.038,steel,into);
+    }
   }
 }
 seed=arenaSeed;

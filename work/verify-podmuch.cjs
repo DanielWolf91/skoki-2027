@@ -598,8 +598,12 @@ const variants=vm.runInContext(`
 assert(variants[0].spread<-.10&&variants[1].yaw>.60);
 assert(variants[0].z<-2&&variants[1].z>2);
 assert(variants.every(v=>v.maxStep<.05&&v.x===229.75));
-const coachFlagCount=vm.runInContext("new Set(mesh.map(f=>f.motion?.flag).filter(f=>f&&f.pole[0]>-16&&f.pole[0]<-5)).size",context);
-assert.equal(coachFlagCount,1);
+const coachFlags=vm.runInContext(`
+  [...new Set(mesh.filter(face=>face.motion?.fan?.strength===4.2).map(face=>face.motion.flag).filter(Boolean))]
+    .map(flag=>flag.pole[0]-baseStart/2)
+`,context);
+assert.equal(coachFlags.length,1);
+assert(Math.abs(coachFlags[0])<1);
 vm.runInContext("run(0,true,true)",context);
 el('show-venue').events.click();
 assert.equal(el('menu-camera-name').textContent,'Strefa wyników');
