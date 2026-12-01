@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import {Box3,Vector3} from 'three';
+import {Box3,DoubleSide,Mesh,MeshBasicMaterial,Raycaster,Vector3} from 'three';
 import {loadAthlete} from './render3d.mjs';
 import {makeSurfaceTiles,surfaceLayers} from './surfaces3d.mjs';
 import {inflateSync} from 'node:zlib';
@@ -75,6 +75,24 @@ assert(skinIndices.array.some((index,i)=>index===neckIndex&&skinWeights.array[i]
 const head=bindings.get('head').object;
 const helmet=head.getObjectByName('helmet');
 assert(helmet.material.map);
+// The scan and pads share the rig's resting coordinates.
+const cheekMaterial=new MeshBasicMaterial({side:DoubleSide});
+const restFace=new Mesh(skin.geometry,cheekMaterial);
+const restHelmet=new Mesh(helmet.geometry,cheekMaterial);
+const cheekRay=new Raycaster();
+const cheekStart=new Vector3(),cheekDirection=new Vector3();
+for(const side of [-1,1]) {
+  cheekDirection.set(0,0,side);
+  for(const [x,y] of [[.070,1.615],[.085,1.629],[.100,1.643]]) {
+    cheekRay.set(cheekStart.set(x,y,0),cheekDirection);
+    const faceHits=cheekRay.intersectObject(restFace);
+    const shellHits=cheekRay.intersectObject(restHelmet);
+    assert(faceHits.length&&shellHits.length,'Policzek i osłona muszą stykać się z przekrojem.');
+    const clearance=shellHits[0].distance-faceHits.at(-1).distance;
+    assert(clearance>=.001&&clearance<=.012,`Nieprawidłowy luz osłony policzka: ${clearance.toFixed(3)} m`);
+  }
+}
+cheekMaterial.dispose();
 const podium=copy();
 assert.equal(podium.model.getObjectByName('FaceScan').skeleton.bones[neckIndex],podium.bindings.get('neck').object);
 assert(podium.bindings.get('head').object.getObjectByName('helmet').material.map);

@@ -251,7 +251,7 @@ def add_collar():
     radial=profile[:,0,None]
     vertical=profile[:,1,None]
     dx,dz=np.cos(theta)*1.27,np.sin(theta)
-    vertices=np.stack((.017+radial*dx,vertical-.19*radial*dx,radial*dz),axis=-1)
+    vertices=np.stack((.017+radial*dx,vertical-.075*radial*dx,radial*dz),axis=-1)
 
     tangents=np.roll(vertices,-1,axis=0)-np.roll(vertices,1,axis=0)
     around=np.roll(vertices,-1,axis=1)-np.roll(vertices,1,axis=1)
