@@ -2,7 +2,7 @@ import {
   ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
-  Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
+  Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
@@ -107,29 +107,19 @@ const finishCode={
     float collar=smoothstep(1.456,1.477,p.y)*(1.0-smoothstep(.069,.087,width));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.035,.039),collar*.86);`,
   shell:`
-    vec3 p=podmuchRest;
-    float boundary=p.x+.056+(p.y-1.76)*.52+abs(p.z)*.30;
-    float light=clamp(boundary*92.0,0.0,1.0);
-    float coral=smoothstep(.04,.18,diffuseColor.r-diffuseColor.b);
-    diffuseColor.rgb=max(vec3(.004),diffuseColor.rgb+(podmuchHelmet-vec3(.723,.807,.745))*light*(1.0-coral));
-    podmuchRoughness=.31;`,
-  skin:`
-    vec3 p=podmuchRest;
-    float front=smoothstep(.094,.142,p.x);
-    vec2 noseCoord=vec2((p.y-1.645)/.024,p.z/.022);
-    float nose=exp(-dot(noseCoord,noseCoord));
-    float lipY=(p.y-1.608)/.008,lipZ=p.z/.022;
-    float lip=exp(-lipY*lipY-lipZ*lipZ*lipZ*lipZ);
-    podmuchRoughness=.74-front*(.12*nose+.12*lip);`
+    vec3 paint=diffuseColor.rgb;
+    float peak=max(paint.r,max(paint.g,paint.b));
+    float low=min(paint.r,min(paint.g,paint.b));
+    float saturation=(peak-low)/max(peak,.001);
+    float neutral=(1.0-smoothstep(.15,.43,saturation))*smoothstep(.15,.44,peak);
+    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-vec3(.723,.807,.745))*.72);`
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
-  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
-    name==='Twarz'?'skin':null;
+  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':null;
   if(!kind) return;
   if(kind==='shell') {
     material.envMapIntensity=.92;
-    material.clearcoatRoughness=.23;
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
@@ -152,12 +142,48 @@ function finishMaterial(material,outfit) {
   };
 }
 
-export async function loadAthlete(binary,bootAsset,gogglesAsset) {
+function attachFace(model,face) {
+  const mesh=face.getObjectByProperty('isMesh',true);
+  const rigMesh=model.getObjectByProperty('isSkinnedMesh',true);
+  const {skeleton,bindMatrix}=rigMesh;
+  const {geometry,material}=mesh;
+  const position=geometry.getAttribute('position');
+  const indices=new Uint16Array(position.count*4);
+  const weights=new Float32Array(indices.length);
+  const [torso,neck,head]=['torso','neck','head'].map(name=>skeleton.bones.findIndex(bone=>bone.name===name));
+  const smooth=(min,max,value)=>{
+    const t=clamp((value-min)/(max-min),0,1);
+    return t*t*(3-2*t);
+  };
+  for(let i=0;i<position.count;i++) {
+    const x=position.getX(i),y=position.getY(i);
+    const shoulder=1-smooth(1.476,1.515,y);
+    const jaw=smooth(.064,.112,x)*smooth(1.548,1.589,y);
+    const skull=Math.max(smooth(1.555,1.624,y),jaw);
+    const offset=i*4;
+    indices[offset]=torso;
+    indices[offset+1]=neck;
+    indices[offset+2]=head;
+    weights[offset]=shoulder;
+    weights[offset+1]=(1-shoulder)*(1-skull);
+    weights[offset+2]=(1-shoulder)*skull;
+  }
+  geometry.setAttribute('skinIndex',new BufferAttribute(indices,4));
+  geometry.setAttribute('skinWeight',new BufferAttribute(weights,4));
+  const skin=new SkinnedMesh(geometry,material);
+  skin.name='FaceScan';
+  skin.bind(skeleton,bindMatrix);
+  model.add(skin);
+}
+
+export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset) {
   const loader=new GLTFLoader();
-  const [file,boot,goggles]=await Promise.all([
+  const [file,boot,goggles,face,helmet]=await Promise.all([
     loader.parseAsync(binary,''),
     bootAsset?loader.parseAsync(bootAsset,''):null,
-    gogglesAsset?loader.parseAsync(gogglesAsset,''):null
+    gogglesAsset?loader.parseAsync(gogglesAsset,''):null,
+    faceAsset?loader.parseAsync(faceAsset,''):null,
+    helmetAsset?loader.parseAsync(helmetAsset,''):null
   ]);
   const model=file.scene;
   // Equipment is authored in the rig's resting coordinates.
@@ -172,6 +198,8 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset) {
     mount(left,'bootL');
     mount(boot.scene,'bootR');
   }
+  if(face) attachFace(model,face.scene);
+  if(helmet) mount(helmet.scene,'head');
   if(goggles) mount(goggles.scene,'head');
   return rigAthlete(model);
 }
@@ -483,7 +511,7 @@ function makeCrowd(faces,scene,tiles) {
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,surfaceAsset,skiMap,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skiMap,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -513,7 +541,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,surfaceAsset,sk
   const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),
     Math.max(1,renderer.capabilities.getMaxAnisotropy()),quality);
   const [athlete,skiPrint]=await Promise.all([
-    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset)),
+    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null
   ]);
   if(skiPrint) {

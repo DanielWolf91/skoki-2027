@@ -32,11 +32,9 @@ names = list(rig)
 color = lambda r,g,b: np.array([r,g,b])/255
 
 
-def material(name, metallic=0, roughness=.7, coat=0):
+def material(name, metallic=0, roughness=.7):
     m = {"name":name, "pbrMetallicRoughness":{
         "baseColorFactor":[1,1,1,1],"metallicFactor":metallic,"roughnessFactor":roughness}}
-    if coat:
-        m["extensions"]={"KHR_materials_clearcoat":{"clearcoatFactor":coat,"clearcoatRoughnessFactor":.23}}
     materials.append(m)
     return len(materials)-1
 
@@ -236,114 +234,23 @@ def surface(sdf, ranges, step, mat, shade, joint=None, detail=None):
 
 
 fabric=material("Kombinezon • matowa tkanina",roughness=.79)
-helmet=material("Kask • lakier",roughness=.30,coat=.61)
-skin=material("Twarz",roughness=.69)
 rubber=material("Rękawice",roughness=.76)
 chinstrap=material("Pasek kasku",roughness=.79)
 surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0147,fabric,rgb_suit)
 
 
-def lip_line(z):
-    width=np.clip(np.abs(z)/.028,0,1)
-    return 1.607+.0025*width**2-.0011*np.exp(-(z/.0058)**2)
-
-
-def nostril_centres():
-    return [(.151,1.635,side*.012) for side in (-1,1)]
-
-
-def face_shape(p):
-    d=ellipsoid(p,[.026,1.689,0],[.100,.109,.084])
-    d=union(d,ellipsoid(p,[.064,1.625,0],[.066,.054,.072]),.023)
-    d=union(d,ellipsoid(p,[.091,1.590,0],[.044,.032,.052]),.023)
-    d=union(d,ellipsoid(p,[.112,1.583,0],[.026,.019,.036]),.015)
-    for side in (-1,1):
-        cheek=ellipsoid(p,[.094,1.644,side*.044],[.035,.026,.026])
-        hollow=ellipsoid(p,[.108,1.612,side*.069],[.031,.024,.014])
-        d=-union(-union(d,cheek,.016),hollow,.009)
-
-    x,y,z=np.moveaxis(p,-1,0)
-    bridge=np.stack([x+.63*(y-1.666),y,z],axis=-1)
-    d=union(d,ellipsoid(bridge,[.135,1.666,0],[.019,.031,.012]),.012)
-    d=union(d,ellipsoid(p,[.155,1.646,0],[.017,.011,.013]),.010)
-    for _,_,side in nostril_centres():
-        wing=ellipsoid(p,[.139,1.640,side],[.015,.009,.0085])
-        d=union(d,wing,.006)
-    for centre in nostril_centres():
-        d=-union(-d,ellipsoid(p,centre,[.0095,.0047,.0045]),.0025)
-
-    upper=ellipsoid(p,[.130,1.611,0],[.013,.0057,.026])
-    lower=ellipsoid(p,[.130,1.603,0],[.0135,.0057,.024])
-    d=union(union(d,upper,.006),lower,.006)
-    curve=np.stack([x,y-lip_line(z),z],axis=-1)
-    crease=ellipsoid(curve,[.1458,0,0],[.0065,.0022,.026])
-    d=-union(-d,crease,.0028)
-    neck=ellipsoid(p,[.027,1.525,0],[.053,.092,.059])
-    nape=ellipsoid(p,[-.003,1.567,0],[.048,.061,.054])
-    return union(d,union(neck,nape,.014),.020)
-
-
-def face_weights(p):
-    x,y,_=p.T
-    shoulder=np.clip((1.502-y)/.039,0,1)
-    jaw=np.clip((x-.066)/.046,0,1)*np.clip((y-1.549)/.048,0,1)
-    skull=np.maximum(np.clip((y-1.554)/.067,0,1),jaw)
-    shoulder=shoulder*shoulder*(3-2*shoulder)
-    skull=skull*skull*(3-2*skull)
-    joints=np.tile(np.array([names.index("torso"),names.index("neck"),names.index("head"),0],dtype="u1"),(len(p),1))
-    return joints,np.column_stack((shoulder,1-shoulder-skull,skull,np.zeros(len(p))))
-
-
-def face_tint(p):
-    x,y,z=p.T
-    front=np.clip((x-.110)/.023,0,1)
-    mouth=np.exp(-((y-lip_line(z))/.0027)**2)*front*np.exp(-(z/.024)**4)
-    lips=np.exp(-((y-1.606)/.0075)**2)*front*np.exp(-(z/.024)**4)
-    cheek=np.exp(-((y-1.639)/.024)**2-((np.abs(z)-.052)/.028)**2)
-    nose=np.exp(-((y-1.646)/.015)**2-((x-.157)/.028)**2-(z/.024)**2)
-    beard=np.exp(-((y-1.586)/.026)**2)*np.clip((x-.043)/.060,0,1)*(1-lips*.8)
-    grain=np.sin(594*x+239*y)*np.sin(398*y-607*z)
-    nostrils=sum(np.exp(-((x-a)/.008)**2-((y-b)/.0049)**2-((z-c)/.0055)**2)
-                 for a,b,c in nostril_centres())
-    tones=(color(192,148,121)+cheek[:,None]*color(18,3,1)+nose[:,None]*color(10,1,1)
-           -beard[:,None]*color(16,12,10)-lips[:,None]*color(5,25,24)
-           -mouth[:,None]*color(41,44,39)-nostrils[:,None]*color(30,31,29)
-           +grain[:,None]*(.004+.009*beard[:,None]))
-    return np.clip(tones,0,1)
-
-
-def shell(p):
-    x,y,z=np.moveaxis(p,-1,0)
-    d=ellipsoid(p,[.000,1.709,0],[.139,.125,.103])
-    cut=np.minimum(x-.035+(y-1.66)*.29,1.726-y)
-    return -union(-d,-cut,.011)
-
-
-def helmet_tint(p):
-    x,y,z=p.T
-    block=np.clip((x+.056+(y-1.76)*.52+np.abs(z)*.30)*92,0,1)
-    crest=np.clip((.018-np.abs(z-.020))/.006,0,1)*np.clip((y-1.775)*32,0,1)
-    stripe=np.exp(-((x+.056+(y-1.76)*.52+np.abs(z)*.30)/.007)**2)
-    paint=block[:,None]*color(221,232,224)+(1-block[:,None])*color(39,70,83)
-    pigment=np.maximum(crest,stripe)
-    return paint*(1-pigment[:,None])+color(244,114,83)*pigment[:,None]
-
-
 def helmet_strap(p):
-    chin=[.106,1.565,0]
+    chin=[.119,1.581,0]
     straps=[]
     for side in (-1,1):
         a=[.033,1.634,side*.087]
-        b=[.076,1.575,side*.050]
+        b=[.081,1.589,side*.050]
         straps.append(union(tapered(p,a,b,.006,.005,.78),
                             tapered(p,b,chin,.005,.0046,.78),.0035))
     return union(*straps,.0035)
 
 
-surface(face_shape,[[-.093,.186],[1.421,1.814],[-.108,.108]],.008,skin,face_tint,face_weights,
-        detail=((.118,.176,.0045),(1.570,1.674,.0045),(-.039,.039,.0045)))
-surface(shell,[[-.153,.155],[1.565,1.852],[-.116,.116]],.0095,helmet,helmet_tint,"head")
-surface(helmet_strap,[[.020,.12],[1.545,1.646],[-.10,.10]],.0048,
+surface(helmet_strap,[[.020,.135],[1.568,1.646],[-.10,.10]],.0048,
         chinstrap,color(23,32,39),"head",
         detail=((.056,.116,.0032),None,None))
 for tag in "LR":
@@ -403,7 +310,6 @@ for name,(start,end) in rig.items():
 joints=list(range(1,len(names)+1))
 gltf={
     "asset":{"version":"2.0","generator":"SKOKI 2027 • original athlete"},
-    "extensionsUsed":["KHR_materials_clearcoat"],
     "scene":0,"scenes":[{"nodes":[0]}],
     "nodes":[{"name":"Skoczek SKOKI 2027","children":[*joints,len(names)+1]},*joint_nodes,{"name":"Skoczek","mesh":0,"skin":0}],
     "meshes":[{"primitives":meshes}],"materials":materials,

@@ -29,41 +29,54 @@ detail.setProfile(0);
 assert.deepEqual(detail.sample.value.image.data,baseTile.image.data);
 detail.dispose();
 
-const embedded=Buffer.from(built.match(/window\.PodmuchAthlete="([a-zA-Z0-9+/=]+)";/)[1],'base64');
+const embeddedModel=name=>{
+  const packed=Buffer.from(built.match(new RegExp(`window\\.Podmuch${name}="([a-zA-Z0-9+/=]+)";`))[1],'base64');
+  const bytes=inflateSync(packed);
+  return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+};
 const skiPrint=Buffer.from(built.match(/window\.PodmuchSkiMap="data:image\/webp;base64,([a-zA-Z0-9+/=]+)";/)[1],'base64');
 assert.equal(skiPrint.toString('ascii',8,12),'WEBP');
-const bytes=inflateSync(embedded);
-const file=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-const {model,bindings,update}=await loadAthlete(file);
+// Node can read the embedded assets and build their geometry. Chromium checks the decoded textures.
+globalThis.self=globalThis;
+globalThis.createImageBitmap=async blob=>({type:blob.type});
+const {model,bindings,update,copy}=await loadAthlete(
+  embeddedModel('Athlete'),null,embeddedModel('Goggles'),embeddedModel('Face'),embeddedModel('Helmet')
+);
 assert.equal(bindings.size,15);
 assert(bindings.has('neck'));
 const parts=[];
 model.traverse(o=>{if(o.isSkinnedMesh) parts.push(o);});
-assert.equal(parts.length,6);
-for(const name of ['Twarz','Pasek kasku']) {
-  const {geometry}=parts.find(part=>part.material.name===name);
-  const vertices=geometry.attributes.position.count;
-  const indices=geometry.index.array;
-  const edges=new Map();
-  for(let i=0;i<indices.length;i+=3) {
-    for(let j=0;j<3;j++) {
-      const a=indices[i+j],b=indices[i+(j+1)%3];
-      const key=Math.min(a,b)*vertices+Math.max(a,b);
-      const [count,balance]=edges.get(key)??[0,0];
-      edges.set(key,[count+1,balance+(a<b?1:-1)]);
-    }
-  }
-  for(const [count,balance] of edges.values()) {
-    assert.equal(count,2,`${name}: otwarta krawędź siatki`);
-    assert.equal(balance,0,`${name}: niezgodna orientacja trójkątów`);
+assert.equal(parts.length,5);
+const strap=parts.find(part=>part.material.name==='Pasek kasku');
+const {geometry}=strap;
+const vertices=geometry.attributes.position.count;
+const indices=geometry.index.array;
+const edges=new Map();
+for(let i=0;i<indices.length;i+=3) {
+  for(let j=0;j<3;j++) {
+    const a=indices[i+j],b=indices[i+(j+1)%3];
+    const key=Math.min(a,b)*vertices+Math.max(a,b);
+    const [count,balance]=edges.get(key)??[0,0];
+    edges.set(key,[count+1,balance+(a<b?1:-1)]);
   }
 }
-const skin=parts.find(part=>part.material.name==='Twarz');
+for(const [count,balance] of edges.values()) {
+  assert.equal(count,2,'Pasek kasku ma otwartą krawędź.');
+  assert.equal(balance,0,'Pasek kasku ma niezgodną orientację trójkątów.');
+}
+const skin=model.getObjectByName('FaceScan');
+assert(skin.isSkinnedMesh&&skin.material.map&&skin.material.normalMap);
 const neckIndex=skin.skeleton.bones.indexOf(bindings.get('neck').object);
 assert(neckIndex>=0);
 const skinIndices=skin.geometry.getAttribute('skinIndex');
 const skinWeights=skin.geometry.getAttribute('skinWeight');
 assert(skinIndices.array.some((index,i)=>index===neckIndex&&skinWeights.array[i]>.5));
+const head=bindings.get('head').object;
+const helmet=head.getObjectByName('helmet');
+assert(helmet.material.map);
+const podium=copy();
+assert.equal(podium.model.getObjectByName('FaceScan').skeleton.bones[neckIndex],podium.bindings.get('neck').object);
+assert(podium.bindings.get('head').object.getObjectByName('helmet').material.map);
 const cloth=parts.find(part=>part.material.name.startsWith('Kombinezon')).material;
 const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
 cloth.onBeforeCompile(shader);
