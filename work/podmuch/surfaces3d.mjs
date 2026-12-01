@@ -1,7 +1,7 @@
 import {DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping} from 'three';
 
 const tileSize=256;
-export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8,equipment:9};
+export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8};
 const layerCount=Object.keys(surfaceLayers).length;
 
 export function makeSurfaceTiles(packed,maxAnisotropy,profile=0) {
@@ -50,8 +50,8 @@ export function makeSurfaceTiles(packed,maxAnisotropy,profile=0) {
   return {sample,setProfile,dispose:()=>sample.value.dispose()};
 }
 
-export const tileUniform='uniform highp sampler2DArray surfaceTiles;\n';
-export const tileNormalFunction=`
+const tileUniform='uniform highp sampler2DArray surfaceTiles;\n';
+const tileNormalFunction=`
   vec3 tileNormal(vec3 p,vec3 n,vec2 dx,vec2 dy,vec2 slopes) {
     vec3 u=cross(dFdy(p),n),v=cross(n,dFdx(p));
     vec3 t=u*dx.x+v*dy.x,b=u*dx.y+v*dy.y;

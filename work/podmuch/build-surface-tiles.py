@@ -67,20 +67,14 @@ def scanned(cache, asset):
                 center(read(roughness, "L"), .24), center(luminance, .29))
 
 
-def synthetic(layer):
+def ice():
     y, x = np.indices((SIZE, SIZE)) * (2*np.pi/SIZE)
-    if layer == "ice":
-        # Fine longitudinal cuts over denser cloudy bands of ice.
-        score = 2*x + 19*y + .13*np.sin(x*2)
-        cutting = np.maximum(0, np.cos(score))**12 * np.cos(x*7+y*41)
-        clouds = np.sin(x*3+y*5)*np.sin(x*5-y*8) + .35*np.cos(x*8+y*11)
-        return pack(.028*np.sin(x*8+y*11), .33*np.sin(score) + .10*cutting,
-                    .41*cutting + .24*clouds, .20*cutting + .34*clouds)
-    # Low-amplitude lacquer texture and parallel grind marks for ski bases.
-    grind = np.sin(y*31+.16*np.sin(x*3)) * (.64+.24*np.cos(x*5+y*3))
-    stipple = np.sin(x*13+y*23) * np.sin(x*11-y*17)
-    return pack(.11*stipple, .16*grind, .26*grind + .16*stipple,
-                .32*grind + .22*stipple)
+    # Fine longitudinal cuts over denser cloudy bands of ice.
+    score = 2*x + 19*y + .13*np.sin(x*2)
+    cutting = np.maximum(0, np.cos(score))**12 * np.cos(x*7+y*41)
+    clouds = np.sin(x*3+y*5)*np.sin(x*5-y*8) + .35*np.cos(x*8+y*11)
+    return pack(.028*np.sin(x*8+y*11), .33*np.sin(score) + .10*cutting,
+                .41*cutting + .24*clouds, .20*cutting + .34*clouds)
 
 
 def main(cache):
@@ -88,9 +82,8 @@ def main(cache):
     # Layer order matches surfaceLayers in surfaces3d.mjs.
     layers = ("snow_02", "snow_floor", "ice", "rough_concrete",
               "wood_planks_grey", "metal_plate", "Fabric030",
-              "pine_bark", "rock_face", "equipment")
-    data = [(synthetic(layer) if layer in {"ice", "equipment"} else scanned(cache, layer))
-            for layer in layers]
+              "pine_bark", "rock_face")
+    data = [ice() if layer == "ice" else scanned(cache, layer) for layer in layers]
     packed = b"".join(tile.tobytes() for tile in data)
     (ROOT / "surface-tiles.bin.z").write_bytes(compress(packed, level=9))
 

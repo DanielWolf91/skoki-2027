@@ -24,7 +24,6 @@ dialog:is([data-kind="camera"],[data-kind="conditions"],[data-kind="hills"],[dat
 @media(max-width:799px) and (orientation:landscape){dialog[data-kind="athlete"]{margin-left:12px;width:min(345px,44vw);max-height:calc(100dvh - 20px)}}
 dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 #athlete-face-preview[aria-pressed="true"]{background:#34505b;border-color:#c5d4d7}
-@media(max-width:799px) and (orientation:portrait){dialog[data-kind="athlete"]{inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;max-height:56dvh;overflow:auto}}
 @media(max-width:650px){.card{padding:17px;bottom:73px}}
 @media(max-width:485px){.top{grid-template-columns:1fr 1fr}.location{text-align:right}.top-actions{grid-column:1/-1;justify-self:start}}
 @media(max-height:475px){.card{padding:12px;bottom:45px}.card h1{font-size:1.8rem}.card .primary{margin-top:6px}}
@@ -195,6 +194,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #camera{background:#c8f0ec;color:#163838}
 #camera:hover{background:#e6fbf6}
 body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel){visibility:hidden}
+body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
 #panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(345px,43vw);max-height:calc(100dvh - 24px);overflow:hidden}
 #panel[data-kind="camera"][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #panel[data-kind="camera"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -202,6 +202,10 @@ body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broad
 #panel[data-kind="camera"] .settings-row{margin:10px 0}
 @media(orientation:portrait){
   #panel[data-kind="camera"]{inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(490px,calc(100% - 24px));max-height:46dvh;padding:14px 16px}
+  #panel[data-kind="athlete"]{inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(490px,calc(100% - 24px));max-height:52dvh;padding:12px 16px;overflow:hidden}
+  #panel[data-kind="athlete"][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+  #panel[data-kind="athlete"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+  #panel[data-kind="athlete"] #panel-dismiss button{margin-top:8px}
 }
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
@@ -4010,7 +4014,7 @@ function podiumEquipment(actor,grip,draw,geometry,world) {
     for(let i=1;i<profile.length;i++) {
       const [back,bottom,base]=profile[i-1],[front,top,tip]=profile[i];
       const a=[back,bottom,side-base],b=[back,bottom,side+base],c=[front,top,side+tip],d=[front,top,side-tip];
-      draw([a,b,c,d],i===3?'#e7f1f2':actor.appearance.skis,7,[[bottom,0],[bottom,1],[top,1],[top,0]]);
+      draw([a,b,c,d],i===3?'#e7f1f2':actor.appearance.skis,7);
       draw([a,d,[front-.019,top,side-tip],[back-.019,bottom,side-base]],'#26394a');
       draw([b,[back-.019,bottom,side+base],[front-.019,top,side+tip],c],'#26394a');
     }
@@ -4193,8 +4197,8 @@ function skier(actor=s,rig=null) {
           const next=(edge+1)%4;
           const topsheet=team&&index>=sections.length-2?outfit.suit:outfit.skis;
           localFace([lastSection[edge],section[edge],section[next],lastSection[next]],
-            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?(rig?9:0):8,
-            edge%2===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
+            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?0:8,
+            edge===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
         }
       }
       lastSection=section;previousLength=x;
@@ -4679,7 +4683,7 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   const cameraPreview=cameraPanelOpen()?previewCameraFrame(actor,view,eye,forward,right,up,height*scale):null;
   shownFocal=mix(shownFocal,cameraPreview?cameraPreview.focal/height:scale,k);
-  const sidePreview=width>=800||width>=height;
+  const sidePreview=width>=height;
   const centerGoalX=cameraPreview?cameraPreview.x/width:outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
     .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
   const centerGoalY=cameraPreview?cameraPreview.y/height:outfitPreview?(sidePreview?.47:.22):actor.ceremony?(height<500&&width>height?.34:.38):
