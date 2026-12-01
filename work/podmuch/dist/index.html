@@ -2693,54 +2693,110 @@ function spectatorShape(at,facing,rings,sides,finish=finishes.fabric) {
   const top=outline.at(-1);
   face(top.map(corner=>corner.point).reverse(),rings.at(-1)[3],mesh,0,top.map(corner=>corner.normal).reverse(),rings.at(-1)[4]??finish);
 }
+function spectatorSleeve(at,points,color,glove) {
+  const centres=points.map(([x,y,z])=>at(x,y,z));
+  const sides=5;
+  const loops=centres.map((centre,i)=>{
+    const from=centres[Math.max(0,i-1)],to=centres[Math.min(centres.length-1,i+1)];
+    const tangent=normalize(subtract(to,from));
+    const across=normalize(cross(tangent,[0,0,1]));
+    const out=normalize(cross(tangent,across));
+    return Array.from({length:sides},(_,j)=>{
+      const angle=(j+.5)*2*Math.PI/sides;
+      const normal=across.map((v,k)=>v*Math.cos(angle)+out[k]*Math.sin(angle));
+      return {point:centre.map((v,k)=>v+normal[k]*points[i][3]),normal};
+    });
+  });
+  for(let i=1;i<loops.length;i++) {
+    const cuff=i===loops.length-1;
+    for(let j=0;j<sides;j++) {
+      const k=(j+1)%sides,corners=[loops[i-1][j],loops[i-1][k],loops[i][k],loops[i][j]];
+      face(corners.map(v=>v.point),cuff?glove:color,mesh,0,corners.map(v=>v.normal),finishes.fabric);
+    }
+  }
+  face(loops.at(-1).map(v=>v.point),glove,mesh,0,null,finishes.fabric);
+}
 function spectator(x,y,z,facing,role='fan',near=false) {
   const coach=role!=='fan',signals=role==='signal';
-  const height=coach?1.76:mix(1.32,1.73,random()),coat=coach?(signals?'#405c7a':'#354859'):coats[Math.floor(random()*coats.length)];
+  const height=coach?1.76:mix(1.43,1.82,random()),coat=coach?(signals?'#405c7a':'#354859'):coats[Math.floor(random()*coats.length)];
   const hat=random()<.33?'#dfe7ed':random()<.48?'#a6333a':'#243646';
   const dir=facing[0],side=facing[1];
-  const shoulders=.20+random()*.055;
+  const shoulders=.196+random()*.048;
   const variant=Math.floor(Math.abs(Math.sin(x*37.2+z*59.8))*spectatorSkin.length);
-  const skin=spectatorSkin[Math.min(variant,spectatorSkin.length-1)];
-  const at=(across,up,forward)=>[x+side*across+dir*forward,y+up*height,z-dir*across+side*forward];
-  const detailed=near||coach;
-  const sides=detailed?8:6;
-  const pants='#344352';
+  const skin=spectatorSkin[variant];
+  const parka=variant%3!==1,hood=variant===1||variant===4;
+  const yaw=coach?0:(variant-2.5)*.045,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  const front=[dir*cy-side*sy,side*cy+dir*sy];
+  const at=(across,up,forward)=>[x+front[1]*across+front[0]*forward,y+up*height,z-front[0]*across+front[1]*forward];
+  const detailed=near||coach,sides=detailed?8:6;
+  const pants=['#344352','#3e4853','#2c3849'][variant%3],boots='#24282e',glove=spectatorTint(coat,.51);
+  const hem=parka?.344:.411;
   if(detailed) {
     for(const leg of [-1,1]) {
-      const legAt=(across,up,forward)=>at(across+leg*mix(.080,.071,up/.43),up,forward-(variant%2)*leg*.027);
-      spectatorShape(legAt,facing,[[0,.055,.070,pants],[.43,.072,.087,pants]],6);
+      const lead=(variant%2?.028:-.028)*leg;
+      const legAt=(across,up,forward)=>at(across+leg*mix(.080,.071,up/.45),up,forward+lead*(1-up));
+      spectatorShape(legAt,front,[[0,.054,.096,boots],[.072,.057,.073,boots],
+        [.26,.061,.059,pants],[.46,.067,.064,pants]],6);
     }
   } else {
-    spectatorShape(at,facing,[[0,.113,.093,pants],[.43,.134,.108,pants]],6);
+    spectatorShape(at,front,[[0,.113,.093,pants],[.45,.118,.074,pants]],6);
   }
   const upper=mesh.length;
-  const scarf=!coach&&variant%3!==0?hat:coat;
-  spectatorShape(at,facing,[
-    [.39,shoulders*.61,.100,coat],[.63,shoulders,.125,coat],
-    ...(detailed||scarf!==coat?[[.70,shoulders*.87,.105,coat]]:[]),
-    [.764,.077,.070,scarf,scarf===coat?finishes.quilt:finishes.fabric]
-  ],sides,finishes.quilt);
-  const head=(across,up,forward)=>at(across+(variant-2)*.008,up,forward+.012);
-  const crown=variant%2===0?.99:.957;
-  spectatorShape(head,facing,[
-    [.719,.052,.051,skin],...(detailed?[[.774,.087,.077,skin,0]]:[]),[.838,.106,.092,skin,0],
-    [.889,.104,.092,hat],[crown,.057,.053,hat]
+  const collar=spectatorTint(coat,.75),lining=spectatorTint(coat,.89);
+  const longSleeves=parka?finishes.fabric:finishes.quilt;
+  const jacket=[
+    [hem,shoulders*(parka?.85:.78),parka?.113:.102,coat],[.50,shoulders*.73,.110,coat],[.644,shoulders,.122,coat],
+    ...(detailed?[[.697,shoulders*.85,.102,coat]]:[]),
+    [.756,hood?.100:.073,hood?.085:.070,lining,finishes.fabric],
+    ...(detailed?[[.785,.067,.067,collar,finishes.fabric]]:[])
+  ];
+  spectatorShape(at,front,jacket,sides,longSleeves);
+  const head=(across,up,forward)=>at(across+(variant-2.5)*.006,up,forward+.014);
+  const bare=variant===3||variant===5,cap=bare?(variant===3?'#3b2d26':'#5f493e'):hood?collar:hat;
+  spectatorShape(head,front,[
+    [.756,.052,.054,skin],...(detailed?[[.792,.074,.073,skin,0]]:[]),[.846,.093,.083,skin,0],
+    [bare?.906:.880,.095,.086,cap,bare?0:finishes.fabric],
+    [bare?.954:variant===2?.989:.961,.051,.056,cap,bare?0:finishes.fabric]
   ],sides);
   const cheers=signals||(!coach&&random()<.28);
-  if(near) {
+  if(detailed) {
+    const noseTint=spectatorTint(skin,.94);
+    const nose=head(0,.847,.105),bridge=head(0,.877,.077),chin=head(0,.832,.079);
+    for(const sign of [-1,1]) face([bridge,nose,chin,head(sign*.021,.841,.075)],noseTint,mesh);
+    for(const sign of [-1,1]) {
+      const centre=sign*.033,ink=spectatorTint(skin,.59);
+      face([head(centre-.010,.853,.083),head(centre+.010,.853,.083),
+        head(centre+.010,.858,.083),head(centre-.010,.858,.083)],ink,mesh);
+    }
+    if(parka) {
+      const seam=spectatorTint(coat,.70);
+      const zip=(y,z)=>[at(-.009,y,z),at(.009,y,z)];
+      const zipper=[[hem+.009,.106],[.50,.104],[.644,.116],[.696,.098],[.756,.079]];
+      for(let i=1;i<zipper.length;i++) face([...zip(...zipper[i-1]),...zip(...zipper[i]).reverse()],seam,mesh,0,null,finishes.fabric);
+      for(const arm of [-1,1]) face([at(arm*.060,.480,.104),at(arm*.119,.517,.089),
+        at(arm*.118,.529,.089),at(arm*.057,.493,.104)],seam,mesh,0,null,finishes.fabric);
+    }
     for(const arm of [-1,1]) {
       if(cheers&&arm===1) continue;
-      const armAt=(across,up,forward)=>at(across+arm*shoulders*mix(1.06,.76,(up-.37)/.30),up,forward+.046);
-      spectatorShape(armAt,facing,[[.39,.032,.035,coat],[.656,.064,.066,coat]],5,finishes.quilt);
+      const pocket=parka&&(variant%2===0||arm<0);
+      spectatorSleeve(at,[[arm*shoulders*.77,.677,.006,.071],
+        [arm*shoulders*1.03,.514,.020,.058],
+        [arm*(pocket?.136:shoulders*.99),pocket?.48:.40,pocket?.123:.063,.043],
+        [arm*(pocket?.102:shoulders*.96),pocket?.497:.373,pocket?.126:.069,.035]],coat,pocket?collar:glove);
     }
   }
   if(cheers) {
     const phase=x*1.86+z*3.31,fan={y:y+height*.43,strength:signals?4.2:.65+.30*Math.sin(x*7.3+z)};
     const motion={phase,direction:facing,fan};
     const moving=signals?mesh.length:upper;
-    const arm=[x+side*.15,y+height*.68,z-dir*.15];
-    const lifted=[arm[0]+dir*.20+side*.17,arm[1]+.46,arm[2]+side*.20-dir*.17];
-    beam(arm,lifted,.056,[coat,coat,coat],mesh,finishes.quilt);
+    const raised=[shoulders+.114,.951+(variant%3)*.016,.199];
+    const lifted=at(...raised);
+    if(detailed) {
+      spectatorSleeve(at,[[shoulders*.76,.659,0,.066],[shoulders+.071,.761,.079,.050],
+        [raised[0],raised[1]-.033,raised[2],.040],[...raised,.034]],coat,glove);
+    } else {
+      beam(at(shoulders*.76,.659,0),lifted,.055,[coat,coat,coat],mesh,finishes.fabric);
+    }
     if(signals||random()<.36) {
       const [hx,hy,hz]=lifted;
       box(hx-.013,hy-.065,hz-.013,.026,.76,.026,steel);
@@ -2749,10 +2805,9 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     } else {
       markMotion(moving,motion);
     }
-  } else if(coach) {
-    for(const side of [-1,1]) beam([x+side*.17,y+1.18,z],[x+side*.23,y+.66,z-.09],.056,[coat,coat,coat],mesh,finishes.quilt);
   }
 }
+
 {
   const length=7.3,depth=3.6,center=baseStart/2;
   const x=center-length/2,z=5.65,y=baseRamp(center)+.92;
@@ -2810,7 +2865,7 @@ for(const sign of [-1,1]) {
       const palette=seating[Math.floor(column/19)%3];
       box(x-.27,top+.06,z-.24,.53,.11,.49,palette);
       box(x-.27,top+.15,z+sign*.24-.035,.53,.30,.073,palette);
-      if(random()>.13) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign],'fan',row<2);
+      if(random()>.13) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign],'fan',row===0);
     }
     for(const x of [173.8,192.6,211.4]) {
       if(x+1.65>end) continue;
@@ -2844,7 +2899,7 @@ for(let row=0;row<8;row++) {
       continue;
     }
     box(x+.66,top+.11,z-.26,.43,.14,.52,seating[Math.floor(column/19)%3]);
-    if(random()>.13) spectator(x+.48,top,z,[-1,0],'fan',row<2);
+    if(random()>.13) spectator(x+.48,top,z,[-1,0],'fan',row===0);
   }
 }
 const standsEnd=mesh.length;
