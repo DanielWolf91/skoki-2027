@@ -2291,7 +2291,7 @@ const subtract=(a,b)=>a.map((n,i)=>n-b[i]);
 const mesh=[];
 const hillsideInrun=[],towerInrun=[];
 const point=(x,y,z)=>[x,y,z];
-const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5};
+const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5,bark:6,fabric:7,quilt:8};
 const paletteFinish=new Map();
 const face=(list,color,into=mesh,material=0,normals=null,finish=0,texcoords=null)=>
   into.push({list,color,material,normals,finish,texcoords});
@@ -2301,9 +2301,9 @@ function box(x,y,z,dx,dy,dz,colors,into=mesh,finish=paletteFinish.get(colors)??0
   const panel=(points,tone)=>face(points,colors[tone],into,0,null,finish);
   panel([e,f,g,h],0);panel([a,b,f,e],1);panel([b,c,g,f],2);panel([c,d,h,g],1);panel([d,a,e,h],2);
 }
-function strip(a,b,z0,z1,f,color,material=0) {
+function strip(a,b,z0,z1,f,color,material=0,finish=0) {
   const normal=x=>[slope(f,x),-1,0];
-  face([point(a,f(a),z0),point(b,f(b),z0),point(b,f(b),z1),point(a,f(a),z1)],color,mesh,material,z0<z1?[normal(a),normal(b),normal(b),normal(a)]:null);
+  face([point(a,f(a),z0),point(b,f(b),z0),point(b,f(b),z1),point(a,f(a),z1)],color,mesh,material,z0<z1?[normal(a),normal(b),normal(b),normal(a)]:null,finish);
 }
 let seed=71431;
 function random() {seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
@@ -2347,7 +2347,7 @@ for(let x=-108;x<0;x++) {
   strip(x,b,-1.06,1.06,q=>ramp(q)+.012,'#edf3f6',5);
   for(const side of [-1,1]) {
     const a=side*1.02,border=side*2.24;
-    strip(x,b,Math.min(a,border),Math.max(a,border),q=>ramp(q)+.015,'#46648e');
+    strip(x,b,Math.min(a,border),Math.max(a,border),q=>ramp(q)+.015,'#46648e',0,finishes.wood);
   }
   for(const z of [-.34,.20]) {
     strip(x,b,z-.035,z+.165,q=>ramp(q)+.020,'#6f9aac');
@@ -2358,9 +2358,9 @@ for(let x=-108;x<0;x++) {
   }
   for(const sign of [-1,1]) {
     const z=sign*2.27;
-    face([point(x,ramp(x)-.72,z),point(b,ramp(b)-.72,z),point(b,ramp(b)+.08,z),point(x,ramp(x)+.08,z)],'#5d6d79');
+    face([point(x,ramp(x)-.72,z),point(b,ramp(b)-.72,z),point(b,ramp(b)+.08,z),point(x,ramp(x)+.08,z)],'#5d6d79',mesh,0,null,finishes.steel);
     if(x< -takeoffClearance) {
-      for(const h of [.23,.88]) strip(x,b,z-.055,z+.055,q=>ramp(q)+h,'#8a969c');
+      for(const h of [.23,.88]) strip(x,b,z-.055,z+.055,q=>ramp(q)+h,'#8a969c',0,finishes.steel);
       if(x%2===0) box(x,ramp(x),z-.047,.12,.92,.094,steel);
     }
     if(x%8===0) {
@@ -2489,7 +2489,7 @@ function tree(x,z,scale) {
   const y=snowfield(x,z)-.25;
   const palettes=[['#315647','#27493c','#426356'],['#4a6957','#365343','#587569'],['#376053','#314e46','#47675c']];
   const colors=palettes[Math.floor(random()*palettes.length)];
-  box(x-.06,y,z-.07,.12,scale*.48,.14,['#635648','#645548','#4e4641'],mesh,finishes.wood);
+  box(x-.06,y,z-.07,.12,scale*.48,.14,['#635648','#645548','#4e4641'],mesh,finishes.bark);
   const phase=random()*Math.PI,sparse=random()<.32,spread=.77+random()*.30;
   const close=Math.abs(z)<41;
   const lean=.025*scale*Math.sin(x*.69+z*.31);
@@ -2555,11 +2555,10 @@ for(let i=0;i<420;i++) {
     for(const face of trees) towerInrun.push({...face,list:face.list.map(([x,y,z])=>[x,y-drop,z])});
   }
 }
-function beam(p,q,r,colors,into=mesh) {
+function beam(p,q,r,colors,into=mesh,finish=paletteFinish.get(colors)??0) {
   const axis=normalize(subtract(q,p)), across=normalize(cross(axis,Math.abs(axis[1])>.9?[1,0,0]:[0,1,0])), up=cross(across,axis);
   const corners=center=>[[1,1],[1,-1],[-1,-1],[-1,1]].map(([u,v])=>center.map((n,i)=>n+r*(u*across[i]+v*up[i])));
   const a=corners(p),b=corners(q);
-  const finish=paletteFinish.get(colors)??0;
   for(let i=0;i<4;i++) face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],colors[i%3],into,0,null,finish);
 }
 const lampPositions=[];
@@ -2609,8 +2608,8 @@ function flagAt(pole,span,direction,phase,poleHeight,width,height,fan=null,color
   const v=(u,h)=>[x+span[0]*u*width,high-h*height-u*.085,z+span[1]*u*width];
   for(let i=0;i<7;i++) {
     const a=i/7,b=(i+1)/7;
-    face([v(a,0),v(b,0),v(b,.5),v(a,.5)],colors[0]);
-    face([v(a,.5),v(b,.5),v(b,1),v(a,1)],colors[1]);
+    face([v(a,0),v(b,0),v(b,.5),v(a,.5)],colors[0],mesh,0,null,finishes.fabric);
+    face([v(a,.5),v(b,.5),v(b,1),v(a,1)],colors[1],mesh,0,null,finishes.fabric);
   }
   markMotion(start,{phase,direction,fan,flag:{pole,span,width}});
 }
@@ -2625,7 +2624,7 @@ function spectatorTint(color,shade) {
   }
   return spectatorTints.get(key);
 }
-function spectatorShape(at,facing,rings,sides) {
+function spectatorShape(at,facing,rings,sides,finish=finishes.fabric) {
   const [dx,dz]=facing;
   const outline=rings.map(([y,width,depth],i)=>{
     const below=rings[Math.max(0,i-1)],above=rings[Math.min(i+1,rings.length-1)];
@@ -2638,17 +2637,17 @@ function spectatorShape(at,facing,rings,sides) {
     });
   });
   for(let i=1;i<outline.length;i++) {
-    const lower=outline[i-1],upper=outline[i],color=rings[i][3];
+    const lower=outline[i-1],upper=outline[i],color=rings[i][3],surface=rings[i][4]??finish;
     for(let side=0;side<sides;side++) {
       const next=(side+1)%sides;
       const corners=[lower[side],upper[side],upper[next],lower[next]];
       const light=Math.sin((side+1)*2*Math.PI/sides);
       const tint=spectatorTint(color,light>.4?1.07:light<-.4?.89:.98);
-      face(corners.map(corner=>corner.point),tint,mesh,0,corners.map(corner=>corner.normal));
+      face(corners.map(corner=>corner.point),tint,mesh,0,corners.map(corner=>corner.normal),surface);
     }
   }
   const top=outline.at(-1);
-  face(top.map(corner=>corner.point).reverse(),rings.at(-1)[3],mesh,0,top.map(corner=>corner.normal).reverse());
+  face(top.map(corner=>corner.point).reverse(),rings.at(-1)[3],mesh,0,top.map(corner=>corner.normal).reverse(),rings.at(-1)[4]??finish);
 }
 function spectator(x,y,z,facing,role='fan',near=false) {
   const coach=role!=='fan',signals=role==='signal';
@@ -2674,12 +2673,13 @@ function spectator(x,y,z,facing,role='fan',near=false) {
   const scarf=!coach&&variant%3!==0?hat:coat;
   spectatorShape(at,facing,[
     [.39,shoulders*.61,.100,coat],[.63,shoulders,.125,coat],
-    ...(detailed||scarf!==coat?[[.70,shoulders*.87,.105,coat]]:[]),[.764,.077,.070,scarf]
-  ],sides);
+    ...(detailed||scarf!==coat?[[.70,shoulders*.87,.105,coat]]:[]),
+    [.764,.077,.070,scarf,scarf===coat?finishes.quilt:finishes.fabric]
+  ],sides,finishes.quilt);
   const head=(across,up,forward)=>at(across+(variant-2)*.008,up,forward+.012);
   const crown=variant%2===0?.99:.957;
   spectatorShape(head,facing,[
-    [.719,.052,.051,skin],...(detailed?[[.774,.087,.077,skin]]:[]),[.838,.106,.092,skin],
+    [.719,.052,.051,skin],...(detailed?[[.774,.087,.077,skin,0]]:[]),[.838,.106,.092,skin,0],
     [.889,.104,.092,hat],[crown,.057,.053,hat]
   ],sides);
   const cheers=signals||(!coach&&random()<.28);
@@ -2687,7 +2687,7 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     for(const arm of [-1,1]) {
       if(cheers&&arm===1) continue;
       const armAt=(across,up,forward)=>at(across+arm*shoulders*mix(1.06,.76,(up-.37)/.30),up,forward+.046);
-      spectatorShape(armAt,facing,[[.39,.032,.035,coat],[.656,.064,.066,coat]],5);
+      spectatorShape(armAt,facing,[[.39,.032,.035,coat],[.656,.064,.066,coat]],5,finishes.quilt);
     }
   }
   if(cheers) {
@@ -2696,7 +2696,7 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     const moving=signals?mesh.length:upper;
     const arm=[x+side*.15,y+height*.68,z-dir*.15];
     const lifted=[arm[0]+dir*.20+side*.17,arm[1]+.46,arm[2]+side*.20-dir*.17];
-    beam(arm,lifted,.056,[coat,coat,coat]);
+    beam(arm,lifted,.056,[coat,coat,coat],mesh,finishes.quilt);
     if(signals||random()<.36) {
       const [hx,hy,hz]=lifted;
       box(hx-.013,hy-.065,hz-.013,.026,.76,.026,steel);
@@ -2706,7 +2706,7 @@ function spectator(x,y,z,facing,role='fan',near=false) {
       markMotion(moving,motion);
     }
   } else if(coach) {
-    for(const side of [-1,1]) beam([x+side*.17,y+1.18,z],[x+side*.23,y+.66,z-.09],.056,[coat,coat,coat]);
+    for(const side of [-1,1]) beam([x+side*.17,y+1.18,z],[x+side*.23,y+.66,z-.09],.056,[coat,coat,coat],mesh,finishes.quilt);
   }
 }
 {
@@ -4010,7 +4010,7 @@ function podiumEquipment(actor,grip,draw,geometry,world) {
     for(let i=1;i<profile.length;i++) {
       const [back,bottom,base]=profile[i-1],[front,top,tip]=profile[i];
       const a=[back,bottom,side-base],b=[back,bottom,side+base],c=[front,top,side+tip],d=[front,top,side-tip];
-      draw([a,b,c,d],i===3?'#e7f1f2':actor.appearance.skis,7);
+      draw([a,b,c,d],i===3?'#e7f1f2':actor.appearance.skis,7,[[bottom,0],[bottom,1],[top,1],[top,0]]);
       draw([a,d,[front-.019,top,side-tip],[back-.019,bottom,side-base]],'#26394a');
       draw([b,[back-.019,bottom,side+base],[front-.019,top,side+tip],c],'#26394a');
     }
@@ -4193,8 +4193,8 @@ function skier(actor=s,rig=null) {
           const next=(edge+1)%4;
           const topsheet=team&&index>=sections.length-2?outfit.suit:outfit.skis;
           localFace([lastSection[edge],section[edge],section[next],lastSection[next]],
-            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?0:8,
-            edge===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
+            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?(rig?9:0):8,
+            edge%2===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
         }
       }
       lastSection=section;previousLength=x;
@@ -4564,10 +4564,10 @@ function legacyRenderer(error) {
   try {useRenderer(createRenderer());}
   catch(fallbackError) {console.warn('Tryb zgodności 2D:',fallbackError);}
 }
-if(window.PodmuchGraphics&&window.PodmuchAthlete) {
+if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
   const creatingWorld=worldFaces;
-  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,
-    invalidate:()=>{cameraReset=true;}})
+  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,surfaceAsset:window.PodmuchSurfaceTiles,
+    faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {
   legacyRenderer();

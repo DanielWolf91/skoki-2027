@@ -9,7 +9,8 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
-import {makeMountainMaterial,makeSceneryMaterial,makeSnowDetail,makeSnowMaterial,reliefFunction} from './surfaces3d.mjs';
+import {makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,
+  reliefFunction,surfaceLayers,tileNormalFunction,tileUniform} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -164,6 +165,12 @@ const finishCode={
     float lipY=(p.y-1.608)/.008,lipZ=p.z/.022;
     float lip=exp(-lipY*lipY-lipZ*lipZ*lipZ*lipZ);
     podmuchRoughness=.74-front*(.12*nose+.12*lip);`,
+  goggles:`
+    vec3 p=podmuchRest;
+    float edge=smoothstep(.062,.100,abs(p.z));
+    float angle=smoothstep(1.634,1.714,p.y-.15*abs(p.z));
+    diffuseColor.rgb*=mix(vec3(.82,.93,1.08),vec3(1.05,1.00,.88),angle);
+    podmuchRoughness=.16+.045*edge;`,
   rubber:`
     vec3 p=podmuchRest;
     float boot=1.0-smoothstep(.22,.29,p.y);
@@ -180,11 +187,17 @@ const finishCode={
     podmuchRoughness=mix(.72,.31,podmuchMetal/.58);
     podmuchRelief=.00055*seam+.0003*tread*sidewall;`
 };
-function finishMaterial(material,outfit) {
+const athleteTiles={
+  cloth:{layer:'fabric',uv:'vec2(p.z+p.x*.72,p.y)*vec2(4.2,4.8)',tone:.50,roughness:.43,relief:.43},
+  shell:{layer:'equipment',uv:'vec2(p.x+p.z*.53,p.y)*5.7',tone:.13,roughness:.29,relief:.07},
+  goggles:{layer:'equipment',uv:'p.zy*vec2(3.0,5.0)',tone:.09,roughness:.16,relief:.03},
+  rubber:{layer:'equipment',uv:'vec2(p.x+p.z*.54,p.y)*9.2',tone:.23,roughness:.37,relief:.24}
+};
+function finishMaterial(material,outfit,tiles) {
   const name=material.name;
   const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
-    name.startsWith('Buty')?'rubber':name==='Twarz'?'skin':null;
-  if(name.startsWith('Gogle')) {
+    name.startsWith('Buty')?'rubber':name==='Twarz'?'skin':name.startsWith('Gogle')?'goggles':null;
+  if(kind==='goggles') {
     material.envMapIntensity=1.02;
     material.roughness=.18;
     material.metalness=.28;
@@ -199,7 +212,8 @@ function finishMaterial(material,outfit) {
     material.envMapIntensity=.92;
     material.clearcoatRoughness=.23;
   }
-  material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
+  const tile=tiles&&athleteTiles[kind];
+  material.customProgramCacheKey=()=>`podmuch-finish-${kind}-${Boolean(tile)}`;
   material.onBeforeCompile=shader=>{
     shader.uniforms.podmuchSuit={value:outfit.suit};
     shader.uniforms.podmuchLegs={value:outfit.legs};
@@ -207,25 +221,43 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchFlex={value:outfit.flex};
     shader.uniforms.podmuchBib={value:outfit.bib};
     shader.uniforms.podmuchTeamLivery=outfit.team;
+    if(tile) shader.uniforms.surfaceTiles=tiles;
     shader.vertexShader='varying vec3 podmuchRest;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\npodmuchRest=position;'
     );
-    shader.fragmentShader=restCoordinates+reliefFunction+shader.fragmentShader
+    shader.fragmentShader=(tile?tileUniform+tileNormalFunction:'')+restCoordinates+reliefFunction+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float podmuchRelief=0.0,podmuchRoughness=roughness,podmuchMetal=metalness;
         {${finishCode[kind]}}
+        ${tile?`
+          vec3 p=podmuchRest;
+          vec2 clothUv=${tile.uv};
+          vec4 finish=texture(surfaceTiles,vec3(clothUv,${surfaceLayers[tile.layer]}.0));
+          diffuseColor.rgb*=1.0+(finish.a-.5)*${tile.tone};
+          podmuchRoughness=clamp(podmuchRoughness+(finish.b-.5)*${tile.roughness},.11,1.0);
+        `:''}
       `)
-      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,podmuchRelief);')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=heightNormal(-vViewPosition,normal,podmuchRelief);
+        ${tile?`normal=tileNormal(-vViewPosition,normal,dFdx(clothUv),dFdy(clothUv),tileSlope(finish)*${tile.relief});`:''}
+      `)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=podmuchMetal;');
+    if(tile&&(kind==='shell'||kind==='goggles')) {
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+          #ifdef USE_CLEARCOAT
+            material.clearcoatRoughness=clamp(material.clearcoatRoughness+(finish.b-.5)*.24,.06,1.0);
+          #endif`);
+    }
   };
 }
 
-export async function loadAthlete(binary) {
+export async function loadAthlete(binary,tiles) {
   const file=await new GLTFLoader().parseAsync(binary,'');
-  return rigAthlete(file.scene);
+  return rigAthlete(file.scene,tiles);
 }
-function rigAthlete(model,ownMaterials=false) {
+function rigAthlete(model,tiles,ownMaterials=false) {
   const bindings=new Map();
   const a=new Vector3(),b=new Vector3(),right=new Vector3(),axis=new Vector3(),across=new Vector3();
   const matrix=new Matrix4(),stretch=new Matrix4();
@@ -240,7 +272,7 @@ function rigAthlete(model,ownMaterials=false) {
       object.frustumCulled=false;
       if(!prepared.has(object.material)) {
         object.material.envMapIntensity=.62;
-        finishMaterial(object.material,outfit);
+        finishMaterial(object.material,outfit,tiles);
         prepared.add(object.material);
       }
     }
@@ -281,7 +313,7 @@ function rigAthlete(model,ownMaterials=false) {
       object.matrixWorldNeedsUpdate=true;
     }
   }
-  return {model,bindings,update,copy:()=>rigAthlete(cloneSkeleton(model),true)};
+  return {model,bindings,update,copy:()=>rigAthlete(cloneSkeleton(model),tiles,true)};
 }
 
 const skyGeometry=new SphereGeometry(1600,40,22);
@@ -348,9 +380,9 @@ function makeSky(reflections=false) {
 function materialSet(detail,shadows) {
   const snow=kind=>makeSnowMaterial(kind,detail,shadows);
   return [
-    makeSceneryMaterial(),
+    makeSceneryMaterial(detail),
     snow('powder'),snow('groomed'),
-    makeMountainMaterial(),
+    makeMountainMaterial(detail),
     new MeshStandardMaterial({vertexColors:true,side:DoubleSide,emissive:0xffb362,emissiveIntensity:.04,roughness:.54}),
     snow('packed'),snow('ice')
   ];
@@ -430,34 +462,42 @@ function writer(count,dynamic=false,scenery=false) {
   return {geometry,write};
 }
 
-function equipmentMaterial() {
+function equipmentMaterial(tiles) {
   const material=new MeshPhysicalMaterial({
     vertexColors:true,side:DoubleSide,roughness:.59,metalness:.08,envMapIntensity:.76,
     clearcoat:.69,clearcoatRoughness:.19
   });
   material.onBeforeCompile=shader=>{
+    shader.uniforms.surfaceTiles=tiles;
     shader.vertexShader='attribute float surfaceKind;\nvarying float kitKind;\nvarying vec2 skiUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=uv;'
     );
-    shader.fragmentShader='varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
+    shader.fragmentShader=tileUniform+tileNormalFunction+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float lacquer=1.0-smoothstep(.2,.6,abs(kitKind-2.0));
-        float metalEdge=smoothstep(2.5,3.0,kitKind);
+        float metalEdge=1.0-smoothstep(.2,.6,abs(kitKind-3.0));
+        float base=1.0-smoothstep(.2,.6,abs(kitKind-4.0));
         float bindingMask=1.0-smoothstep(.2,.6,abs(kitKind-1.0));
-        float weave=skiUV.x*173.0+skiUV.y*27.0;
-        float grain=sin(weave)*sin(skiUV.y*91.0)*(1.0-smoothstep(.66,3.75,fwidth(weave)));
-        diffuseColor.rgb*=1.0+grain*lacquer*.073;
+        vec2 kitUv=skiUV*vec2(mix(4.0,1.18,base),mix(.85,.45,base));
+        vec2 kitDx=dFdx(kitUv),kitDy=dFdy(kitUv);
+        vec4 finish=vec4(.5);
+        if(lacquer+base>.5) finish=textureGrad(surfaceTiles,vec3(kitUv,${surfaceLayers.equipment}.0),kitDx,kitDy);
+        diffuseColor.rgb*=1.0+(finish.a-.50)*(.38*lacquer+.85*base);
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.23+.06*grain,lacquer);
+        roughnessFactor=mix(roughnessFactor,.23+(finish.b-.50)*.29,lacquer);
+        roughnessFactor=mix(roughnessFactor,.54+(finish.b-.50)*.48,base);
         roughnessFactor=mix(roughnessFactor,.32,max(metalEdge,bindingMask*.72));
       `)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=tileNormal(-vViewPosition,normal,kitDx,kitDy,tileSlope(finish)*(.13*lacquer+.30*base));`)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=mix(metalnessFactor,.16,lacquer);
         metalnessFactor=mix(metalnessFactor,.67,max(metalEdge,bindingMask*.61));
       `)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         material.clearcoat*=lacquer;
+        material.clearcoatRoughness=clamp(material.clearcoatRoughness+(finish.b-.5)*.31,.07,1.0);
       `);
   };
   return material;
@@ -469,10 +509,10 @@ function fromBase64(value) {
   return unzlibSync(bytes).buffer;
 }
 
-function makeCrowd(faces,scene) {
+function makeCrowd(faces,scene,tiles) {
   const moving=faces.filter(face=>face.motion);
   const count=moving.reduce((n,face)=>n+3*(face.list.length-2),0);
-  const draw=writer(count);
+  const draw=writer(count,false,true);
   draw.write(moving);
   const data=new Float32Array(count*4),directions=new Float32Array(count*2);
   let n=0;
@@ -490,9 +530,13 @@ function makeCrowd(faces,scene) {
   draw.geometry.setAttribute('motionData',new BufferAttribute(data,4));
   draw.geometry.setAttribute('motionDirection',new BufferAttribute(directions,2));
   const clock=new Vector4();
-  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:.83,envMapIntensity:.34});
+  const material=makeSceneryMaterial(tiles);
+  material.roughness=.83;
+  material.envMapIntensity=.34;
+  const compileSurfaces=material.onBeforeCompile;
   material.customProgramCacheKey=()=>'podmuch-flag-and-fans';
   material.onBeforeCompile=shader=>{
+    compileSurfaces(shader);
     shader.uniforms.crowdClock={value:clock};
     shader.vertexShader=`
       attribute vec4 motionData;
@@ -523,7 +567,7 @@ function makeCrowd(faces,scene) {
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
-export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
+export async function create({faces,asset,surfaceAsset,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -549,7 +593,9 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
   const fill=new DirectionalLight(0x9ebde5,.35);
   fill.position.set(3,3,5);
   scene.add(fill);
-  const athlete=await loadAthlete(fromBase64(asset));
+  const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),
+    Math.max(1,renderer.capabilities.getMaxAnisotropy()),quality);
+  const athlete=await loadAthlete(fromBase64(asset),tiles.sample);
   scene.add(athlete.model);
   const podiumAthletes=[];
   const environmentScene=new Scene();
@@ -566,10 +612,8 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
-  const snow=makeSnowDetail(renderer.capabilities.maxTextureSize,
-    Math.max(1,renderer.capabilities.getMaxAnisotropy()),invalidate);
   const shadows={contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
-  const materials=materialSet(snow.sample,shadows);
+  const materials=materialSet(tiles.sample,shadows);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
     renderer.shadowMap.needsUpdate=true;
@@ -586,13 +630,13 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
       scene.add(chunk);
       world.push({chunk,detail});
     }
-    crowd=makeCrowd(nextFaces,scene);
+    crowd=makeCrowd(nextFaces,scene,tiles.sample);
     skyConditions.setLamps(nextLamps);
     particles.setLamps(nextLamps);
   }
   setWorld(faces,lamps);
   const dynamic=writer(16384,true);
-  const kit=new Mesh(dynamic.geometry,equipmentMaterial());
+  const kit=new Mesh(dynamic.geometry,equipmentMaterial(tiles.sample));
   kit.castShadow=true;kit.receiveShadow=true;kit.frustumCulled=false;
   scene.add(kit);
   const overlayBuffer=writer(16384,true);
@@ -640,7 +684,7 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
       key.shadow.map?.dispose();
       key.shadow.map=null;
       key.shadow.mapSize.set(size,size);
-      snow.setProfile(currentQuality);
+      tiles.setProfile(currentQuality);
       for(const material of materials) material.needsUpdate=true;
     }
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
@@ -722,7 +766,7 @@ export async function create({faces,asset,reference,lamps,terrain,invalidate}) {
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
-    snow.dispose();
+    tiles.dispose();
     for(const material of materials) material.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();
