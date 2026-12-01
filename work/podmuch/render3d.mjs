@@ -2,7 +2,7 @@ import {
   ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
-  Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector2, Vector3, Vector4, WebGLRenderer
+  Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
@@ -430,26 +430,32 @@ function writer(count,dynamic=false,scenery=false) {
   return {geometry,write};
 }
 
-function equipmentMaterial() {
+function equipmentMaterial(skiMap) {
   const material=new MeshPhysicalMaterial({
     vertexColors:true,side:DoubleSide,roughness:.59,metalness:.08,envMapIntensity:.76,
     clearcoat:.69,clearcoatRoughness:.19
   });
   material.onBeforeCompile=shader=>{
+    if(skiMap) shader.uniforms.skiPrint={value:skiMap};
     shader.vertexShader='attribute float surfaceKind;\nvarying float kitKind;\nvarying vec2 skiUV;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=uv;'
     );
-    shader.fragmentShader='varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
+    shader.fragmentShader=(skiMap?'uniform sampler2D skiPrint;\n':'')+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float lacquer=1.0-smoothstep(.2,.6,abs(kitKind-2.0));
         float metalEdge=smoothstep(2.5,3.0,kitKind);
         float bindingMask=1.0-smoothstep(.2,.6,abs(kitKind-1.0));
-        float weave=skiUV.x*173.0+skiUV.y*27.0;
-        float grain=sin(weave)*sin(skiUV.y*91.0)*(1.0-smoothstep(.66,3.75,fwidth(weave)));
-        diffuseColor.rgb*=1.0+grain*lacquer*.073;
+        ${skiMap?`
+          vec2 skiDx=dFdx(skiUV),skiDy=dFdy(skiUV);
+          if(lacquer>.5) {
+            vec3 ink=textureGrad(skiPrint,skiUV,skiDx,skiDy).rgb;
+            float pigment=smoothstep(.12,.32,ink.g-ink.b);
+            diffuseColor.rgb=mix(ink,diffuseColor.rgb*(ink.g/.745),pigment);
+          }
+        `:''}
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.23+.06*grain,lacquer);
+        roughnessFactor=mix(roughnessFactor,.34,lacquer);
         roughnessFactor=mix(roughnessFactor,.32,max(metalEdge,bindingMask*.72));
       `)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
@@ -527,7 +533,7 @@ function makeCrowd(faces,scene,tiles) {
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
-export async function create({faces,asset,surfaceAsset,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,surfaceAsset,skiMap,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -556,7 +562,14 @@ export async function create({faces,asset,surfaceAsset,reference,lamps,terrain,q
   const portraitLight=new PointLight(0xfff2e7,9,4.8);
   const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),
     Math.max(1,renderer.capabilities.getMaxAnisotropy()),quality);
-  const athlete=await loadAthlete(fromBase64(asset));
+  const [athlete,skiPrint]=await Promise.all([
+    loadAthlete(fromBase64(asset)),
+    skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null
+  ]);
+  if(skiPrint) {
+    skiPrint.colorSpace=SRGBColorSpace;
+    skiPrint.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  }
   scene.add(athlete.model);
   const podiumAthletes=[];
   const environmentScene=new Scene();
@@ -597,7 +610,7 @@ export async function create({faces,asset,surfaceAsset,reference,lamps,terrain,q
   }
   setWorld(faces,lamps);
   const dynamic=writer(16384,true);
-  const kit=new Mesh(dynamic.geometry,equipmentMaterial());
+  const kit=new Mesh(dynamic.geometry,equipmentMaterial(skiPrint));
   kit.castShadow=true;kit.receiveShadow=true;kit.frustumCulled=false;
   scene.add(kit);
   const overlayBuffer=writer(16384,true);
@@ -732,6 +745,7 @@ export async function create({faces,asset,surfaceAsset,reference,lamps,terrain,q
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
     tiles.dispose();
+    skiPrint?.dispose();
     for(const material of materials) material.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();

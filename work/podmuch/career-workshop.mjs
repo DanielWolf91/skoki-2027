@@ -8,7 +8,7 @@ export const tuning={
   takeoff:{name:'Reakcja na progu',control:0,launch:.012,cost:45}
 };
 export const gear={
-  club:{slot:'skis',name:'Narty klubowe',price:0,color:'#efaa34'},
+  club:{slot:'skis',name:'Narty klubowe',price:0,color:'#b8e023'},
   stable:{slot:'skis',name:'Slatnar Air Racing',price:360,loan:55,control:.13,color:'#5ddeca',
     detail:'Juniorska seria nart skokowych',url:'https://shop.slatnar.com/product-category/skis/junior-skis/'},
   impulse:{slot:'skis',name:'Slatnar World Cup 218–235',price:495,loan:75,launch:.04,color:'#ed5a52',level:2,

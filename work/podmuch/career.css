@@ -72,17 +72,11 @@
 .career-trophy {margin-bottom:8px;font-size:1.65rem}
 .career-ski-preview {height:24px;margin:8px 0 12px;position:relative}
 .career-ski-preview::before,.career-ski-preview::after {content:"";position:absolute;left:0;width:100%;height:9px;
-  background:linear-gradient(103deg,var(--ski-color) 0 17%,#ecf1ee 17% 34%,var(--ski-color) 34% 49%,#303d4d 49% 60%,var(--ski-color) 60% 100%);
-  clip-path:polygon(0 12%,77% 12%,94% 0,100% 45%,95% 85%,78% 100%,0 92%)}
+  background:linear-gradient(114deg,#101d27 0 18%,#eef4ef 18% 21%,var(--ski-color) 21% 82%,#eef4ef 82% 86%,#101d27 86% 96%,var(--ski-color) 96%);
+  clip-path:polygon(0 13%,76% 10%,93% 0,97% 10%,100% 48%,97% 82%,93% 100%,0 87%)}
 .career-ski-preview::after {top:13px}
 .career-ski-preview[data-model="stable"] {width:91%}
 .career-ski-preview[data-model="impulse"] {width:95%}
-.career-ski-preview[data-model="stable"]::before,.career-ski-preview[data-model="stable"]::after {
-  background:linear-gradient(105deg,var(--ski-color) 0 23%,#e7fff9 23% 44%,var(--ski-color) 44% 51%,#18475d 51% 91%,var(--ski-color) 91%)}
-.career-ski-preview[data-model="impulse"]::before,.career-ski-preview[data-model="impulse"]::after {
-  background:linear-gradient(110deg,var(--ski-color) 0 18%,#342130 18% 48%,var(--ski-color) 48% 62%,#f3d5be 62% 86%,var(--ski-color) 86%)}
-.career-ski-preview[data-model="balanced"]::before,.career-ski-preview[data-model="balanced"]::after {
-  background:linear-gradient(113deg,var(--ski-color) 0 20%,#e6fcff 20% 39%,#1b264e 44% 68%,var(--ski-color) 68% 74%,#e6fcff 74%)}
 
 .career-shell .career-cover {min-height:0;padding:14px 18px}
 .career-shell .career-cover h3 {font-size:clamp(1.35rem,3vw,2rem)}

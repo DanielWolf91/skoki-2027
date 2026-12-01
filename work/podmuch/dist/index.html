@@ -359,9 +359,10 @@ const starterHills=[zakopane,{id:'sosnowa',name:'Sosnowa Dolina',k:70,hs:82,inru
 const countries={POL:'Polska',AUT:'Austria',NOR:'Norwegia',SLO:'Słowenia',GER:'Niemcy',SUI:'Szwajcaria',FRA:'Francja',ITA:'Włochy',
   JPN:'Japonia',FIN:'Finlandia',USA:'USA',EST:'Estonia',KAZ:'Kazachstan',BUL:'Bułgaria',CHN:'Chiny',UKR:'Ukraina',SVK:'Słowacja'};
 const judgePanel=['AUT','NOR','SLO','GER','SUI'];
-const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#ac2027',legs:'#15263a',helmet:'#e8ecf4',skis:'#efaa34'};
+const skiLime='#b8e023';
+const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#ac2027',legs:'#15263a',helmet:'#e8ecf4',skis:skiLime};
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
-const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7',skis:'#19263a'};
+const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7'};
 const controls={mouse:true,sensitivity:100,invert:false,sound:true,vibration:true};
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
 let facePreview=false;
@@ -3843,25 +3844,56 @@ function takeoffPose(actor,base,lipAge) {
 }
 const binding=[-.105,.172];
 const skiLength=2.56,skiToe=binding[0]+.237,skiNose=skiToe+skiLength*.57,skiTail=skiNose-skiLength;
-// Cross-sections keep the tops, edges and bases curved together as the ski flexes.
+// Stations from the LOT / 255 model: length, full width, base rocker and thickness in metres.
 const skiSections=[
-  [skiTail,.045,.063],[skiTail+.28,.045,.063],[binding[0]-.38,.045,.063],
-  [binding[0],.045,.062],[skiToe+.30,.045,.061],[skiNose-.54,.045,.059],
-  [skiNose-.21,.048,.058],[skiNose-.055,.080,.042],[skiNose,.120,0]
+  [0,.097,.012,.008],[.025,.102,.008,.009],[.14,.104,.001,.012],
+  [.38,.104,0,.014],[.70,.105,.008,.016],[1.05,.106,.017,.019],
+  [1.36,.108,.015,.017],[1.69,.110,.008,.014],[1.96,.112,.002,.012],
+  [2.12,.114,.006,.010],[2.24,.115,.019,.009],[2.34,.113,.035,.008],
+  [2.41,.107,.051,.007],[2.47,.091,.068,.006],[2.51,.068,.082,.005],
+  [2.536,.040,.093,.0048],[2.55,.006,.098,.0045]
 ];
 const skiProfiles={
-  club:{stretch:1,width:1,tip:1,stripes:[[.24,.49,'#f0f2ed'],[.52,.62,'#303d4d'],[.68,.90,'#edf2ef']]},
-  stable:{stretch:.91,width:1.035,tip:.81,stripes:[[.25,.43,'#e7fff9'],[.55,.91,'#18475d']]},
-  impulse:{stretch:.95,width:.99,tip:1.16,stripes:[[.22,.52,'#342130'],[.65,.88,'#f3d5be']]},
-  balanced:{stretch:1.052,width:.985,tip:1.24,stripes:[[.24,.40,'#e6fcff'],[.44,.67,'#1b264e'],[.74,.97,'#e6fcff']]}
+  club:{stretch:1,width:1,tip:1},
+  stable:{stretch:.91,width:1.035,tip:.81},
+  impulse:{stretch:.95,width:.99,tip:1.16},
+  balanced:{stretch:1.052,width:.985,tip:1.24}
 };
-const skiGeometry=Object.fromEntries(Object.entries(skiProfiles).map(([model,profile])=>[model,{
-  sections:skiSections.map(([x,y,half])=>[
-    binding[0]+(x-binding[0])*profile.stretch,.045+(y-.045)*profile.tip,half*profile.width
-  ]),stripes:profile.stripes
-}]));
+const skiGeometry=Object.fromEntries(Object.entries(skiProfiles).map(([model,profile])=>[model,
+  skiSections.map(([length,width,rocker,thickness])=>{
+    const u=length/2.55;
+    const x=binding[0]+(skiTail+u*skiLength-binding[0])*profile.stretch;
+    const half=width*.5*profile.width,bevel=.0008;
+    const lift=(Math.max(0,rocker-.017)+.006*(1-smooth(0,.14,length)))*profile.tip;
+    const bottom=.020+lift;
+    // Keep the shoe plate flush with the existing binding plane.
+    const mount=smooth(.52,.70,length)*(1-smooth(1.38,1.66,length));
+    const top=bottom+mix(thickness,.025,mount);
+    const section=[[-half+bevel,bottom],[half-bevel,bottom],[half,bottom+.001],[half,top-.001],
+      [half-bevel,top],[-half+bevel,top],[-half,top-.001],[-half,bottom+.001]];
+    return {x,u,section:section.map(([z,y])=>[x,y,z]),uv:section.map(([z])=>[u,.5+z/(2*half)])};
+  })
+]));
 function equipmentSections(model) {
   return Object.hasOwn(skiGeometry,model)?skiGeometry[model]:skiGeometry.club;
+}
+function drawSkiBody(sections,transform,draw,color,textured) {
+  let back=sections[0].section.map(point=>transform(...point));
+  draw(back.slice().reverse(),'#26343f',5);
+  for(let i=1;i<sections.length;i++) {
+    const a=sections[i-1],b=sections[i];
+    const front=b.section.map(point=>transform(...point));
+    const fallbackInk=!textured&&((a.u+b.u)*.5<.19||a.u>.88);
+    for(let edge=0;edge<8;edge++) {
+      const next=(edge+1)%8;
+      const paint=edge===4,steel=edge===1||edge===7;
+      const ink=paint?(fallbackInk?'#142329':color):steel?'#8a9ba8':edge===0?'#142027':'#26343f';
+      draw([back[edge],back[next],front[next],front[edge]],ink,paint?7:steel?8:edge===0?0:5,
+        paint?[a.uv[edge],a.uv[next],b.uv[next],b.uv[edge]]:null);
+    }
+    back=front;
+  }
+  draw(back,'#26343f',5);
 }
 function skiDeflection(actor) {
   if(actor.state==='inrun'||actor.state==='flight') {
@@ -4006,18 +4038,13 @@ function jumperPose(actor) {
   const tuck=blendPose(gate,poses.tuck,smooth(.18,.64,age));
   return {...takeoffPose(actor,tuck,-secondsToLip(actor)),angle:Math.atan(slope(ramp,actor.x))};
 }
-function podiumEquipment(actor,grip,draw,geometry,world) {
-  const skis=actor.skiHand;
-  for(const offset of [-.039,.039]) {
-    const side=skis*.35+offset;
-    const profile=[[.17,.025,.029],[.17,.17,.031],[.17,1.91,.034],[.20,2.19,.027],[.26,2.32,.009]];
-    for(let i=1;i<profile.length;i++) {
-      const [back,bottom,base]=profile[i-1],[front,top,tip]=profile[i];
-      const a=[back,bottom,side-base],b=[back,bottom,side+base],c=[front,top,side+tip],d=[front,top,side-tip];
-      draw([a,b,c,d],i===3?'#e7f1f2':actor.appearance.skis,7);
-      draw([a,d,[front-.019,top,side-tip],[back-.019,bottom,side-base]],'#26394a');
-      draw([b,[back-.019,bottom,side+base],[front-.019,top,side+tip],c],'#26394a');
-    }
+function podiumEquipment(actor,grip,draw,geometry,world,textured) {
+  const sections=equipmentSections(actor.appearance.skiModel);
+  const tail=sections[0].x;
+  for(const offset of [-.062,.062]) {
+    const side=actor.skiHand*.35+offset;
+    drawSkiBody(sections,(x,y,z)=>[.17+y-.045,.025+(x-tail)*.89,side-z],
+      draw,actor.appearance.skis||skiLime,textured);
   }
   const shade=actor.rank===1?['#ab6d1e','#e5b54c','#ffe596']:actor.rank===2?
     ['#647c90','#afc1cc','#edf5fc']:['#804726','#bc7748','#efb481'];
@@ -4108,7 +4135,8 @@ function skier(actor=s,rig=null) {
   const pose=jumperPose(actor);
   const outfit=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
   const team=outfit.livery===teamAthlete.livery;
-  const {sections,stripes}=equipmentSections(outfit.skiModel);
+  const sections=equipmentSections(outfit.skiModel);
+  const paint=outfit.skis||skiLime;
   const yaw=actor.yaw||0,sidePosition=actor.z||0,modelY=actor.y+(actor.brake||0)*.055;
   if(rig) {
     Object.assign(rig,{origin:[actor.x,modelY,sidePosition],roll:pose.roll,angle:pose.angle,yaw,
@@ -4188,28 +4216,7 @@ function skier(actor=s,rig=null) {
       const [tipX,,tipZ]=world(skiPoint(binding[0]+.53,.020,0));
       rig.skiContacts.push({x,y,z,angle:Math.atan2(tipZ-z,tipX-x)});
     }
-    let lastSection=null,previousLength=0;
-    for(const [index,[x,y,half]] of sections.entries()) {
-      const section=[skiPoint(x,y,-half),skiPoint(x,y,half),skiPoint(x,y-.025,half),skiPoint(x,y-.025,-half)];
-      if(!lastSection) localFace(section,'#586675',8);
-      else {
-        for(let edge=0;edge<4;edge++) {
-          const next=(edge+1)%4;
-          const topsheet=team&&index>=sections.length-2?outfit.suit:outfit.skis;
-          localFace([lastSection[edge],section[edge],section[next],lastSection[next]],
-            edge===0?topsheet:edge===2?'#263139':'#657483',edge===0?7:edge===2?0:8,
-            edge===0?[[previousLength,0],[x,0],[x,1],[previousLength,1]]:null);
-        }
-      }
-      lastSection=section;previousLength=x;
-    }
-    const graphics=team?[[.70,.77,outfit.suit],[.82,.92,'#55d9d1'],[.95,.99,outfit.suit]]:
-      stripes;
-    const diagonal=team?.046:0;
-    for(const [from,to,color] of graphics) {
-      const decal=[[from,.052,-.05],[to,.052,-.05],[to+diagonal,.052,.05],[from+diagonal,.052,.05]];
-      localFace(decal.map(p=>skiPoint(...p)),color,7,decal.map(([x,,z])=>[x,.5+z/.12]));
-    }
+    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig));
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
     const heelCos=Math.cos(heelAngle),heelSin=Math.sin(heelAngle);
@@ -4302,7 +4309,7 @@ function skier(actor=s,rig=null) {
     const [,elbow,wrist]=arms[actor.skiHand===1?0:1];
     const reach=normalize(subtract(wrist,elbow));
     const grip=wrist.map((value,i)=>value+.047*reach[i]);
-    podiumEquipment(actor,grip,localFace,geometry,world);
+    podiumEquipment(actor,grip,localFace,geometry,world,Boolean(rig));
   }
   if(rig) {
     rig.joints.torso=[hip,shoulder];
@@ -4571,7 +4578,7 @@ function legacyRenderer(error) {
 if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
   const creatingWorld=worldFaces;
   window.PodmuchGraphics.create({asset:window.PodmuchAthlete,surfaceAsset:window.PodmuchSurfaceTiles,
-    faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
+    skiMap:window.PodmuchSkiMap,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {
   legacyRenderer();

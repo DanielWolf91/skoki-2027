@@ -30,6 +30,8 @@ assert.deepEqual(detail.sample.value.image.data,baseTile.image.data);
 detail.dispose();
 
 const embedded=Buffer.from(built.match(/window\.PodmuchAthlete="([a-zA-Z0-9+/=]+)";/)[1],'base64');
+const skiPrint=Buffer.from(built.match(/window\.PodmuchSkiMap="data:image\/webp;base64,([a-zA-Z0-9+/=]+)";/)[1],'base64');
+assert.equal(skiPrint.toString('ascii',8,12),'WEBP');
 const bytes=inflateSync(embedded);
 const file=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
 const {model,bindings,update}=await loadAthlete(file);
@@ -148,7 +150,12 @@ assert.deepEqual(shader.uniforms.podmuchBib.value.toArray(),[16,1]);
 const vertex=new Vector3();
 for(const {name,rig,skis} of shots) {
   assert.equal(Object.keys(rig.joints).length,bindings.size);
-  assert(skis.length>=96&&skis.length<=104,'Przekroje modelu nart i geometria wiązań.');
+  const topsheets=skis.filter(face=>face.material===7);
+  assert(topsheets.length>=30,'Każda narta ma wierzch z pełnym profilem dziobu.');
+  const uv=topsheets.flatMap(face=>face.texcoords);
+  assert(uv.some(([u])=>u===0)&&uv.some(([u])=>u===1),'Grafika obejmuje całą długość narty.');
+  assert(uv.every(([u,v])=>u>=0&&u<=1&&v>=0&&v<=1));
+  assert.equal(skis.filter(face=>face.material===6).length,28,'Wiązania i linki obu nart.');
   for(const [joint,[start,end]] of Object.entries(rig.joints)) {
     if(!/^(thigh|shin|arm|forearm)[LR]$/.test(joint)) continue;
     const measured=Math.hypot(...end.map((value,i)=>value-start[i]));
