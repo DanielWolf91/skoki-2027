@@ -332,12 +332,12 @@ function makeSky(reflections=false) {
   return sky;
 }
 
-function materialSet(detail,shadows) {
+function materialSet(detail,shadows,mountainMap) {
   const snow=kind=>makeSnowMaterial(kind,detail,shadows);
   return [
     makeSceneryMaterial(detail),
     snow('powder'),snow('groomed'),
-    makeMountainMaterial(detail),
+    makeMountainMaterial(detail,mountainMap),
     new MeshStandardMaterial({vertexColors:true,side:DoubleSide,emissive:0xffb362,emissiveIntensity:.04,roughness:.54}),
     snow('packed'),snow('ice')
   ];
@@ -370,10 +370,10 @@ function worldGroups(faces) {
   return groups.values();
 }
 
-function writer(count,dynamic=false,scenery=false) {
+function writer(count,dynamic=false,scenery=false,mountain=false) {
   const geometry=new BufferGeometry();
   const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3);
-  const uv=dynamic?new Float32Array(count*2):null;
+  const uv=dynamic||mountain?new Float32Array(count*2):null;
   const surfaceKind=dynamic||scenery?new Uint8Array(count):null;
   const descriptors=[
     ['position',position,3],['normal',normal,3],['color',color,3]
@@ -520,7 +520,7 @@ function makeCrowd(faces,scene,tiles) {
   },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skiMap,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -549,13 +549,18 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const portraitLight=new PointLight(0xfff2e7,9,4.8);
   const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),
     Math.max(1,renderer.capabilities.getMaxAnisotropy()),quality);
-  const [athlete,skiPrint]=await Promise.all([
+  const [athlete,skiPrint,mountainMap]=await Promise.all([
     loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
-    skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null
+    skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
+    mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null
   ]);
   if(skiPrint) {
     skiPrint.colorSpace=SRGBColorSpace;
     skiPrint.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  }
+  if(mountainMap) {
+    mountainMap.colorSpace=SRGBColorSpace;
+    mountainMap.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   }
   scene.add(athlete.model);
   const podiumAthletes=[];
@@ -574,7 +579,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   let crowd,world=[];
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const shadows={contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
-  const materials=materialSet(tiles.sample,shadows);
+  const materials=materialSet(tiles.sample,shadows,mountainMap);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
     renderer.shadowMap.needsUpdate=true;
@@ -582,7 +587,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     world=[];
     crowd?.dispose();
     for(const {type,nearby,detail,list,count} of worldGroups(nextFaces)) {
-      const draw=writer(count,false,type===0);
+      const draw=writer(count,false,type===0,type===3);
       draw.write(list);
       const chunk=new Mesh(draw.geometry,materials[type]);
       chunk.castShadow=nearby&&type===0&&!detail;
@@ -733,6 +738,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
     tiles.dispose();
     skiPrint?.dispose();
+    mountainMap?.dispose();
     for(const material of materials) material.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();

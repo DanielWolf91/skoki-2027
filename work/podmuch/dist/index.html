@@ -2937,11 +2937,37 @@ const uplandSummits=[[-480,330,92,275,170],[-195,383,132,235,240],[225,460,104,2
 const nordicSummits=[[-340,370,183,315,202],[84,490,210,323,220],[422,471,138,410,212],
   [-347,-367,153,321,180],[74,-473,133,323,229],[541,-489,123,357,244],[967,110,74,374,290]];
 const venueSummits={alpine:alpineSummits,upland:uplandSummits,nordic:nordicSummits};
+const mountainRelief=window.PodmuchMountainRelief?atob(window.PodmuchMountainRelief):null;
+const mountainSamples=97;
+const mountainProfiles={
+  default:{centre:74,north:75,angle:0,span:1660,height:263,tone:'#cbd7df'},
+  alpine:{centre:92,north:110,angle:-.18,span:1740,height:335,tone:'#d6e0e7'},
+  upland:{centre:55,north:60,angle:.39,span:1710,height:160,tone:'#b4c6c7'},
+  nordic:{centre:108,north:55,angle:-.48,span:1850,height:250,tone:'#bfced6'}
+};
+function mountainUV(x,z,profile) {
+  const dx=x-profile.centre,dz=z-profile.north,cos=Math.cos(profile.angle),sin=Math.sin(profile.angle);
+  return [.5+(dx*cos+dz*sin)/profile.span,.5-(dz*cos-dx*sin)/profile.span];
+}
+function sampleMountain(u,v) {
+  const x=clamp(u,0,1)*(mountainSamples-1),y=clamp(v,0,1)*(mountainSamples-1);
+  const a=Math.min(mountainSamples-2,Math.floor(x)),b=Math.min(mountainSamples-2,Math.floor(y));
+  const top=b*mountainSamples+a,bottom=top+mountainSamples;
+  return mix(mix(mountainRelief.charCodeAt(top),mountainRelief.charCodeAt(top+1),x-a),
+    mix(mountainRelief.charCodeAt(bottom),mountainRelief.charCodeAt(bottom+1),x-a),y-b)/255;
+}
 function backgroundTerrain(x,z,setting='default') {
   const edgeX=clamp(x,-132,308),edgeZ=clamp(z,-132,132);
   const outer=Math.hypot(x-edgeX,z-edgeZ);
   const base=baseSnowfield(edgeX,edgeZ)-1.4;
   const t=clamp(outer/195,0,1),soft=t*t*(3-2*t);
+  if(mountainRelief) {
+    const profile=mountainProfiles[setting];
+    const [u,v]=mountainUV(x,z,profile);
+    const relief=sampleMountain(u,v);
+    const feather=smooth(0,.14,Math.min(u,v,1-u,1-v));
+    return mix(base,-88+profile.height*Math.max(0,(relief-.20)/.80)*feather,soft);
+  }
   let summit=0;
   for(const [cx,cz,elevation,spreadX,spreadZ] of (venueSummits[setting]??summits)) {
     const radius=Math.hypot((x-cx)/spreadX,(z-cz)/spreadZ);
@@ -2953,6 +2979,7 @@ function backgroundTerrain(x,z,setting='default') {
 function buildMountains(into,setting='default') {
   const vertices=new Map();
   const ground=(x,z)=>backgroundTerrain(x,z,setting);
+  const profile=mountainProfiles[setting];
   const vertex=(x,z)=>{
     const key=`${x},${z}`;
     if(!vertices.has(key)) {
@@ -2965,11 +2992,12 @@ function buildMountains(into,setting='default') {
     if(x>=-132&&x+34<=308&&z>=-132&&z+34<=132) continue;
     const patch=[vertex(x,z),vertex(x+34,z),vertex(x+34,z+34),vertex(x,z+34)];
     const elevation=patch.reduce((sum,v)=>sum+v.position[1],0)/4;
-    const tone=setting==='alpine'?(elevation>112?'#e1e9ef':elevation>2?'#98aab8':'#b3c5cf'):
+    const tone=mountainRelief?profile.tone:setting==='alpine'?(elevation>112?'#e1e9ef':elevation>2?'#98aab8':'#b3c5cf'):
       setting==='upland'?(elevation>10?'#869c98':'#9eafb0'):
       setting==='nordic'?(elevation>49?'#d5e1e8':elevation>-22?'#91a8b1':'#abc3cf'):
       elevation>16?'#c0cbd3':elevation>-43?'#aebfc9':'#c0cdd5';
-    face(patch.map(v=>v.position),tone,into,3,patch.map(v=>v.normal));
+    const uv=mountainRelief?patch.map(({position:[px,,pz]})=>mountainUV(px,pz,profile)):null;
+    face(patch.map(v=>v.position),tone,into,3,patch.map(v=>v.normal),0,uv);
   }
 }
 const mountainsStart=mesh.length;
@@ -4615,7 +4643,7 @@ if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
   window.PodmuchGraphics.create({asset:window.PodmuchAthlete,bootAsset:window.PodmuchBoot,
     gogglesAsset:window.PodmuchGoggles,faceAsset:window.PodmuchFace,helmetAsset:window.PodmuchHelmet,
     surfaceAsset:window.PodmuchSurfaceTiles,
-    skiMap:window.PodmuchSkiMap,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
+    skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {
   legacyRenderer();
@@ -5204,6 +5232,7 @@ function controlsPanel() {
       <p class="setting-note">Model twarzy „Face” stworzył 2on. W grze dopasowano proporcje, szyję i tekstury do animowanego skoczka. <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
       <p class="setting-note">Model „Rossignol race ski helmet” stworzył Etienne Leroy. W grze oczyszczono skan, uproszczono siatkę i dopasowano kask do twarzy oraz gogli. <a href="https://sketchfab.com/3d-models/rossignol-race-ski-helmet-6555898f925f4e8696932f048ce4ead6" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p>
       <p class="setting-note">Chód po skoku wykorzystuje rytm kroku z „Standard Walk” od Mixamo, dopasowany do butów i szkieletu skoczka. <a href="https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html" target="_blank" rel="noopener">Adobe Mixamo</a></p>
+      <p class="setting-note">Panoramy wykorzystują rzeźbę terenu i teksturę z modelu „Great Mountain” autorstwa Gesy. Zmieniono skalę, obrót i wysokość pasm oraz dopasowano przejście do terenu skoczni. <a href="https://sketchfab.com/3d-models/great-mountain-dd826f1f05c544ccb671949ebca59721" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
     </details>`,'controls');
   for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert'],['telemark-vibration','vibration']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);

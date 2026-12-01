@@ -104,12 +104,20 @@ const document={activeElement:null,querySelector:()=>null,createElement:()=>({se
   if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>({setTransform(){}}),style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});
   return elements.get(id);
 }};
+const mountainRelief=built.match(/window\.PodmuchMountainRelief="([a-zA-Z0-9+/=]+)";/)[1];
+assert.equal(Buffer.from(mountainRelief,'base64').length,97**2);
+const mountainTexture=built.match(/window\.PodmuchMountainDiffuse="data:image\/webp;base64,([a-zA-Z0-9+/=]+)";/)[1];
+assert.equal(Buffer.from(mountainTexture,'base64').toString('ascii',8,12),'WEBP');
 const context=vm.createContext({
-  document,window:{addEventListener(){}},requestAnimationFrame(){},devicePixelRatio:1,
+  document,atob,window:{PodmuchMountainRelief:mountainRelief,addEventListener(){}},requestAnimationFrame(){},devicePixelRatio:1,
   localStorage:{getItem:()=>null,setItem(){}},console
 });
 const source=fs.readFileSync(new URL('./dist/index.html',import.meta.url),'utf8').match(/<script>([\s\S]+)<\/script>/)[1];
 vm.runInContext(source,context);
+assert(vm.runInContext(`
+  worldFaces.filter(face=>face.material===3).every(face=>
+    face.texcoords?.length===face.list.length && face.list.every(point=>point.every(Number.isFinite)))
+`,context));
 const shots=vm.runInContext(`
 const shots=[];
 function capturePose(name) {

@@ -26,9 +26,11 @@ const face=model('athlete-kit/face.glb');
 const helmet=model('athlete-kit/helmet.glb');
 const surfaces=fs.readFileSync(path.join(root,'surface-tiles.bin.z')).toString('base64');
 const skiMap=fs.readFileSync(path.join(root,'ski-topsheet.webp')).toString('base64');
+const mountainRelief=fs.readFileSync(path.join(root,'mountain-relief.bin')).toString('base64');
+const mountainDiffuse=fs.readFileSync(path.join(root,'mountain-diffuse.webp')).toString('base64');
 const logo=name=>fs.readFileSync(path.join(root,name),'utf8').trim();
 const html=markup.replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n${careerStyle}</style>`)
   .replace('<!-- PODMUCH_CAREER -->',()=>`<script id="podmuch-career">${careerCode}</script>`)
-  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
+  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
 fs.writeFileSync(path.join(root,'Podmuch-built.html'),html);
 console.log(`${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB, jeden plik offline`);

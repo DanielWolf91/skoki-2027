@@ -223,8 +223,8 @@ export function makeSceneryMaterial(detail) {
   return material;
 }
 
-export function makeMountainMaterial(detail) {
-  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:1,envMapIntensity:.15});
+export function makeMountainMaterial(detail,map) {
+  const material=new MeshStandardMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,envMapIntensity:.15});
   material.customProgramCacheKey=()=>'podmuch-distant-mountains';
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
@@ -234,21 +234,30 @@ export function makeMountainMaterial(detail) {
     shader.fragmentShader=tileUniform+'varying vec3 mountainPoint;\n'+shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         vec3 p=mountainPoint;
+        float modelCoverage=0.0;
+        #ifdef USE_MAP
+          vec2 uvEdge=min(vMapUv,1.0-vMapUv);
+          modelCoverage=smoothstep(.018,.11,min(uvEdge.x,uvEdge.y))*smoothstep(-52.0,45.0,p.y);
+        #endif
         vec3 up=mat3(viewMatrix)*vec3(0.0,1.0,0.0);
         float grade=1.0-abs(dot(normal,up));
         float ridge=sin(p.x*.028+p.z*.029+.75*sin(p.y*.059));
         float strata=sin(p.y*.37+.75*sin(p.x*.056)+p.z*.044);
-        vec2 uv=vec2(p.x*.006+p.z*.005,p.y*.007+p.z*.006);
-        vec4 rock=texture(surfaceTiles,vec3(uv,${surfaceLayers.rock}.0));
+        vec2 rockUV=vec2(p.x*.006+p.z*.005,p.y*.007+p.z*.006);
+        vec4 rock=texture(surfaceTiles,vec3(rockUV,${surfaceLayers.rock}.0));
         float exposedFace=grade+ridge*.081+(rock.a-.50)*.45;
         float snowline=.11*smoothstep(-54.0,159.0,p.y);
         float stone=smoothstep(.018,.28,exposedFace-snowline);
         float dust=.047*sin(p.x*.147+p.z*.101)*cos(p.z*.16-p.y*.052);
         vec3 exposed=diffuseColor.rgb*vec3(.43,.50,.55)*(1.0+.13*strata+(rock.a-.50)*1.38);
-        diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+.15*ridge+dust),exposed,stone*.90);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+.15*ridge+dust),exposed,stone*(.90-.45*modelCoverage));
         roughnessFactor=mix(roughnessFactor,clamp(.79+(rock.b-.50)*.50,.65,1.0),stone);
+        #ifdef USE_MAP
+          vec3 reliefColor=texture2D(map,vMapUv).rgb;
+          diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.44,.49,.56),vec3(1.07),reliefColor),modelCoverage*.92);
+        #endif
       `
-    );
+    ).replace('#include <map_fragment>','');
   };
   return material;
 }
