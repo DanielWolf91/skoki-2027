@@ -399,6 +399,29 @@ assert.equal(run('competition.next'),'end');
 assert.equal(run('competition.events[0].result.find(row=>row.human).jumps.length'),2);
 assert.equal(run('competition.events[0].result[0].jumps.length'),4);
 next();
+const walkCheck=run(`
+  (() => {
+    const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:0,yaw:0,tick:15};
+    const walk=exitSequence(jumper,true);
+    const planted=[];
+    let peakLift=0;
+    for(walk.time=3;walk.time<6;walk.time+=.01) {
+      const actor=exitActor(jumper,walk);
+      if(!actor.gaitAmount) continue;
+      peakLift=Math.max(peakLift,walkFoot(actor,1).lift);
+      const phase=actor.gait/walkCycleDistance;
+      if(actor.gaitAmount!==1||phase<1.21||phase>1.29) continue;
+      const rig={};
+      skier(actor,rig);
+      const foot=poseRotation(rig,rig.yaw)(rig.joints.bootR[0]);
+      planted.push(foot.map((value,i)=>value+rig.origin[i]));
+    }
+    const slide=planted.length>1?Math.max(...planted.slice(1).map(foot=>Math.hypot(...subtract(foot,planted[0])))):Infinity;
+    return {slide,peakLift};
+  })()
+`);
+assert(walkCheck.slide<.001,'Stopa przesuwa się w płaskiej fazie podparcia.');
+assert(walkCheck.peakLift>.055,'Brak uniesienia buta w fazie przenoszenia.');
 const gateClearance = run(`
   [45,82,140,250].map(hs=>{
     prepareHill({id:'gate-test',name:'Test bramki',k:Math.round(hs*.89),hs});

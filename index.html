@@ -6650,7 +6650,7 @@ function finish() {
   if(isBest&&openReplay(true)) return;
   if(competitionRoundComplete()) showCompetitionTable();
 }
-const exitWalkingSpeed=2.18;
+const exitWalkingSpeed=1.68;
 function exitSequence(actor,leader) {
   const {x,y,z,prop}=resultsVenue();
   const path=[
@@ -6678,7 +6678,15 @@ function exitPosition(sequence,distance) {
   const ratio=(at-begin)/(sequence.ends[i]-begin||1);
   return from.map((value,axis)=>mix(value,to[axis],ratio));
 }
-const walkCycleDistance=1.45;
+const walkCycleDistance=1.47;
+const walkStance=.53;
+// Motion cues from the supplied Mixamo walk, adapted to ski boots and the game's own rig.
+const walkBody=[
+  [.002,-.018,.012,.09],[.020,-.002,.023,.05],[.019,.019,.024,-.03],[.017,-.004,.023,-.07],
+  [-.005,-.017,.003,-.10],[-.019,-.001,-.008,-.05],[-.021,.017,-.011,.01],[-.016,-.004,-.002,.04]
+];
+const walkPitch=[.13,.02,0,0,-.045,-.21,-.37,-.28,-.04,.26,.13];
+const walkLift=[0,.072,.077,.04,.064,0];
 function exitStepPosition(sequence,distance) {
   const centre=exitPosition(sequence,distance);
   const trail=exitPosition(sequence,distance-.39),ahead=exitPosition(sequence,distance+.45);
@@ -6686,6 +6694,39 @@ function exitStepPosition(sequence,distance) {
   for(const i of [0,2]) centre[i]=mix(centre[i],(trail[i]+ahead[i])*.5,corner);
   const heading=Math.atan2(ahead[2]-trail[2],ahead[0]-trail[0]);
   return {centre,heading,trail};
+}
+function walkContact(sequence,distance,side) {
+  const {centre,heading}=exitStepPosition(sequence,distance+.34);
+  const lateral=side*.137;
+  return {position:[centre[0]-Math.sin(heading)*lateral,centre[1],centre[2]+Math.cos(heading)*lateral],
+    heading:heading+side*.065};
+}
+function walkFoot(actor,side) {
+  const cycle=actor.gait/walkCycleDistance+(side<0?.5:0);
+  const phase=cycle-Math.floor(cycle);
+  const strike=actor.gait-phase*walkCycleDistance;
+  const from=walkContact(actor.walkPath,strike,side);
+  const to=walkContact(actor.walkPath,strike+walkCycleDistance,side);
+  const swing=clamp((phase-walkStance)/(1-walkStance),0,1);
+  const travel=smooth(0,1,swing);
+  const turn=Math.atan2(Math.sin(to.heading-from.heading),Math.cos(to.heading-from.heading));
+  const relativeYaw=from.heading+turn*travel-actor.yaw;
+  const [x,y,z]=from.position.map((value,i)=>mix(value,to.position[i],travel));
+  const dx=x-actor.x,dz=z-actor.z,cy=Math.cos(actor.yaw),sy=Math.sin(actor.yaw);
+  const point=[dx*cy+dz*sy,y-actor.y,-dx*sy+dz*cy];
+  const pitchFrame=phase*(walkPitch.length-1),pitchIndex=Math.floor(pitchFrame);
+  const pitch=mix(walkPitch[pitchIndex],walkPitch[pitchIndex+1],pitchFrame-pitchIndex);
+  const liftFrame=swing*(walkLift.length-1),liftIndex=Math.min(walkLift.length-2,Math.floor(liftFrame));
+  const lift=mix(walkLift[liftIndex],walkLift[liftIndex+1],liftFrame-liftIndex);
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),cx=Math.cos(relativeYaw),sz=Math.sin(relativeYaw);
+  // Roll the rigid boot over heel or forefoot around its world-space support.
+  const pivot=pitch<0?.195:-.065,sole=.118;
+  const shift=pivot*(1-cp)-sole*sp;
+  const planted=[point[0]+shift*cx,point[1]+sole*cp-pivot*sp+lift,point[2]+shift*sz];
+  const amount=actor.gaitAmount;
+  const ankle=[mix(binding[0],planted[0],amount),mix(binding[1]-.041,planted[1],amount),mix(side*.151,planted[2],amount)];
+  const toe=[ankle[0]+.24*mix(1,cp*cx,amount),ankle[1]+.24*sp*amount,ankle[2]+.24*cp*sz*amount];
+  return {ankle,toe,lift};
 }
 function exitActor(actor,sequence) {
   const time=sequence.time,walking=Math.max(0,time-2.45);
@@ -6703,7 +6744,7 @@ function exitActor(actor,sequence) {
   const gateCarry=smooth(sequence.gateZ-5.8,sequence.gateZ-3.0,centre[2])*
     (1-smooth(sequence.gateZ+2.1,sequence.gateZ+3.65,centre[2]));
   return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw:yaw+Math.atan2(Math.sin(endHeading-yaw),Math.cos(endHeading-yaw))*stopTurn,
-    tick:actor.tick+time,exitAge:time,gait:distance,gateCarry,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
+    tick:actor.tick+time,exitAge:time,gait:distance,walkPath:sequence,gateCarry,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
     onPodium:sequence.leader&&last,hidden:!sequence.leader&&time>=sequence.duration};
 }
 function updateFootprints(actor,sequence) {
@@ -6714,11 +6755,9 @@ function updateFootprints(actor,sequence) {
     const distance=(step+1)*walkCycleDistance*.5;
     if(distance>actor.gait||distance>=limit) break;
     const side=step%2?1:-1;
-    const {centre,heading}=exitStepPosition(sequence,distance);
-    const angle=heading+side*.09,cos=Math.cos(angle),sin=Math.sin(angle);
-    const x=centre[0]+cos*.15-Math.sin(heading)*side*.17;
-    const z=centre[2]+sin*.15+Math.cos(heading)*side*.17;
-    const marker=(forward,lateral)=>[x+cos*forward-sin*lateral,centre[1]+.039,z+sin*forward+cos*lateral];
+    const {position:[x,y,z],heading}=walkContact(sequence,distance,side);
+    const cos=Math.cos(heading),sin=Math.sin(heading);
+    const marker=(forward,lateral)=>[x+cos*forward-sin*lateral,y+.016,z+sin*forward+cos*lateral];
     face([marker(.15,.040),marker(.18,0),marker(.15,-.040),marker(-.13,-.044),
       marker(-.17,-.020),marker(-.17,.020),marker(-.13,.044)],'#a4baca',sequence.footprints);
     sequence.nextFootstep++;
@@ -9500,21 +9539,22 @@ function jumperPose(actor) {
   if(actor.exitAge!==undefined) {
     const age=actor.exitAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount,gate=actor.gateCarry||0;
     const stride=Math.sin(phase*Math.PI*2)*amount;
-    const sway=Math.cos(phase*Math.PI*2)*amount*(1-gate*.55);
+    const key=(phase%1)*walkBody.length,index=Math.floor(key);
+    const [hipSway,bob,chestSway,twist]=walkBody[index].map((value,i)=>
+      mix(value,walkBody[(index+1)%walkBody.length][i],key-index)*amount);
     const crouch=smooth(.08,.61,age)*(1-smooth(1.12,2.04,age));
     const pose=blendPose(blendPose(poses.upright,poses.unclip,crouch),poses.carry,smooth(1.42,2.42,age));
-    const bounce=(.018+.023*Math.cos(phase*Math.PI*4))*amount;
-    for(const key of ['hip','shoulder','head','elbow','hand']) pose[key][1]+=bounce;
-    pose.hip[2]+=.072*sway;
-    pose.shoulder[2]+=.040*sway;
-    pose.head[2]+=.052*sway;
-    pose.head[0]+=.025*stride+.09*gate;
+    for(const joint of ['hip','shoulder','head','elbow','hand']) pose[joint][1]+=bob;
+    pose.hip[2]+=hipSway;
+    pose.shoulder[2]+=chestSway;
+    pose.head[2]+=chestSway*.65;
+    pose.head[0]+=.09*gate;
     pose.head[1]-=.095*gate;
     pose.shoulder[1]-=.060*gate;
     pose.elbow[1]-=.14*gate;
     pose.hand[1]-=.23*gate;
-    return {...pose,angle:.020*stride,roll:sway*.041,walkCycle:stride,walkPhase:phase,
-      headTurn:(actor.lookTurn||0)*amount,torsoTurn:.07*stride};
+    return {...pose,angle:0,walkCycle:stride,walkPhase:phase,
+      headTurn:(actor.lookTurn||0)*amount,torsoTurn:twist*(1-gate*.7)};
   }
   if(actor.state==='outrun'||actor.state==='result') {
     const age=actor.tick-actor.outStart;
@@ -9741,16 +9781,11 @@ function skier(actor=s,rig=null) {
         pinHeight-(x-frontPin)*heelSin+(y-pinHeight)*heelCos,z);
     }
     const loose=actor.exitAge===undefined?0:(side<0?smooth(.50,.96,actor.exitAge):smooth(.88,1.32,actor.exitAge));
-    const footPhase=((pose.walkPhase||0)+(side<0?.5:0))%1;
-    const swing=smooth(.56,1,footPhase);
-    const stride=footPhase<.56?mix(.36,-.36,footPhase/.56):mix(-.36,.36,swing);
-    const lift=footPhase>.56?Math.sin(swing*Math.PI)*.13:0,walkAmount=actor.gaitAmount||0;
-    const fromBoot=actor.exitAge===undefined?bootPoint(binding[0],binding[1],0):[binding[0]+offset,binding[1],side*stance];
-    const freeBoot=[binding[0]+stride*walkAmount,binding[1]+lift*walkAmount,side*(.19-.019*walkAmount)+pose.hip[2]*.24];
-    const ankle=fromBoot.map((value,i)=>mix(value,freeBoot[i],loose));
-    const fixedToe=actor.exitAge===undefined?bootPoint(skiToe,binding[1],0):[skiToe+offset,binding[1],side*stance];
-    const freeToe=[freeBoot[0]+.237,freeBoot[1]-.026,freeBoot[2]];
-    const toePoint=fixedToe.map((value,i)=>mix(value,freeToe[i],loose));
+    const walking=actor.exitAge!==undefined?walkFoot(actor,side):null;
+    const fromBoot=walking?[binding[0]+offset,binding[1],side*stance]:bootPoint(binding[0],binding[1],0);
+    const fixedToe=walking?[skiToe+offset,binding[1],side*stance]:bootPoint(skiToe,binding[1],0);
+    const ankle=walking?fromBoot.map((value,i)=>mix(value,walking.ankle[i],loose)):fromBoot;
+    const toePoint=walking?fixedToe.map((value,i)=>mix(value,walking.toe[i],loose)):fixedToe;
     function plate(from,to,half,top,color) {
       const corners=[[from,-half],[to,-half],[to,half],[from,half]];
       const cap=corners.map(([x,z])=>skiPoint(x,top,z));
@@ -9782,7 +9817,7 @@ function skier(actor=s,rig=null) {
     cordSegment(cordMid,heelAnchor);
     hideEquipment=false;
     if(actor.ceremony) {ankle[1]-=.041;toePoint[1]-=.041;}
-    const guide=[pose.knee[0]+offset*.74+stride*walkAmount*.68,pose.knee[1]+Math.min(0,offset)*.23+motion*balance*.009+lift*walkAmount*.47,(pose.knee[2]+pose.spread*.17)*side];
+    const guide=[pose.knee[0]+offset*.74,pose.knee[1]+Math.min(0,offset)*.23+motion*balance*.009+(walking?.lift||0)*.47,(pose.knee[2]+pose.spread*.17)*side];
     legs.push({side,ankle,toePoint,guide});
   }
   const hip=reachablePelvis(pose,legs);
@@ -10677,11 +10712,12 @@ function controlsPanel() {
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik znajdzie się w środku. Powtórz korektę, gdy podmuch przesunie znacznik.</li>
       <li>Gdy pojawi się „Ląduj teraz”, wybierz „Telemark” lub „Obunóż”.</li></ol>
     </div></details>
-    <details class="control-guide"><summary>Autorzy modeli 3D</summary>
+    <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
       <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
       <p class="setting-note">Gogle Ski Goggle stworzył RomanSol (Roman5345). Wersja w grze ma mniejsze tekstury i jest dopasowana do kasku oraz twarzy. <a href="https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
       <p class="setting-note">Model twarzy „Face” stworzył 2on. W grze dopasowano proporcje, szyję i tekstury do animowanego skoczka. <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
       <p class="setting-note">Model „Rossignol race ski helmet” stworzył Etienne Leroy. W grze oczyszczono skan, uproszczono siatkę i dopasowano kask do twarzy oraz gogli. <a href="https://sketchfab.com/3d-models/rossignol-race-ski-helmet-6555898f925f4e8696932f048ce4ead6" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p>
+      <p class="setting-note">Chód po skoku wykorzystuje rytm kroku z „Standard Walk” od Mixamo, dopasowany do butów i szkieletu skoczka. <a href="https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html" target="_blank" rel="noopener">Adobe Mixamo</a></p>
     </details>`,'controls');
   for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert'],['telemark-vibration','vibration']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
