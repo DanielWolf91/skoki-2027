@@ -103,20 +103,26 @@ const finishCode={
     diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086)*(1.0-bibCoverage);
     podmuchRelief=(thread*.00018+legStitch*.00026+armStitch*.00026+
       kneeFold*knee*.00125+hipFold*hip*.0011)*(1.0-bibCoverage);
-    podmuchRoughness=mix(.85+thread*.07,.60,bibCoverage);
-    float collar=smoothstep(1.456,1.477,p.y)*(1.0-smoothstep(.069,.087,width));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.035,.039),collar*.86);`,
+    podmuchRoughness=mix(.85+thread*.07,.60,bibCoverage);`,
   shell:`
     vec3 paint=diffuseColor.rgb;
     float peak=max(paint.r,max(paint.g,paint.b));
     float low=min(paint.r,min(paint.g,paint.b));
     float saturation=(peak-low)/max(peak,.001);
     float neutral=(1.0-smoothstep(.15,.43,saturation))*smoothstep(.15,.44,peak);
-    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-vec3(.723,.807,.745))*.72);`
+    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-vec3(.723,.807,.745))*.72);
+    float lining=(1.0-smoothstep(1.636,1.682,podmuchRest.y))*
+      smoothstep(.032,.071,podmuchRest.x)*(1.0-smoothstep(.10,.30,peak));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.049,.058),lining*.55);
+    podmuchRoughness=mix(roughness,.75,lining);`,
+  lens:`
+    float value=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+    diffuseColor.rgb=mix(diffuseColor.rgb,value*vec3(.49,.69,.93),.78);`
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
-  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':null;
+  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
+    name==='RomanSol · szyba'?'lens':null;
   if(!kind) return;
   if(kind==='shell') {
     material.envMapIntensity=.92;
@@ -200,7 +206,10 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   }
   if(face) attachFace(model,face.scene);
   if(helmet) mount(helmet.scene,'head');
-  if(goggles) mount(goggles.scene,'head');
+  if(goggles) {
+    goggles.scene.position.y-=.012; // Fit the frame to the lower brow line.
+    mount(goggles.scene,'head');
+  }
   return rigAthlete(model);
 }
 function rigAthlete(model,ownMaterials=false) {

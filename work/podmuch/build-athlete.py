@@ -236,21 +236,59 @@ def surface(sdf, ranges, step, mat, shade, joint=None, detail=None):
 fabric=material("Kombinezon • matowa tkanina",roughness=.79)
 rubber=material("Rękawice",roughness=.76)
 chinstrap=material("Pasek kasku",roughness=.79)
+collar=material("Kołnierz",roughness=.83)
 surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0147,fabric,rgb_suit)
 
 
+def add_collar():
+    # The closed cross-section follows the neck, with a higher back and a rounded top seam.
+    profile=np.array([
+        [.044,1.450],[.063,1.451],[.068,1.475],[.065,1.501],[.062,1.528],
+        [.057,1.540],[.051,1.541],[.046,1.538],[.043,1.529],[.043,1.479],
+    ])
+    sides=96
+    theta=np.arange(sides)*2*np.pi/sides
+    radial=profile[:,0,None]
+    vertical=profile[:,1,None]
+    dx,dz=np.cos(theta)*1.27,np.sin(theta)
+    vertices=np.stack((.017+radial*dx,vertical-.19*radial*dx,radial*dz),axis=-1)
+
+    tangents=np.roll(vertices,-1,axis=0)-np.roll(vertices,1,axis=0)
+    around=np.roll(vertices,-1,axis=1)-np.roll(vertices,1,axis=1)
+    normals=np.cross(tangents,around)
+    normals/=np.linalg.norm(normals,axis=-1,keepdims=True)
+    ids=np.arange(len(profile)*sides).reshape(-1,sides)
+    after=np.roll(ids,-1,axis=0)
+    next_angle=np.roll(ids,-1,axis=1)
+    after_next=np.roll(after,-1,axis=1)
+    triangles=np.stack((ids,after,after_next,ids,after_next,next_angle),axis=-1).reshape(-1,3)
+    p=vertices.reshape(-1,3)
+    neck=np.clip((p[:,1]-1.476)/.039,0,1)
+    neck=neck**2*(3-2*neck)
+    joints=np.tile([names.index("torso"),names.index("neck"),0,0],(len(p),1))
+    w=np.column_stack((1-neck,neck,np.zeros((len(p),2))))
+    edge=.22*np.exp(-((profile[:,1]-1.539)/.004)**2)
+    rib=.96+.04*np.cos(32*theta)
+    strength=(edge[:,None]+rib).reshape(-1,1)
+    colors=rgba_to_linear(strength*color(29,40,47))
+    primitives.append((p,normals.reshape(-1,3),colors,joints,w,triangles,collar))
+
+
+add_collar()
+
+
 def helmet_strap(p):
-    chin=[.119,1.581,0]
+    chin=[.119,1.569,0]
     straps=[]
     for side in (-1,1):
-        a=[.033,1.634,side*.087]
-        b=[.081,1.589,side*.050]
+        a=[.033,1.622,side*.077]
+        b=[.081,1.577,side*.050]
         straps.append(union(tapered(p,a,b,.006,.005,.78),
                             tapered(p,b,chin,.005,.0046,.78),.0035))
     return union(*straps,.0035)
 
 
-surface(helmet_strap,[[.020,.135],[1.568,1.646],[-.10,.10]],.0048,
+surface(helmet_strap,[[.020,.135],[1.556,1.634],[-.10,.10]],.0048,
         chinstrap,color(23,32,39),"head",
         detail=((.056,.116,.0032),None,None))
 for tag in "LR":
