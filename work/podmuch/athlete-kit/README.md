@@ -1,0 +1,4 @@
+# Modele wyposażenia
+
+- `boot.glb` to dopasowany skan „Janne Ahonen's Smart Ski Jumping Shoe” od TAHTO (urheilumuseo). Siatkę uproszczono, zmniejszono teksturę i ustawiono skan w osiach skoczka. Silnik odbija model dla drugiej stopy. Zasób obejmuje licencja CC BY-NC 4.0 i jest używany w niekomercyjnej wersji gry. [Oryginał](https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+- `goggles.glb` to dopasowany „Ski Goggle” autorstwa RomanSol (Roman5345). Siatkę przekonwertowano z USDZ, dopasowano do głowy i kasku oraz zmniejszono i spakowano tekstury. Adaptacja gogli jest udostępniana na CC BY-SA 4.0. [Oryginał](https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

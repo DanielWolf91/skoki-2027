@@ -39,8 +39,8 @@ assert.equal(bindings.size,15);
 assert(bindings.has('neck'));
 const parts=[];
 model.traverse(o=>{if(o.isSkinnedMesh) parts.push(o);});
-assert.equal(parts.length,9);
-for(const name of ['Twarz','Oprawka i paski','Gogle • powłoka']) {
+assert.equal(parts.length,6);
+for(const name of ['Twarz','Pasek kasku']) {
   const {geometry}=parts.find(part=>part.material.name===name);
   const vertices=geometry.attributes.position.count;
   const indices=geometry.index.array;

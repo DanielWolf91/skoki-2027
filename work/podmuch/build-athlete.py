@@ -73,46 +73,65 @@ def box(p,c,r,rounding):
 
 
 def suit(p):
-    d=ellipsoid(p,[-.021,.952,0],[.142,.172,.198])
+    x,y,z=np.moveaxis(p,-1,0)
+    d=ellipsoid(p,[-.021,.952,0],[.130,.183,.190])
     for center,axes in [
-        ([.012,1.115,0],[.116,.196,.153]),
-        ([.017,1.304,0],[.132,.221,.210]),
-        ([.004,1.401,0],[.110,.116,.211]),
-        ([.029,1.463,0],[.065,.049,.080]),
+        ([.019,1.095,0],[.105,.188,.150]),
+        ([.018,1.290,0],[.135,.231,.193]),
+        ([-.003,1.407,0],[.111,.108,.205]),
+        ([.026,1.461,0],[.069,.055,.077]),
     ]:
-        d=union(d,ellipsoid(p,center,axes),.040)
+        d=union(d,ellipsoid(p,center,axes),.035)
     for tag in "LR":
         for limb,r0,r1,squash in [
-            ("arm",.077,.049,.89),("forearm",.054,.032,.89),
-            ("thigh",.105,.062,1.07),("shin",.060,.038,1.05),
+            ("arm",.070,.045,.93),("forearm",.050,.032,.93),
+            ("thigh",.103,.059,1.01),("shin",.058,.040,.93),
         ]:
             a,b=rig[limb+tag]
-            d=union(d,tapered(p,a,b,r0,r1,squash),.038 if limb in ("arm","thigh") else .027)
+            d=union(d,tapered(p,a,b,r0,r1,squash),.032 if limb in ("arm","thigh") else .024)
         for joint,center,axes in [
-            ("arm",[-.004,-.049,.015],[.091,.104,.084]),
-            ("thigh",[-.017,-.144,.006],[.106,.168,.094]),
-            ("shin",[-.013,-.102,.002],[.067,.134,.054]),
+            ("arm",[.006,-.049,.011],[.073,.095,.075]),
+            ("thigh",[-.012,-.149,.004],[.093,.165,.086]),
+            ("shin",[-.008,-.095,-.004],[.057,.115,.045]),
         ]:
             origin=rig[joint+tag][0]
             offset=[center[0],center[1],center[2]*(1 if tag=="R" else -1)]
-            d=union(d,ellipsoid(p,np.add(origin,offset),axes),.023)
-    return d
+            d=union(d,ellipsoid(p,np.add(origin,offset),axes),.021)
+    elbows=np.exp(-((y-1.159)/.066)**2)*np.clip((np.abs(z)-.25)*15,0,1)
+    knees=np.exp(-((y-.54)/.073)**2)*np.clip((x-.012)*22,0,1)
+    hips=np.exp(-((y-.924)/.095)**2)*np.clip((np.abs(x)-.03)*13,0,1)
+    return d-.0036*np.cos(105*y+15*x+38*z)*elbows-.0037*np.sin(92*y-19*z)*knees-.003*np.cos(94*y+55*np.abs(z)+21*x)*hips
 
 
 def rgb_suit(p):
     x,y,z=p.T
-    lateral=np.abs(z)
-    lower=np.clip((y-.92)*17,0,1)
-    red=color(172,32,39)
-    blue=color(21,38,58)
-    result=lower[:,None]*red+(1-lower[:,None])*blue
-    # The sleeves and hips have darker side panels and thin piping.
-    panels=np.clip((lateral-.164)*19,0,1)*np.clip((y-.96)*13,0,1)
-    result=(1-panels[:,None]*.49)*result+panels[:,None]*.49*color(103,18,32)
-    seams=np.exp(-((lateral-.161)/.010)**2)*np.clip((y-.91)*9,0,1)
-    result+=seams[:,None]*color(27,14,18)
-    grain=np.sin(518*x+89*z)*np.sin(340*y-157*z)
-    return np.clip(result+grain[:,None]*.014,0,1)
+    zabs=np.abs(z)
+    mat=np.broadcast_to(color(30,46,57),(len(p),3)).copy()
+    shoulder=y-1.34+.42*x
+    taper=np.clip((.19-zabs)*20,0,1)
+    upper=np.clip((shoulder+.04)*18,0,1)*np.clip((y-1.22)*12,0,1)
+    mat=mat*(1-upper[:,None])+color(54,91,105)*upper[:,None]
+    spine=np.exp(-((zabs-.178-.14*x)/.015)**2)*np.clip((1.09-y)*7,0,1)*np.clip((y-.22)*7,0,1)
+    mat=mat*(1-spine[:,None])+color(34,80,87)*spine[:,None]
+    piping=np.maximum(np.exp(-((shoulder+.015)/.007)**2)*(1-taper)*np.clip((y-1.25)*12,0,1),
+                      np.exp(-((zabs-.184-.14*x)/.0048)**2)*np.clip((1.045-y)*10,0,1)*np.clip((y-.29)*12,0,1))
+    mat=mat*(1-piping[:,None])+color(243,113,86)*piping[:,None]
+    cuff=np.exp(-((y-.943-.06*np.abs(z))/.014)**2)*np.clip((zabs-.24)*15,0,1)
+    mat=mat*(1-cuff[:,None])+color(83,188,183)*cuff[:,None]
+    # The number tabard wraps the front and back and follows the deformed cloth.
+    bib_upper=1.365-.11*zabs
+    box_dist=np.maximum.reduce([1.105-y,y-bib_upper,zabs-.132,.072-np.abs(x)])
+    bib=np.clip(.5-box_dist/.018,0,1)
+    shoulder_straps=np.clip((.026-np.abs(zabs-.10))/.016,0,1)
+    shoulder_straps*=np.clip((y-1.30)*30,0,1)*np.clip((np.abs(x)-.038)*17,0,1)
+    bib=np.maximum(bib,shoulder_straps)
+    white=color(225,232,224)
+    cloth=np.broadcast_to(white,mat.shape).copy()
+    ribbon=np.clip((.014-np.abs(y-(1.328-.15*z)))/.011,0,1)
+    cloth=cloth*(1-ribbon[:,None])+color(37,111,113)*ribbon[:,None]
+    mat=mat*(1-bib[:,None])+cloth*bib[:,None]
+    grain=np.sin(465*x+135*z)*np.sin(443*y-219*z)
+    return np.clip(mat+grain[:,None]*.012,0,1)
 
 
 def weights(p):
@@ -216,12 +235,11 @@ def surface(sdf, ranges, step, mat, shade, joint=None, detail=None):
     primitives.append((p,normals,colors,joints,w,indices,mat))
 
 
-fabric=material("Kombinezon • matowa tkanina",roughness=.93)
+fabric=material("Kombinezon • matowa tkanina",roughness=.79)
 helmet=material("Kask • lakier",roughness=.30,coat=.61)
-goggles=material("Gogle • powłoka",metallic=.18,roughness=.22,coat=.74)
 skin=material("Twarz",roughness=.69)
-rubber=material("Buty i rękawice",roughness=.72)
-goggle_trim=material("Oprawka i paski",roughness=.79)
+rubber=material("Rękawice",roughness=.76)
+chinstrap=material("Pasek kasku",roughness=.79)
 surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0147,fabric,rgb_suit)
 
 
@@ -236,9 +254,9 @@ def nostril_centres():
 
 def face_shape(p):
     d=ellipsoid(p,[.026,1.689,0],[.100,.109,.084])
-    d=union(d,ellipsoid(p,[.060,1.625,0],[.070,.052,.068]),.023)
-    d=union(d,ellipsoid(p,[.089,1.590,0],[.045,.032,.049]),.023)
-    d=union(d,ellipsoid(p,[.112,1.584,0],[.026,.021,.034]),.015)
+    d=union(d,ellipsoid(p,[.064,1.625,0],[.066,.054,.072]),.023)
+    d=union(d,ellipsoid(p,[.091,1.590,0],[.044,.032,.052]),.023)
+    d=union(d,ellipsoid(p,[.112,1.583,0],[.026,.019,.036]),.015)
     for side in (-1,1):
         cheek=ellipsoid(p,[.094,1.644,side*.044],[.035,.026,.026])
         hollow=ellipsoid(p,[.108,1.612,side*.069],[.031,.024,.014])
@@ -287,8 +305,8 @@ def face_tint(p):
     grain=np.sin(594*x+239*y)*np.sin(398*y-607*z)
     nostrils=sum(np.exp(-((x-a)/.008)**2-((y-b)/.0049)**2-((z-c)/.0055)**2)
                  for a,b,c in nostril_centres())
-    tones=(color(209,169,150)+cheek[:,None]*color(10,2,1)+nose[:,None]*color(7,0,0)
-           -beard[:,None]*color(15,15,14)-lips[:,None]*color(10,35,32)
+    tones=(color(192,148,121)+cheek[:,None]*color(18,3,1)+nose[:,None]*color(10,1,1)
+           -beard[:,None]*color(16,12,10)-lips[:,None]*color(5,25,24)
            -mouth[:,None]*color(41,44,39)-nostrils[:,None]*color(30,31,29)
            +grain[:,None]*(.004+.009*beard[:,None]))
     return np.clip(tones,0,1)
@@ -296,50 +314,38 @@ def face_tint(p):
 
 def shell(p):
     x,y,z=np.moveaxis(p,-1,0)
-    d=ellipsoid(p,[.006,1.706,0],[.139,.138,.107])
-    # A cutout across the front leaves the face and a separate lens visible.
-    cut=np.minimum(x-.056+(y-1.67)*.28,1.709-y)
-    return -union(-d,-cut,.014)
+    d=ellipsoid(p,[.000,1.709,0],[.139,.125,.103])
+    cut=np.minimum(x-.035+(y-1.66)*.29,1.726-y)
+    return -union(-d,-cut,.011)
 
 
-def nose_clearance(p):
-    return ellipsoid(p,[.134,1.641,0],[.062,.026,.030])
+def helmet_tint(p):
+    x,y,z=p.T
+    block=np.clip((x+.056+(y-1.76)*.52+np.abs(z)*.30)*92,0,1)
+    crest=np.clip((.018-np.abs(z-.020))/.006,0,1)*np.clip((y-1.775)*32,0,1)
+    stripe=np.exp(-((x+.056+(y-1.76)*.52+np.abs(z)*.30)/.007)**2)
+    paint=block[:,None]*color(221,232,224)+(1-block[:,None])*color(39,70,83)
+    pigment=np.maximum(crest,stripe)
+    return paint*(1-pigment[:,None])+color(244,114,83)*pigment[:,None]
 
 
-def lens(p):
-    d=ellipsoid(p,[.099,1.692,0],[.063,.043,.094])
-    clipped=-union(-d,p[...,0]-.081,.009)
-    return -union(-clipped,nose_clearance(p),.005)
-
-
-def frame_and_straps(p):
-    x,y,_=np.moveaxis(p,-1,0)
-    frame=np.maximum(ellipsoid(p,[.091,1.691,0],[.065,.047,.098]),.073-x)
-    frame=-union(-frame,nose_clearance(p),.004)
-    band_outer=ellipsoid(p,[.006,1.706,0],[.144,.145,.113])
-    band_inner=ellipsoid(p,[.006,1.706,0],[.137,.137,.104])
-    band=np.maximum.reduce([band_outer,-band_inner,np.abs(y-(1.696+.085*x))-.013,x-.084])
+def helmet_strap(p):
+    chin=[.106,1.565,0]
     straps=[]
-    chin=[.102,1.558,0]
     for side in (-1,1):
-        a=[.036,1.631,side*.093]
-        b=[.105,1.563,side*.039]
-        straps.append(union(tapered(p,a,b,.009,.006,.78),tapered(p,b,chin,.006,.006,.78),.004))
-    return np.minimum.reduce([frame,band,union(*straps,.004)])
+        a=[.033,1.634,side*.087]
+        b=[.076,1.575,side*.050]
+        straps.append(union(tapered(p,a,b,.006,.005,.78),
+                            tapered(p,b,chin,.005,.0046,.78),.0035))
+    return union(*straps,.0035)
 
 
-def lens_tint(p):
-    t=np.clip((p[:,1]-1.661)/.073,0,1)[:,None]
-    return color(13,27,68)*(1-t)+color(52,139,225)*t
-
-
-surface(face_shape,[[-.086,.184],[1.426,1.814],[-.104,.104]],.008,skin,face_tint,face_weights,
+surface(face_shape,[[-.093,.186],[1.421,1.814],[-.108,.108]],.008,skin,face_tint,face_weights,
         detail=((.118,.176,.0045),(1.570,1.674,.0045),(-.039,.039,.0045)))
-surface(shell,[[-.144,.155],[1.558,1.85],[-.114,.114]],.0115,helmet,color(232,236,244),"head")
-surface(frame_and_straps,[[-.143,.163],[1.545,1.752],[-.119,.119]],.0075,goggle_trim,color(25,30,37),"head",
-        detail=(None,(1.639,1.675,.0055),(-.036,.036,.0055)))
-surface(lens,[[.078,.165],[1.644,1.74],[-.100,.10]],.0095,goggles,lens_tint,"head",
-        detail=(None,(1.652,1.673,.0055),(-.038,.038,.0055)))
+surface(shell,[[-.153,.155],[1.565,1.852],[-.116,.116]],.0095,helmet,helmet_tint,"head")
+surface(helmet_strap,[[.020,.12],[1.545,1.646],[-.10,.10]],.0048,
+        chinstrap,color(23,32,39),"head",
+        detail=((.056,.116,.0032),None,None))
 for tag in "LR":
     a,b=rig["hand"+tag]
     z=a[2]
@@ -350,27 +356,6 @@ for tag in "LR":
         cuff=ellipsoid(p,[.015,.907,z+side*.004],[.043,.025,.044])
         return union(union(palm,thumb,.015),cuff,.013)
     surface(glove,[[-.06,.093],[.79,.97],[z-.086,z+.092]],.013,rubber,color(24,31,42),"hand"+tag)
-    a,b=rig["boot"+tag]
-    z=a[2]
-    def boot(p):
-        sole=box(p,[.045,.045,z],[.160,.015,.054],.014)
-        foot=ellipsoid(p,[.070,.092,z],[.143,.049,.054])
-        cuff=ellipsoid(p,[-.026,.146,z],[.075,.066,.051])
-        upper=union(foot,cuff,.036)
-        for x,y,width in [(.028,.159,.049),(.091,.136,.042)]:
-            buckle=box(p,[x,y,z],[.010,.012,width],.005)
-            upper=union(upper,buckle,.009)
-        return union(sole,upper,.020)
-    def boot_tint(p):
-        x,y,lateral=p.T
-        upper=np.broadcast_to(color(229,231,227),(len(p),3)).copy()
-        upper[y<.062]=color(21,29,38)
-        upper[(x<-.052)&(y>.115)]=color(106,119,130)
-        buckles=((np.abs(x-.028)<.011)&(y>.147))|((np.abs(x-.091)<.011)&(y>.125))
-        upper[buckles]=color(46,57,66)
-        upper[buckles&(np.abs(lateral-z)<.012)]=color(155,168,177)
-        return upper
-    surface(boot,[[-.13,.23],[.024,.222],[z-.062,z+.062]],.010,rubber,boot_tint,"boot"+tag)
 
 buffer=bytearray()
 views=[]
@@ -417,10 +402,10 @@ for name,(start,end) in rig.items():
     inverse.append(bind.T.reshape(-1))
 joints=list(range(1,len(names)+1))
 gltf={
-    "asset":{"version":"2.0","generator":"Podmuch • original athlete"},
+    "asset":{"version":"2.0","generator":"SKOKI 2027 • original athlete"},
     "extensionsUsed":["KHR_materials_clearcoat"],
     "scene":0,"scenes":[{"nodes":[0]}],
-    "nodes":[{"name":"Podmuch athlete","children":[*joints,len(names)+1]},*joint_nodes,{"name":"Skoczek","mesh":0,"skin":0}],
+    "nodes":[{"name":"Skoczek SKOKI 2027","children":[*joints,len(names)+1]},*joint_nodes,{"name":"Skoczek","mesh":0,"skin":0}],
     "meshes":[{"primitives":meshes}],"materials":materials,
     "skins":[{"joints":joints,"inverseBindMatrices":accessor(inverse,"<f4","MAT4",5126)}],
     "buffers":[{"byteLength":len(buffer)}],"bufferViews":views,"accessors":accessors

@@ -360,9 +360,9 @@ const countries={POL:'Polska',AUT:'Austria',NOR:'Norwegia',SLO:'Słowenia',GER:'
   JPN:'Japonia',FIN:'Finlandia',USA:'USA',EST:'Estonia',KAZ:'Kazachstan',BUL:'Bułgaria',CHN:'Chiny',UKR:'Ukraina',SVK:'Słowacja'};
 const judgePanel=['AUT','NOR','SLO','GER','SUI'];
 const skiLime='#b8e023';
-const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#ac2027',legs:'#15263a',helmet:'#e8ecf4',skis:skiLime};
+const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#365b69',legs:'#1e2e39',helmet:'#dde8e0',skis:skiLime};
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
-const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27',suit:'#e54838',legs:'#192943',helmet:'#eff3f7'};
+const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27'};
 const controls={mouse:true,sensitivity:100,invert:false,sound:true,vibration:true};
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
 let facePreview=false;
@@ -4577,7 +4577,8 @@ function legacyRenderer(error) {
 }
 if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
   const creatingWorld=worldFaces;
-  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,surfaceAsset:window.PodmuchSurfaceTiles,
+  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,bootAsset:window.PodmuchBoot,
+    gogglesAsset:window.PodmuchGoggles,surfaceAsset:window.PodmuchSurfaceTiles,
     skiMap:window.PodmuchSkiMap,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {
@@ -5160,7 +5161,11 @@ function controlsPanel() {
       <ol><li>Dotknij „Start”, a na końcu progu dotknij „Wybij”.</li>
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik znajdzie się w środku. Powtórz korektę, gdy podmuch przesunie znacznik.</li>
       <li>Gdy pojawi się „Ląduj teraz”, wybierz „Telemark” lub „Obunóż”.</li></ol>
-    </div></details>`,'controls');
+    </div></details>
+    <details class="control-guide"><summary>Autorzy modeli 3D</summary>
+      <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
+      <p class="setting-note">Gogle Ski Goggle stworzył RomanSol (Roman5345). Wersja w grze ma mniejsze tekstury i jest dopasowana do kasku oraz twarzy. <a href="https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+    </details>`,'controls');
   for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert'],['telemark-vibration','vibration']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
     refreshMenu();
