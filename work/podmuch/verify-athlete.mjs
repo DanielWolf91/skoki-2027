@@ -166,7 +166,7 @@ for(const tag of ['L','R']) {
 }
 if(flightShot.skis.filter(face=>face.color==='#27363c').length!==8) throw Error('Brak dwóch linek');
 while(s.state==='flight'){
-  if(s.landHint&&s.landingTime===null) action();
+  if(s.landCountdown<=.30&&s.landingTime===null) action();
   flyStep();
 }
 while(s.tick-s.outStart<.16) simulate(step);

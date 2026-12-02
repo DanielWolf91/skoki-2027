@@ -31,12 +31,6 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 #snow-screen{pointer-events:none}#hud[data-phase="waiting"]{background:none;border:none;backdrop-filter:none;text-shadow:0 1px 5px #071620,0 1px 10px #071620}#hud[data-phase="waiting"] .phase,#hud[data-phase="inrun"]{display:none}.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.result-actions button{padding-inline:7px}
 #hud[data-phase="flight"]{width:min(252px,calc(100% - 32px));padding:7px 11px 8px;border-radius:18px;background:#102b35df}#hud[data-phase="flight"] .phase{font-size:.81rem}#hud[data-phase="flight"] .reset{font-size:.68rem;border-radius:12px;padding:2px 7px}#hud[data-phase="flight"] .track{width:50%;height:5px;margin:5px auto 0;border-radius:12px}#hud[data-phase="flight"] .pointer{width:3px}#hud[data-phase="flight"] #instruction{display:none}
 #hud[data-cue="glide"] .phase{color:#b3ffda}#hud[data-cue="glide"] .pointer{background:#c8ffe5;box-shadow:0 0 5px #92efb6}
-#hud[data-cue="land"] .phase{color:#ffe1a4}#hud[data-cue="land"] .track{background:#695631}#hud[data-cue="land"] .zone{background:#ffd584}
-#hud:has(.telemark-track:not([hidden])) #track{display:none}
-.telemark-track{position:relative;height:8px;margin:7px 0 3px;border-radius:5px;background:#59717c}
-.telemark-window{position:absolute;inset:0 auto 0;border-radius:2px;background:#8be1b6}
-.telemark-marker{position:absolute;top:-2px;bottom:-2px;width:4px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #15313b;transform:translateX(-50%)}
-#hud[data-cue="land"] .telemark-track{box-shadow:0 0 0 1px #ffe1a4}
 .replay-panel{position:absolute;z-index:1;left:50%;bottom:103px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:13px 15px;border-radius:15px;border:1px solid var(--line);background:#102630f0;box-shadow:0 10px 40px #08192052}.replay-heading,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.replay-heading strong{margin-right:auto}.replay-heading output,.replay-phase{font-size:.78rem;color:#c7dce1}.replay-phase{margin-top:2px;min-height:1.2em}.replay-panel button,.replay-panel select{font:inherit;font-size:.77rem;padding:5px 9px}.replay-panel select{color:var(--text);background:#1a343d;border:1px solid var(--line);border-radius:7px}.replay-panel input{width:100%;margin:7px 0;accent-color:#8bddff}.replay-controls label{font-size:.76rem}.replay-controls #replay-close{margin-left:auto}@media(max-width:650px){.replay-panel{bottom:57px}}
 .game[data-renderer="fallback"] canvas:not(#snow-screen){filter:var(--day-filter,brightness(1)) var(--weather-filter,contrast(1))}
 .game[data-renderer="fallback"][data-day="dawn"]{--day-filter:sepia(.18) brightness(.89)}.game[data-renderer="fallback"][data-day="sunset"]{--day-filter:sepia(.34) saturate(1.25) brightness(.82)}.game[data-renderer="fallback"][data-day="night"]{--day-filter:brightness(.67) saturate(.76) hue-rotate(10deg)}
@@ -65,7 +59,6 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 .game[data-touch-controls] .touch button[data-held],.game[data-touch-controls] .touch button:active:not(:disabled){background:#306371;color:white}
 .game[data-touch-controls] .touch button.primary:active:not(:disabled){background:#ffae9f;color:#16262d}
 .game[data-touch-controls] .touch:not([data-phase="flight"]) .primary{min-width:120px}
-.game[data-touch-controls] .touch[data-cue="land"] .primary{box-shadow:0 0 0 2px #ffe0a6,0 0 16px #ffd4868a}
 .game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 58px)}
 .game[data-touch-controls][data-broadcast="start"] #hud[data-phase="waiting"]{display:none}
 .game[data-touch-controls] .broadcast-start{bottom:calc(var(--controls-bottom) + 58px)}
@@ -283,7 +276,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
     <div class="replay-controls" id="career-review-controls" aria-label="Porównanie skoków" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
-  <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><div class="track" id="track" aria-label="Pochylenie i strefa stabilnego lotu" hidden><div class="zone" id="zone"></div><div class="pointer" id="pointer"></div></div><div class="telemark-track" id="telemark-track" aria-hidden="true" hidden><div class="telemark-window" id="telemark-window"></div><div class="telemark-marker" id="telemark-marker"></div></div><p id="instruction"></p></section>
+  <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><div class="track" id="track" aria-label="Pochylenie i strefa stabilnego lotu" hidden><div class="zone" id="zone"></div><div class="pointer" id="pointer"></div></div><p id="instruction"></p></section>
   <section class="replay-panel" id="cpu-panel" aria-label="Skoki CPU" hidden>
     <div class="replay-heading"><strong id="cpu-name"></strong><output id="cpu-score"></output></div>
     <div class="event-panel-actions"><button id="cpu-skip">Pomiń skok</button><button id="cpu-close">Do mojego skoku</button><button id="cpu-table">Klasyfikacja</button></div>
@@ -363,7 +356,7 @@ const skiLime='#b8e023';
 const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#365b69',legs:'#1e2e39',helmet:'#dde8e0',skis:skiLime};
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
 const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27'};
-const controls={mouse:true,sensitivity:100,invert:false,sound:true,vibration:true};
+const controls={mouse:true,sensitivity:100,invert:false,sound:true};
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
 let facePreview=false;
 const cloudSettings=window.__SKOKI_SETTINGS__;
@@ -445,7 +438,6 @@ if(typeof controlStore.mouse==='boolean') controls.mouse=controlStore.mouse;
 if(typeof controlStore.invert==='boolean') controls.invert=controlStore.invert;
 if(typeof controlStore.tiltInvert==='boolean') controls.tiltInvert=controlStore.tiltInvert;
 if(typeof controlStore.sound==='boolean') controls.sound=controlStore.sound;
-if(typeof controlStore.vibration==='boolean') controls.vibration=controlStore.vibration;
 if(Number.isFinite(controlStore.sensitivity)) controls.sensitivity=clamp(controlStore.sensitivity,40,200);
 
 function baseTerrain(x) {
@@ -673,7 +665,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
     wind=Math.cos(heading)*speed;windSide=Math.sin(heading)*speed;
   }
   s={state:'ready',x:initialX,y:ramp(initialX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
-    landingStyle:'telemark',mousePitch:0,maxClearance:0,landHint:false,camReset:true};
+    landingStyle:'telemark',mousePitch:0,maxClearance:0,camReset:true};
   recording=replay=null;
   afterJump=null;
   cpuShow=ceremony=null;
@@ -734,11 +726,6 @@ function setPhase(state) {
   if(!touchSteering) clearTouchButtons();
   updateTouchActions();
   $('track').hidden=state!=='flight';
-  $('telemark-track').hidden=true;
-  if(state==='flight') {
-    $('telemark-window').style.left=`${landingProgress(telemarkEarly)}%`;
-    $('telemark-window').style.width=`${landingProgress(telemarkLate)-landingProgress(telemarkEarly)}%`;
-  }
   $('instruction').textContent=({
     waiting:'Obserwuj wiatr. Kliknij scenę lub naciśnij spację, żeby ruszyć.',
     inrun:'Wybij się na końcu progu.',
@@ -834,8 +821,8 @@ function action(style='telemark',stamp=null,source='keyboard') {
       return;
     }
     if(chord) return;
-    if(s.landingTime===null&&s.landCountdown<=landingControlWindow) {s.landingTime=now;s.landingStyle=style;}
-    else if(s.landingTime!==null&&style==='both'&&now-s.landingTime<.15) s.landingStyle='both';
+    if(s.landingTime===null) {s.landingTime=now;s.landingStyle=style;}
+    else if(source==='mouse'&&style==='both'&&now-s.landingTime<=chordWindow) s.landingStyle='both';
   }
 }
 function runoutPlan() {
@@ -861,9 +848,7 @@ function steerRunout(dt,age,remaining) {
 }
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
-const landingCue=.36;
-const landingControlWindow=.72,telemarkEarly=.40,telemarkLate=.17;
-const landingProgress=lead=>100*clamp(1-lead/landingControlWindow,0,1);
+const telemarkEarly=.40,telemarkLate=.17;
 const flightTrackPercentPerDegree=2;
 function flightBalance(actor) {
   const age=Math.max(0,actor.tick-actor.flightStart)||0;
@@ -922,6 +907,17 @@ function steerWithMouse(dy) {
 }
 function landingQuality(lead) {
   return smooth(.045,telemarkLate,lead)*(1-smooth(telemarkEarly,.56,lead));
+}
+const minLandingReadiness=.3;
+const landingSetupTime=style=>style==='both'?.065:0;
+function resolveLanding(lead,style,closing,pitchError) {
+  // A parallel landing needs less time to set the skis than a telemark.
+  const quality=lead===null?0:landingQuality(lead+landingSetupTime(style));
+  const braced=quality>=minLandingReadiness;
+  const impactLimit=mix(13,17,quality);
+  if(closing>impactLimit||pitchError>22.5) return {outcome:'Upadek',quality:0};
+  if(!braced||closing>mix(10,15,quality)||pitchError>16) return {outcome:'Podparcie',quality:0};
+  return {outcome:style==='both'?'Lądowanie obunóż':'Telemark',quality};
 }
 function addTakeoffImpulse(delta) {
   const impulse=delta*Math.sqrt(hillScale)*flightSpeedScale;
@@ -1035,7 +1031,6 @@ function simulate(stepSize) {
     const contactSpeedSquared=closing*closing+2*closingAcceleration*Math.max(0,clearance);
     s.landCountdown=closing>1&&contactSpeedSquared>=0
       ?2*Math.max(0,clearance)/(closing+Math.sqrt(contactSpeedSquared)):Infinity;
-    s.landHint=s.landCountdown<=landingCue;
     if(clearance<=0) {
       if($('takeoff-result').hidden) showTakeoff();
       const contact=clamp(previousGap/(previousGap-clearance),0,1);
@@ -1045,13 +1040,12 @@ function simulate(stepSize) {
       s.distance=Math.round(distanceAtX(s.x)*2)/2;
       const contactTime=s.tick-dt*(1-contact);
       const lead=s.landingTime===null?null:contactTime-s.landingTime;
-      const telemark=s.landingStyle==='telemark'&&lead!==null;
+      const landing=resolveLanding(lead,s.landingStyle,closing,Math.abs(s.pitch-balance.center));
       s.landingLead=lead;
-      s.landingQuality=telemark?landingQuality(lead):0;
-      const hard=closing>17||Math.abs(s.pitch-balance.center)>22.5||
-        (telemark&&lead<.045&&closing>11.5);
-      s.landing=hard?'Upadek':s.landingQuality>0?'Telemark':'Lądowanie obunóż';
-      s.crowdRecord=!hard&&s.distance>best;
+      s.landingQuality=landing.quality;
+      s.landing=landing.outcome;
+      const fall=s.landing==='Upadek';
+      s.crowdRecord=!fall&&s.distance>best;
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.landingImpact=Math.max(0,closing);
       s.flightLength=age;
@@ -1062,7 +1056,7 @@ function simulate(stepSize) {
       s.touchdownYaw=s.yaw;
       s.touchdownSpeed=s.v;
       s.touchdownVZ=s.vz;
-      if(!hard) s.runout=runoutPlan();
+      if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
       setPhase('outrun');
     }
@@ -1087,7 +1081,7 @@ function simulate(stepSize) {
 function judgeJump(actor) {
   const stability=actor.flightError/Math.max(actor.flightLength,.01);
   const landingDeduction=actor.landing==='Upadek'?10.5:actor.landing==='Telemark'?
-    mix(2.35,.55,actor.landingQuality??1):2.55;
+    mix(2.35,.55,actor.landingQuality??1):actor.landing==='Podparcie'?5.5:2.55;
   const base=20-landingDeduction-stability*2.9-clamp((actor.landingImpact-5)*.16,0,1.8);
   const offsets=[.35,.05,-.55,-.15,.65];
   const marks=judgePanel.map((code,i)=>({code,score:Math.round(2*clamp(base+offsets[i],0,20))/2,excluded:false}));
@@ -1139,6 +1133,14 @@ function finish() {
     (s.takeoffLead<0?`Wybicie ${Math.round(-s.takeoffLead*1000)} ms po krawędzi.`:
       s.takeoffLead>perfectTakeoffWindow?'Wybicie za wcześnie.':`${currentJumper().name} · wybicie w punkt.`)+
     (s.takeoffPower===.5?' Jeden przycisk myszy · połowa siły.':'');
+  if(s.landing==='Podparcie'||s.landing==='Upadek') {
+    const lead=s.landingLead;
+    const setup=lead+landingSetupTime(s.landingStyle);
+    const reaction=lead===null?'Brak reakcji przed kontaktem.':
+      landingQuality(setup)>=minLandingReadiness?'Utrata równowagi przy kontakcie.':
+      setup>telemarkEarly?'Za wczesne lądowanie.':'Za późne lądowanie.';
+    $('feedback').textContent+=` ${reaction}`;
+  }
   $('hud').hidden=true;
   $('takeoff-result').hidden=true;
   $('touch').hidden=true;
@@ -1667,7 +1669,7 @@ function startCareerAttempt(attempt) {
 function settleCareerAttempt() {
   const jump={distance:s.distance,timing:s.timing,lead:s.takeoffLead===undefined?null:Math.round(s.takeoffLead*1000),
     landing:s.landing,flight:s.flightError/Math.max(.01,s.flightLength),
-    landingMs:s.landingTime===null?null:Math.round((s.outStart-s.landingTime)*1000)};
+    landingMs:s.landingLead===null?null:Math.max(0,Math.round(s.landingLead*1000))};
   let result=null,checkpoint=null;
   if(competition?.next==='end') {
     const {result:rows,ko}=competition.events[0];
@@ -2101,20 +2103,17 @@ function showSpeed(actor) {
 function updateTouchActions() {
   const flight=s.state==='flight';
   const canJump=s.state==='inrun'||(flight&&s.takeoffX===undefined&&s.tick-s.lipTime<lateTakeoffWindow);
-  const canLand=flight&&!canJump&&s.landingTime===null&&s.landCountdown<=landingControlWindow;
+  const canLand=flight&&!canJump&&s.landingTime===null;
   const label=s.state==='waiting'?'Start':canJump?'Wybij':'Telemark';
   if($('action').textContent!==label) $('action').textContent=label;
   $('action').disabled=!(s.state==='waiting'||canJump||canLand);
   $('land-both').hidden=!flight;
   $('land-both').disabled=!canLand;
-  const cue=canLand&&s.landCountdown<=telemarkEarly&&s.landCountdown>=telemarkLate?'land':'';
-  if($('touch').dataset.cue!==cue) $('touch').dataset.cue=cue;
-  return canLand;
 }
 function updateHUD() {
   if(s.tick>=.30&&stage&&!stage.dataset.broadcast&&!stage.dataset.metrics) compactMetrics();
   showSpeed(s);
-  const canLand=updateTouchActions();
+  updateTouchActions();
   if(s.state==='waiting') {
     const text=`${Math.ceil(startWindow-s.waited)} s`;
     if($('start-seconds').textContent!==text) $('start-seconds').textContent=text;
@@ -2127,21 +2126,9 @@ function updateHUD() {
     $('zone').style.left=`${left}%`;
     $('zone').style.width=`${right-left}%`;
     $('pointer').style.left=`${position(s.pitch)}%`;
-    const inWindow=canLand&&s.landCountdown<=telemarkEarly&&s.landCountdown>=telemarkLate;
-    $('telemark-track').hidden=!canLand;
-    if(canLand) $('telemark-marker').style.left=`${landingProgress(s.landCountdown)}%`;
-    if(inWindow&&!s.telemarkPulse) {
-      s.telemarkPulse=true;
-      if(controls.vibration&&window.matchMedia?.('(any-pointer: coarse)').matches) window.navigator?.vibrate?.(28);
-    }
-    const text=s.landingTime!==null?'Lądowanie zarejestrowane':
-      inWindow?'Teraz! Naciśnij spację, by zrobić telemark.':
-      age<.52?'Skoczek układa się do lotu.':'Koryguj pozycję, gdy znacznik wychodzi poza zieloną strefę.';
-    if($('instruction').textContent!==text) $('instruction').textContent=text;
-    const cue=inWindow?'land':!canLand&&age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
+    const cue=age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
-    const hint=inWindow?'Telemark teraz':canLand?(s.landCountdown>telemarkEarly?'Przygotuj telemark':'Ląduj teraz'):
-      s.landingTime!==null?'Lądowanie przygotowane':age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
+    const hint=s.landingTime!==null?'Lądowanie przygotowane':age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
       error>half?'Złóż sylwetkę ↓':error< -half?'Unieś sylwetkę ↑':'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
@@ -2155,7 +2142,7 @@ function crowdReaction(actor) {
   const age=actor.tick-actor.outStart+(actor.exitAge??0);
   const distance=(actor.distance??0)/activeHill.k;
   const strength=actor.landing==='Upadek'?.08:actor.crowdRecord?1:
-    mix(.19,actor.landing==='Telemark'?.95:.72,smooth(.85,1.06,distance));
+    mix(.19,actor.landing==='Telemark'?.95:actor.landing==='Podparcie'?.36:.72,smooth(.85,1.06,distance));
   return strength*smooth(0,.21,age)*(1-smooth(2.1,5.4,age));
 }
 function landingShock(actor) {
@@ -3964,6 +3951,7 @@ const poses={
   open:{hip:[.19,.755,0],shoulder:[.725,.986,0],head:[.936,1.072,0],knee:[.063,.470,.23],elbow:[.466,.864,.25],hand:[.213,.770,.31],spread:0,stride:0,roll:0},
   approach:{hip:[-.22,.76,0],shoulder:[.17,1.24,0],head:[.32,1.44,0],knee:[.15,.49,.27],elbow:[.08,1,.46],hand:[.29,.91,.72],spread:0,stride:0,roll:0},
   absorb:{hip:[-.30,.54,0],shoulder:[.23,.95,0],head:[.43,1.13,0],knee:[.22,.36,.28],elbow:[.16,.80,.46],hand:[.30,.79,.69],spread:0,stride:0,roll:0},
+  support:{hip:[-.26,.43,0],shoulder:[.24,.60,0],head:[.45,.77,0],knee:[.27,.28,.31],elbow:[.32,.32,.44],hand:[.48,.027,.49],spread:.06,stride:0,roll:0},
   telemark:{hip:[-.14,.62,0],shoulder:[.18,1.14,0],head:[.33,1.36,0],knee:[.16,.42,.29],elbow:[.12,1,.51],hand:[.27,.96,.79],spread:0,stride:.31,roll:0},
   upright:{hip:[-.09,.94,0],shoulder:[.02,1.51,0],head:[.061,1.715,0],knee:[.09,.54,.27],elbow:[.04,1.23,.30],hand:[.12,.95,.42],spread:0,stride:0,roll:0},
   unclip:{hip:[-.28,.52,0],shoulder:[.25,.72,0],head:[.48,.91,0],knee:[.15,.40,.27],elbow:[.30,.44,.31],hand:[.12,.16,.29],spread:0,stride:0,roll:0},
@@ -4158,9 +4146,10 @@ function jumperPose(actor) {
     const age=actor.tick-actor.outStart;
     const fall=actor.landing==='Upadek',telemark=actor.landing==='Telemark';
     const shock=landingShock(actor);
-    const target=fall?poses.fall:telemark?poses.telemark:poses.absorb;
+    const support=actor.landing==='Podparcie';
+    const target=fall?poses.fall:support?poses.support:telemark?poses.telemark:poses.absorb;
     const contact=blendPose(actor.touchdownPose,target,smooth(0,fall?.31:mix(.19,.10,shock),age));
-    const standing=fall?contact:blendPose(contact,poses.upright,smooth(telemark?.43:.22,telemark?1.26:.86,age));
+    const standing=fall?contact:blendPose(contact,poses.upright,smooth(telemark?.43:support?.29:.22,telemark?1.26:support?1.03:.86,age));
     const settle=actor.runout&&age>1.1?smooth(1.1,1.7,age):0;
     const drift=settle*smooth(1,7,actor.v)*Math.sin(age*2.4+(actor.runout?.turn||0));
     const brake=actor.brake||0,plow=actor.runout?.plow;
@@ -5297,18 +5286,17 @@ function controlsPanel() {
     <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
     <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
     <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div>
-    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk skoku i trybun</label>
-    <label><input id="telemark-vibration" type="checkbox" ${controls.vibration?'checked':''}> Wibracja przy sygnale telemarku</label></div>
+    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk skoku i trybun</label></div>
     <details class="control-guide"><summary>Jak grać?</summary>
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
     <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
     <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>↓</kbd> pogłębia pochylenie, a <kbd>↑</kbd> unosi sylwetkę. Możesz też korygować pozycję myszą. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
-    <li>Gdy pojawi się „Ląduj teraz”, użyj <kbd>Spacja</kbd> lub jednego przycisku myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
+    <li>Obserwuj narty i zeskok. Tuż przed kontaktem naciśnij <kbd>Spacja</kbd> lub jeden przycisk myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
     <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok.</p>
     <div class="mobile-guide">
       <ol><li>Dotknij „Start”, a na końcu progu dotknij „Wybij”.</li>
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
-      <li>Gdy pojawi się „Ląduj teraz”, wybierz „Telemark” lub „Obunóż”.</li></ol>
+      <li>Obserwuj narty i zeskok. Tuż przed kontaktem dotknij „Telemark” lub „Obunóż”.</li></ol>
     </div></details>
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
       <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
@@ -5318,7 +5306,7 @@ function controlsPanel() {
       <p class="setting-note">Chód po skoku wykorzystuje rytm kroku z „Standard Walk” od Mixamo, dopasowany do butów i szkieletu skoczka. <a href="https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html" target="_blank" rel="noopener">Adobe Mixamo</a></p>
       <p class="setting-note">Panoramy wykorzystują rzeźbę terenu i teksturę z modelu „Great Mountain” autorstwa Gesy. Zmieniono skalę, obrót i wysokość pasm oraz dopasowano przejście do terenu skoczni. <a href="https://sketchfab.com/3d-models/great-mountain-dd826f1f05c544ccb671949ebca59721" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
     </details>`,'controls');
-  for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert'],['telemark-vibration','vibration']]) $(id).addEventListener('change',e=>{
+  for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
     refreshMenu();
   });

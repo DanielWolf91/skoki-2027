@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const html = fs.readFileSync('work/podmuch/dist/index.html','utf8');
 const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
+assert.doesNotMatch(html,/telemark-track|Ląduj teraz|telemark-vibration/);
 assert.match(html,/#hud\[data-phase="flight"\] \.track\{width:50%/);
 const elements = new Map();
 const gradient = {addColorStop(){}};
@@ -29,7 +30,7 @@ function steerFlight() {
   if(error>.4) down.add('down');
   if(error<-.4) down.add('up');
 }
-function run(wind,timed,land,pitch,delay) {
+function run(wind,timed,land,pitch,delay,landingCountdown=.30) {
   down.clear();init(wind);start();action();
   let pressed=false;
   for(let i=0;i<3500 && s.state!=='result';i++) {
@@ -42,7 +43,7 @@ function run(wind,timed,land,pitch,delay) {
       if(pitch===undefined) steerFlight();
       else if(pitch!==null) s.pitch=pitch;
     }
-    if(land && s.state==='flight' && s.landHint && s.landingTime===null) action();
+    if(land && s.state==='flight' && s.landCountdown<=landingCountdown && s.landingTime===null) action();
     simulate(step);
     updateHUD();
   }
@@ -68,6 +69,23 @@ assert(scenarios.every(run=>run.finalSpeed===0&&run.finalX<232));
 assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
 assert(storage.size===1);
+const landingResults=vm.runInContext(`(() => {
+  const jump=(input,countdown)=>{
+    run(0,true,input,undefined,undefined,countdown);
+    return {outcome:s.landing,lead:s.landingLead,style:s.stylePoints,feedback:$('feedback').textContent};
+  };
+  return [jump(true,.30),jump(true,.65),jump(true,.025),jump(false)];
+})()`,context);
+assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Podparcie','Podparcie','Podparcie']);
+assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
+assert.match(landingResults[1].feedback,/Za wczesne lądowanie/);
+assert.match(landingResults[2].feedback,/Za późne lądowanie/);
+assert.match(landingResults[3].feedback,/Brak reakcji/);
+assert(vm.runInContext(`
+  resolveLanding(null,'telemark',15,4).outcome==='Upadek'
+    &&resolveLanding(.28,'telemark',15,4).outcome==='Telemark'
+    &&resolveLanding(.28,'telemark',18,4).outcome==='Upadek'
+`,context),'Amortyzacja i siła kontaktu powinny wpływać na wynik lądowania');
 const lateJumps=vm.runInContext(`[.009,.045,.085,.115,.15].map(delay=>run(0,false,true,undefined,delay))`,context);
 assert(lateJumps[0].timing>.83&&lateJumps[0].timing<.92);
 assert(lateJumps[0].lead<0&&lateJumps[0].distance>missed.distance+30&&lateJumps[0].distance<neutral.distance);
@@ -260,7 +278,7 @@ function continuity(mode) {
     if(s.state==='inrun'&&secondsToLip(s)<=step&&s.takeoffX===undefined) action();
     if(mode==='fall'&&s.state==='flight') s.pitch=34;
     else steerFlight();
-    if(mode==='telemark'&&s.state==='flight'&&s.landHint&&s.landingTime===null) action();
+    if((mode==='telemark'||mode==='both')&&s.state==='flight'&&s.landCountdown<=.30&&s.landingTime===null) action(mode);
     simulate(step);
     const next=values(s);
     if(!next.pose.every(Number.isFinite)) throw new Error('Invalid joint');
@@ -272,10 +290,10 @@ function continuity(mode) {
   }
   return {result:s.landing,boundaries};
 }
-['telemark','both','fall'].map(continuity);
+['telemark','both','support','fall'].map(continuity);
 `,context);
 console.log(JSON.stringify(transitions));
-assert.deepEqual(Array.from(transitions,t=>t.result),['Telemark','Lądowanie obunóż','Upadek']);
+assert.deepEqual(Array.from(transitions,t=>t.result),['Telemark','Lądowanie obunóż','Podparcie','Upadek']);
 for(const {boundaries} of transitions) {
   assert.equal(boundaries.length,4);
   assert(boundaries.every(([, ,jointDelta,cameraDelta])=>jointDelta<.044&&cameraDelta<.33),'Skok pozy albo kamery przy zmianie fazy');
@@ -288,7 +306,7 @@ for (const phase of ['ready','flight','result']) {
     start();action();
     while(phase==='result'?s.state!=='result':s.x<61) {
       if(s.state==='inrun'&&secondsToLip(s)<=step&&s.takeoffX===undefined) action();
-      if(s.state==='flight'&&s.landHint&&s.landingTime===null) action();
+      if(s.state==='flight'&&s.landCountdown<=.30&&s.landingTime===null) action();
       simulate(step);
     }
   }
@@ -386,7 +404,7 @@ for(let i=0;i<6;i++){
   vm.runInContext('for(let j=0;j<5;j++) simulate(step)',context);
 }
 assert(vm.runInContext('Math.abs(s.pitch-idealFlightPitch)<3',context));
-vm.runInContext("while(!s.landHint&&s.state==='flight')simulate(step);",context);
+vm.runInContext("while(s.state==='flight'&&!(s.landCountdown<=.30))simulate(step);",context);
 stage.events.mousedown({button:0,buttons:1,target:canvas});
 assert.equal(vm.runInContext('s.landingStyle',context),'telemark');
 stage.events.mousedown({button:2,buttons:3,target:canvas});
@@ -825,14 +843,18 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const released=s.pitch-s.flightEntryPitch;
   simulate(step);
   const sensitiveRelease=Math.abs(s.pitch-s.flightEntryPitch-released)<1e-8;
-  while(s.state==='flight'&&!s.landHint) {steerFlight();simulate(step);}
+  while(s.state==='flight'&&s.tick-s.flightStart<.5) simulate(step);
   updateHUD();
-  const cue=$('phase').textContent==='Telemark teraz'&&!$('telemark-track').hidden&&$('touch').dataset.cue==='land';
+  const availableInFlight=!$('action').disabled&&!$('land-both').disabled;
+  while(s.state==='flight'&&!(s.landCountdown<=.30)) {steerFlight();simulate(step);}
+  updateHUD();
+  const noCue=!$('track').hidden&&$('hud').dataset.cue!=='land'&&$('touch').dataset.cue===undefined
+    &&!$('action').disabled&&!$('land-both').disabled;
   tap(style==='both'?'land-both':'action');
   updateHUD();
-  return {style,visibleOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,cue,hiddenAfterPress:$('telemark-track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
+  return {style,visibleOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,availableInFlight,noCue,confirmed:$('action').disabled&&!$('track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
 })`,context);
-assert(touches.every(t=>t.visibleOnGate&&t.visibleOnStart&&t.runUnchanged&&t.heldAcrossLip&&t.lowered&&t.sensitiveRelease&&t.cue&&t.hiddenAfterPress&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
+assert(touches.every(t=>t.visibleOnGate&&t.visibleOnStart&&t.runUnchanged&&t.heldAcrossLip&&t.lowered&&t.sensitiveRelease&&t.availableInFlight&&t.noCue&&t.confirmed&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
   JSON.stringify(touches));
 assert(vm.runInContext(`(() => {
   const early=crowdReaction({state:'flight',tick:2,flightStart:1,x:xAtDistance(activeHill.k*.4)});
