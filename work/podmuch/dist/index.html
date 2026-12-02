@@ -283,7 +283,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
     <div class="replay-controls" id="career-review-controls" aria-label="Porównanie skoków" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
-  <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><div class="track" id="track" aria-label="Pochylenie w locie" hidden><div class="zone" id="zone"></div><div class="pointer" id="pointer"></div></div><div class="telemark-track" id="telemark-track" aria-hidden="true" hidden><div class="telemark-window" id="telemark-window"></div><div class="telemark-marker" id="telemark-marker"></div></div><p id="instruction"></p></section>
+  <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><div class="track" id="track" aria-label="Pochylenie i strefa stabilnego lotu" hidden><div class="zone" id="zone"></div><div class="pointer" id="pointer"></div></div><div class="telemark-track" id="telemark-track" aria-hidden="true" hidden><div class="telemark-window" id="telemark-window"></div><div class="telemark-marker" id="telemark-marker"></div></div><p id="instruction"></p></section>
   <section class="replay-panel" id="cpu-panel" aria-label="Skoki CPU" hidden>
     <div class="replay-heading"><strong id="cpu-name"></strong><output id="cpu-score"></output></div>
     <div class="event-panel-actions"><button id="cpu-skip">Pomiń skok</button><button id="cpu-close">Do mojego skoku</button><button id="cpu-table">Klasyfikacja</button></div>
@@ -736,9 +736,6 @@ function setPhase(state) {
   $('track').hidden=state!=='flight';
   $('telemark-track').hidden=true;
   if(state==='flight') {
-    const halfZone=goodFlightPitch*flightTrackPercentPerDegree;
-    $('zone').style.left=`${50-halfZone}%`;
-    $('zone').style.width=`${2*halfZone}%`;
     $('telemark-window').style.left=`${landingProgress(telemarkEarly)}%`;
     $('telemark-window').style.width=`${landingProgress(telemarkLate)-landingProgress(telemarkEarly)}%`;
   }
@@ -864,13 +861,27 @@ function steerRunout(dt,age,remaining) {
 }
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
-const goodFlightPitch=2.5, landingCue=.36;
+const landingCue=.36;
 const landingControlWindow=.72,telemarkEarly=.40,telemarkLate=.17;
 const landingProgress=lead=>100*clamp(1-lead/landingControlWindow,0,1);
 const flightTrackPercentPerDegree=2;
-function glideError(pitch) {
-  const deviation=Math.abs(pitch-idealFlightPitch);
-  return deviation*mix(.25,1,smooth(goodFlightPitch,11,deviation))/20;
+function flightBalance(actor) {
+  const age=Math.max(0,actor.tick-actor.flightStart)||0;
+  const airspeed=Math.hypot((actor.vx??0)+(actor.wind??0),actor.vy??0,(actor.vz??0)-(actor.windSide??0));
+  const settled=smooth(.16,.88,age),fast=smooth(20,32,airspeed);
+  return {
+    center:idealFlightPitch+mix(3.4,mix(1.0,-1.6,fast),settled)+.75*smooth(1.6,4.0,age),
+    half:mix(5.3,mix(3.9,2.8,fast),settled)
+  };
+}
+function entryPitch(age,timing,takeoffSpeed) {
+  const settled=mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing);
+  const duration=mix(1.10,.85,timing);
+  return mix(openFlightPitch,settled,smooth(.10,duration,age));
+}
+function glideError(pitch,{center,half}) {
+  const outside=Math.max(0,Math.abs(pitch-center)-half);
+  return outside*mix(.36,1.28,smooth(0,9,outside))/20;
 }
 function skiTrim(age) {
   return mix(18,31,smooth(.21,1.22,age))+3*smooth(1.55,3.4,age);
@@ -904,7 +915,7 @@ function steerWithMouse(dy) {
   while(Math.abs(movement)>.01) {
     const pixels=clamp(movement,-8,8);
     const pitch=s.pitch+s.mousePitch;
-    const sensitivity=mix(.048,.175,smooth(2,13,Math.abs(pitch-idealFlightPitch)));
+    const sensitivity=mix(.048,.175,smooth(2,13,Math.abs(pitch-flightBalance(s).center)));
     s.mousePitch=clamp(pitch+pixels*sensitivity,-14,34)-s.pitch;
     movement-=pixels;
   }
@@ -949,6 +960,7 @@ function simulate(stepSize) {
       addTakeoffImpulse(1.25+playerTakeoffImpulse*s.appliedTiming*(careerAttempt?.impulse??1));
       s.flightStart=s.lipTime;
       s.pitch=openFlightPitch;
+      s.flightEntryPitch=openFlightPitch;
       s.skiPitch=s.takeoffAngle;
       s.pitchControl=0;
       s.pitchHeld=0;
@@ -972,14 +984,19 @@ function simulate(stepSize) {
     const gust=flightGust(age);
     s.pitchHeld=control&&control===s.pitchControl?s.pitchHeld+dt:0;
     s.pitchControl=control;
-    const precision=mix(.48,1,smooth(2,12,Math.abs(s.pitch-idealFlightPitch)));
-    const pitchRate=mix(14,60,smooth(.015,.24,s.pitchHeld))*precision;
+    const balance=flightBalance(s);
+    // Transfer the change in the release pose so manual input remains an additive correction.
+    const naturalPitch=entryPitch(age,s.appliedTiming,s.takeoffSpeed);
+    const entryDelta=naturalPitch-s.flightEntryPitch;
+    s.flightEntryPitch=naturalPitch;
+    const precision=mix(.52,1,smooth(balance.half,12,Math.abs(s.pitch-balance.center)));
+    const pitchRate=mix(13,60,smooth(.02,.24,s.pitchHeld))*precision;
     const tiltRate=manual?0:tiltSteering(dt);
-    s.pitch=clamp(s.pitch+(control*pitchRate+tiltRate)*dt+s.mousePitch+windPitchChange(s,gust,age,dt),-14,34);
+    s.pitch=clamp(s.pitch+entryDelta+(control*pitchRate+tiltRate)*dt+s.mousePitch+windPitchChange(s,gust,age,dt),-14,34);
     const fold=1-smooth(idealFlightPitch,openFlightPitch,s.pitch);
     s.armFold=mix(s.armFold||0,fold,1-Math.exp(-dt/.075));
     s.mousePitch=0;
-    const error=glideError(s.pitch);
+    const error=glideError(s.pitch,balance);
     const postureWeight=smooth(takeoffExtensionTime,.64,age);
     s.flightError+=Math.abs(error)*postureWeight*dt;
     s.flightWind=(s.flightWind||0)+s.wind*dt;
@@ -993,10 +1010,13 @@ function simulate(stepSize) {
     const incidence=(s.skiPitch-path)*180/Math.PI;
     const skis=skiAerodynamics(incidence,trim);
     const skiWeight=smooth(.17,.68,age);
+    const lean=(s.pitch-balance.center)/balance.half;
+    const efficientLean=1-smooth(.25,1.5,Math.abs(lean+.35));
+    const postureLift=1+skiWeight*(.017*efficientLean-.059*smooth(.0,1.35,lean));
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight);
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift;
     const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight);
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
@@ -1028,7 +1048,7 @@ function simulate(stepSize) {
       const telemark=s.landingStyle==='telemark'&&lead!==null;
       s.landingLead=lead;
       s.landingQuality=telemark?landingQuality(lead):0;
-      const hard=closing>17||Math.abs(s.pitch-idealFlightPitch)>23||
+      const hard=closing>17||Math.abs(s.pitch-balance.center)>22.5||
         (telemark&&lead<.045&&closing>11.5);
       s.landing=hard?'Upadek':s.landingQuality>0?'Telemark':'Lądowanie obunóż';
       s.crowdRecord=!hard&&s.distance>best;
@@ -2058,12 +2078,13 @@ function updateReplayMarkers() {
   let worst=null,worstError=0;
   if(!replay.clips) for(const frame of recording.frames) {
     if(frame.state!=='flight'||frame.tick<s.flightStart+.45||frame.tick>s.outStart-.28) continue;
-    const error=Math.abs(frame.pitch-idealFlightPitch);
+    const {center,half}=flightBalance(frame);
+    const error=Math.max(0,Math.abs(frame.pitch-center)-half);
     if(error>worstError) {worst=frame.tick;worstError=error;}
   }
   replay.errorAt=worst;
   $('replay-error').hidden=worst===null;
-  $('replay-error').title=worst===null?'':`Największe odchylenie pochylenia: ${num(worstError)}°`;
+  $('replay-error').title=worst===null?'':`Największe odchylenie poza strefą lotu: ${num(worstError)}°`;
 }
 function seekReplayMoment(landing) {
   const clips=replay?.clips;
@@ -2099,8 +2120,13 @@ function updateHUD() {
     if($('start-seconds').textContent!==text) $('start-seconds').textContent=text;
   } else if(s.state==='flight') {
     const age=s.tick-s.flightStart;
-    const error=s.pitch-idealFlightPitch;
-    $('pointer').style.left=`${clamp(50+error*flightTrackPercentPerDegree,0,100)}%`;
+    const {center,half}=flightBalance(s);
+    const error=s.pitch-center;
+    const position=pitch=>clamp(50+(pitch-idealFlightPitch)*flightTrackPercentPerDegree,0,100);
+    const left=position(center-half),right=position(center+half);
+    $('zone').style.left=`${left}%`;
+    $('zone').style.width=`${right-left}%`;
+    $('pointer').style.left=`${position(s.pitch)}%`;
     const inWindow=canLand&&s.landCountdown<=telemarkEarly&&s.landCountdown>=telemarkLate;
     $('telemark-track').hidden=!canLand;
     if(canLand) $('telemark-marker').style.left=`${landingProgress(s.landCountdown)}%`;
@@ -2108,13 +2134,15 @@ function updateHUD() {
       s.telemarkPulse=true;
       if(controls.vibration&&window.matchMedia?.('(any-pointer: coarse)').matches) window.navigator?.vibrate?.(28);
     }
-    const text=s.landingTime!==null?'Lądowanie zarejestrowane':inWindow?'Teraz! Naciśnij spację, by zrobić telemark.':'↑ lub ↓ koryguje pozycję w locie.';
+    const text=s.landingTime!==null?'Lądowanie zarejestrowane':
+      inWindow?'Teraz! Naciśnij spację, by zrobić telemark.':
+      age<.52?'Skoczek układa się do lotu.':'Koryguj pozycję, gdy znacznik wychodzi poza zieloną strefę.';
     if($('instruction').textContent!==text) $('instruction').textContent=text;
-    const cue=inWindow?'land':!canLand&&age>=takeoffExtensionTime&&Math.abs(error)<=goodFlightPitch?'glide':'';
+    const cue=inWindow?'land':!canLand&&age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
     const hint=inWindow?'Telemark teraz':canLand?(s.landCountdown>telemarkEarly?'Przygotuj telemark':'Ląduj teraz'):
-      s.landingTime!==null?'Lądowanie przygotowane':age<takeoffExtensionTime?'Wybicie':
-      error>goodFlightPitch?'Złóż sylwetkę ↓':error< -goodFlightPitch?'Unieś sylwetkę ↑':'Pozycja nośna';
+      s.landingTime!==null?'Lądowanie przygotowane':age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
+      error>half?'Złóż sylwetkę ↓':error< -half?'Unieś sylwetkę ↑':'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
 }
@@ -2191,7 +2219,7 @@ function enableFlightAudio() {
       claps.connect(clapFilter);clapFilter.connect(applause);applause.connect(context.destination);
       claps.start();
       flightAudio={context,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
-        crowdLevel:0,clapLevel:0,active:false,lastPitch:null};
+        crowdLevel:0,clapLevel:0,active:false,turbulence:0};
     }
     if(flightAudio.context.state==='suspended') flightAudio.context.resume().catch(()=>{});
   } catch {}
@@ -2227,12 +2255,12 @@ function updateFlightAudio(actor,playing) {
   }
   const active=controls.sound&&playing&&actor.state==='flight'&&actor.tick-actor.flightStart>=takeoffExtensionTime;
   if(!active&&!flightAudio.active) return;
-  const pitch=active?actor.pitch:null;
-  if(active===flightAudio.active&&pitch===flightAudio.lastPitch) return;
-  const turbulence=active?smooth(goodFlightPitch,16,Math.abs(pitch-idealFlightPitch)):0;
+  const balance=active?flightBalance(actor):null;
+  const turbulence=active?smooth(balance.half,16,Math.abs(actor.pitch-balance.center)):0;
+  if(active===flightAudio.active&&turbulence===flightAudio.turbulence) return;
   filter.frequency.setTargetAtTime(mix(580,1400,turbulence),context.currentTime,.075);
   gain.gain.setTargetAtTime(active?mix(.060,.097,turbulence):0,context.currentTime,.10);
-  flightAudio.active=active;flightAudio.lastPitch=pitch;
+  flightAudio.active=active;flightAudio.turbulence=turbulence;
 }
 document.addEventListener?.('visibilitychange',()=>{
   if(document.hidden) updateFlightAudio(s,false);
@@ -4088,7 +4116,8 @@ function airPose(actor) {
   const skiAngle=actor.skiPitch??mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),
     clamp(relativePath+incidence,-.54,.36),smooth(.055,.44,age));
   const motion=smooth(.055,.44,age)*(1-prepare);
-  const wobble=mix(.32,1,smooth(goodFlightPitch,13,Math.abs(actor.pitch-idealFlightPitch)));
+  const balance=flightBalance(actor);
+  const wobble=mix(.32,1,smooth(balance.half,13,Math.abs(actor.pitch-balance.center)));
   const pose=blendPose(air,preparedLandingPose(actor),prepare);
   return {...pose,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,angle:mix(skiAngle,slopeAngle,prepare),motion,gust,age,wobble};
 }
@@ -5273,12 +5302,12 @@ function controlsPanel() {
     <details class="control-guide"><summary>Jak grać?</summary>
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
     <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
-    <li>Po wybiciu złóż sylwetkę klawiszem <kbd>↓</kbd> lub ruchem myszy w dół przy domyślnym ustawieniu. Klawisz <kbd>↑</kbd> unosi sylwetkę. Gdy podmuch przesunie znacznik, wróć do środka skali krótką korektą.</li>
+    <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>↓</kbd> pogłębia pochylenie, a <kbd>↑</kbd> unosi sylwetkę. Możesz też korygować pozycję myszą. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
     <li>Gdy pojawi się „Ląduj teraz”, użyj <kbd>Spacja</kbd> lub jednego przycisku myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
     <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok.</p>
     <div class="mobile-guide">
       <ol><li>Dotknij „Start”, a na końcu progu dotknij „Wybij”.</li>
-      <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik znajdzie się w środku. Powtórz korektę, gdy podmuch przesunie znacznik.</li>
+      <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
       <li>Gdy pojawi się „Ląduj teraz”, wybierz „Telemark” lub „Obunóż”.</li></ol>
     </div></details>
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>

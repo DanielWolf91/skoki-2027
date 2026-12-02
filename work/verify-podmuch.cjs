@@ -30,7 +30,7 @@ function steerFlight() {
   if(error<-.4) down.add('up');
 }
 function run(wind,timed,land,pitch,delay) {
-  init(wind); start();action();
+  down.clear();init(wind);start();action();
   let pressed=false;
   for(let i=0;i<3500 && s.state!=='result';i++) {
     if(timed && s.state==='inrun' && secondsToLip(s)<=step && s.takeoffX===undefined) action();
@@ -62,7 +62,8 @@ assert(neutral.height>3&&neutral.height<8,'Skoczek powinien lecieć kilka metró
 assert(head.distance>neutral.distance && neutral.distance>tail.distance);
 assert(missed.distance<neutral.distance-10);
 assert.equal(unstable.landing,'Upadek');
-assert(neutral.distance>passive.distance+12,'Ułożenie sylwetki powinno wyraźnie wydłużać lot');
+assert(passive.distance>115&&neutral.distance>passive.distance+3&&neutral.distance<passive.distance+15,
+  'Poprawne wybicie powinno dawać stabilny lot z przewagą precyzyjnej korekty.');
 assert(scenarios.every(run=>run.finalSpeed===0&&run.finalX<232));
 assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
@@ -90,8 +91,9 @@ assert(vm.runInContext(`
 assert(vm.runInContext(`
   const grade = lead=>judgeJump({flightError:0,flightLength:4,landingImpact:6,
     landing:'Telemark',landingQuality:landingQuality(lead)}).points;
-  glideError(idealFlightPitch)===0&&glideError(idealFlightPitch+4)<.07
-    &&glideError(openFlightPitch)>.8&&landingQuality(.36)===1
+  const balance=flightBalance({tick:2,flightStart:0,vx:25});
+  glideError(balance.center,balance)===0&&glideError(balance.center+balance.half+.5,balance)<.07
+    &&glideError(openFlightPitch,balance)>.8&&landingQuality(.36)===1
     &&landingQuality(.03)===0&&landingQuality(.65)===0
     &&grade(.3)>grade(.09)&&grade(.3)>grade(.51);
 `,context),'Łagodna korekta w centrum skali i stopniowane noty za telemark');
@@ -102,31 +104,38 @@ while(s.state==='inrun') {
   simulate(step);
 }
 updateHUD();
-const openMarker=$('pointer').style.left;
-while(s.tick-s.flightStart<.55) simulate(step);
-updateHUD();
-const waitsForInput=s.pitch===openFlightPitch&&$('pointer').style.left===openMarker
-  &&airPose(s).spread>.12&&airPose(s).spread<.14;
-while(s.pitch>idealFlightPitch) {
-  down.add('down');
+const openMarker=parseFloat($('pointer').style.left);
+const earlyWidth=parseFloat($('zone').style.width);
+let previous=s.pitch,maxChange=0;
+while(s.tick-s.flightStart<.94) {
   simulate(step);
+  maxChange=Math.max(maxChange,Math.abs(s.pitch-previous));
+  previous=s.pitch;
 }
-down.delete('down');
-const chosenPitch=s.pitch;
-for(let i=0;i<36;i++) simulate(step);
 updateHUD();
-waitsForInput&&s.pitch===chosenPitch&&Math.abs(chosenPitch-idealFlightPitch)<.4
-  &&airPose(s).spread>.17&&$('phase').textContent==='Pozycja nośna';
-`,context),'W ciszy skoczek czeka na sterowanie i utrzymuje wybraną pozycję');
+const landedInZone=Math.abs(s.pitch-flightBalance(s).center)<flightBalance(s).half;
+const settles=landedInZone&&parseFloat($('pointer').style.left)<openMarker&&maxChange<.35
+  &&parseFloat($('zone').style.width)<earlyWidth&&airPose(s).spread>.17;
+down.add('down');simulate(step);down.delete('down');
+const chosenPitch=s.pitch;
+for(let i=0;i<24;i++) simulate(step);
+updateHUD();
+settles&&s.pitch===chosenPitch&&$('phase').textContent==='Pozycja nośna';
+`,context),'Skoczek płynnie wchodzi w lot i zachowuje ręczną korektę');
 assert(vm.runInContext(`(()=>{
-  s.pitch=idealFlightPitch+2.5;
+  const {center,half}=flightBalance(s);
+  s.pitch=center+half-.001;
   updateHUD();
-  const atEdge=$('pointer').style.left==='55%'&&$('hud').dataset.cue==='glide';
-  s.pitch=idealFlightPitch+2.75;
+  const closeToEdge=Math.abs(parseFloat($('pointer').style.left)-
+    (parseFloat($('zone').style.left)+parseFloat($('zone').style.width)))<.003;
+  const atEdge=$('hud').dataset.cue==='glide';
+  s.pitch=center+half+.1;
   updateHUD();
-  return atEdge&&$('zone').style.left==='45%'&&$('zone').style.width==='10%'&&
+  const slow=flightBalance({...s,vx:19,vy:0});
+  const fast=flightBalance({...s,vx:32,vy:0});
+  return atEdge&&closeToEdge&&fast.half<slow.half&&fast.center<slow.center&&
     $('hud').dataset.cue===''&&$('phase').textContent==='Złóż sylwetkę ↓';
-})()`,context),'Zielona strefa i komunikat używają tej samej granicy ±2,5°');
+})()`,context),'Wskaźnik używa tych samych granic co symulacja, a strefa zmienia się z prędkością');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();
@@ -134,7 +143,10 @@ const gustTests=vm.runInContext(`(()=>{
       if(secondsToLip(s)<=step) action();
       simulate(step);
     }
+    while(s.state==='flight'&&s.tick-s.flightStart<.92) simulate(step);
     s.pitch=idealFlightPitch;
+    s.windPitch=0;
+    recordFrame();
     let peak=0,largestStep=0,adjustments=0,peakTick=s.tick;
     while(s.state==='flight'&&s.tick-s.flightStart<3.6) {
       const before=s.pitch;
@@ -155,7 +167,7 @@ const [calmFlight,weakGust,strongGust,counteredGust]=gustTests;
 console.log('Wychylenie wiatru i kontra myszą:',gustTests);
 assert.equal(calmFlight.peak,0);
 assert(weakGust.peak>.2&&weakGust.peak<1);
-assert(strongGust.peak>2.5&&strongGust.peak<2.9&&strongGust.largestStep<.13);
+assert(strongGust.peak>2.4&&strongGust.peak<=2.9&&strongGust.largestStep<.13);
 assert.equal(strongGust.peak,strongGust.replayError);
 assert(counteredGust.adjustments>0&&counteredGust.peak<1.2);
 const cameras=vm.runInContext(`
@@ -810,9 +822,9 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   simulate(step);
   const lowered=s.pitch<pitch;
   $('lower').events.pointercancel(press);
-  const released=s.pitch;
+  const released=s.pitch-s.flightEntryPitch;
   simulate(step);
-  const sensitiveRelease=s.pitch===released;
+  const sensitiveRelease=Math.abs(s.pitch-s.flightEntryPitch-released)<1e-8;
   while(s.state==='flight'&&!s.landHint) {steerFlight();simulate(step);}
   updateHUD();
   const cue=$('phase').textContent==='Telemark teraz'&&!$('telemark-track').hidden&&$('touch').dataset.cue==='land';
@@ -878,3 +890,29 @@ if (process.argv.includes('--render')) {
     fs.writeFileSync(`work/podmuch-camera-${i+1}.png`,render(shot,1100,630));
   }
 }
+const flyingBalance=vm.runInContext(`
+  prepareHill(starterHills.find(hill=>hill.id==='planica'));
+  const flyingPassive=run(0,true,true,null);
+  const flyingControlled=run(0,true,true);
+  [flyingPassive,flyingControlled];
+`,context);
+assert(flyingBalance.every(jump=>jump.landing==='Telemark')&&
+  flyingBalance[0].distance>185&&flyingBalance[1].distance>flyingBalance[0].distance+3&&
+  flyingBalance[1].distance<flyingBalance[0].distance+20,'Stabilny lot bez korekty także na mamucie');
+assert(vm.runInContext(`(()=>{
+  down.clear();prepareHill(zakopane);init(0);start();action();
+  while(s.state==='inrun') {
+    if(secondsToLip(s)<=step) action();
+    simulate(step);
+  }
+  while(s.tick-s.flightStart<1.0) simulate(step);
+  const before=s.pitch;
+  down.add('down');
+  simulate(step);
+  const tap=before-s.pitch;
+  for(let i=0;i<46;i++) simulate(step);
+  down.delete('down');
+  const held=before-s.pitch;
+  const balance=flightBalance(s);
+  return tap>0&&tap<.45&&held>tap*12&&glideError(s.pitch,balance)>0;
+})()`,context),'Krótkie naciśnięcie daje małą korektę, przytrzymanie pozwala wyjść poza strefę');
