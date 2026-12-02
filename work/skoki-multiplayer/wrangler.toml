@@ -4,3 +4,4 @@ compatibility_date = "2026-12-02"
 
 [vars]
 GAME_ORIGINS = "https://danielwolf91.github.io"
+GITHUB_REPOSITORY = "DanielWolf91/skoki-2027-rooms"
