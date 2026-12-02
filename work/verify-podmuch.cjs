@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const html = fs.readFileSync('work/podmuch/dist/index.html','utf8');
 const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
 assert.doesNotMatch(html,/telemark-track|Ląduj teraz|telemark-vibration/);
-assert.match(html,/#hud\[data-phase="flight"\] \.track\{width:50%/);
+assert.match(html,/id="flight-arc"[^]*M7 6 Q80 34 153 6/);
+assert.doesNotMatch(html,/id="track"/);
 const elements = new Map();
 const gradient = {addColorStop(){}};
 const snowLines=[];
@@ -12,7 +13,7 @@ const draw = new Proxy({}, {get:(_, key)=>key.startsWith('create')?()=>gradient:
 const document = {activeElement:null,querySelector:()=>document.getElementById('stage'),createElement:()=>({setAttribute(){},addEventListener(){},getContext:()=>null}),getElementById(id){
   if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>id==='snow-screen'?{
     clearRect(){snowLines.length=0;},beginPath(){},moveTo(x,y){snowLines.push([x,y]);},lineTo(){},stroke(){},setTransform(){}
-  }:draw,style:{},dataset:{},events:{},classList:{toggle(){}},addEventListener(event,listener){this.events[event]=listener;},showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},append(){},focus(){},setPointerCapture(id){this.captured=id;}});
+  }:draw,style:{},dataset:{},events:{},attrs:{},setAttribute(key,value){this.attrs[key]=String(value);},classList:{toggle(){}},addEventListener(event,listener){this.events[event]=listener;},showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},append(){},focus(){},setPointerCapture(id){this.captured=id;}});
   return elements.get(id);
 }};
 const storage=new Map();
@@ -122,8 +123,7 @@ while(s.state==='inrun') {
   simulate(step);
 }
 updateHUD();
-const openMarker=parseFloat($('pointer').style.left);
-const earlyWidth=parseFloat($('zone').style.width);
+const openArc=flightArcReading(s);
 let previous=s.pitch,maxChange=0;
 while(s.tick-s.flightStart<.94) {
   simulate(step);
@@ -132,8 +132,9 @@ while(s.tick-s.flightStart<.94) {
 }
 updateHUD();
 const landedInZone=Math.abs(s.pitch-flightBalance(s).center)<flightBalance(s).half;
-const settles=landedInZone&&parseFloat($('pointer').style.left)<openMarker&&maxChange<.35
-  &&parseFloat($('zone').style.width)<earlyWidth&&airPose(s).spread>.17;
+const glide=flightArcReading(s);
+const settles=landedInZone&&glide.marker<openArc.marker&&maxChange<.35
+  &&glide.right-glide.left<openArc.right-openArc.left&&airPose(s).spread>.17;
 down.add('down');simulate(step);down.delete('down');
 const chosenPitch=s.pitch;
 for(let i=0;i<24;i++) simulate(step);
@@ -144,8 +145,8 @@ assert(vm.runInContext(`(()=>{
   const {center,half}=flightBalance(s);
   s.pitch=center+half-.001;
   updateHUD();
-  const closeToEdge=Math.abs(parseFloat($('pointer').style.left)-
-    (parseFloat($('zone').style.left)+parseFloat($('zone').style.width)))<.003;
+  const arc=flightArcReading(s);
+  const closeToEdge=Math.abs(arc.marker-arc.right)<.00003;
   const atEdge=$('hud').dataset.cue==='glide';
   s.pitch=center+half+.1;
   updateHUD();
@@ -154,6 +155,29 @@ assert(vm.runInContext(`(()=>{
   return atEdge&&closeToEdge&&fast.half<slow.half&&fast.center<slow.center&&
     $('hud').dataset.cue===''&&$('phase').textContent==='Złóż sylwetkę ↓';
 })()`,context),'Wskaźnik używa tych samych granic co symulacja, a strefa zmienia się z prędkością');
+assert(vm.runInContext(`(() => {
+  const size=[width,height];
+  width=390;height=740;
+  const view={eye:[0,0,0],right:[1,0,0],up:[0,1,0],forward:[0,0,1],
+    centerX:195,centerY:300,focal:280};
+  const skis=[[-1,0,10],[1,0,10]];
+  const balance=flightBalance(s);
+  const arc=$('flight-arc'),marker=$('flight-arc-marker');
+  renderFlightArc({...s,pitch:balance.center},skis,view,step);
+  const start=+marker.attrs.cx;
+  const next={...s,pitch:balance.center+9};
+  renderFlightArc(next,skis,view,step);
+  const partial=+marker.attrs.cx;
+  renderFlightArc(next,skis,view,.22);
+  const running=arc.dataset.side==='right'&&partial>start&&partial<+marker.attrs.cx
+    &&arc.style.transform.includes(',308px,')&&arc.style.width==='92px';
+  renderFlightArc(next,skis.map(([x,y,z])=>[x+20,y,z]),view,step);
+  const offscreen=arc.dataset.side===undefined;
+  renderFlightArc(next,skis,view,step);
+  setPhase('outrun');
+  [width,height]=size;
+  return running&&offscreen&&arc.dataset.side===undefined;
+})()`,context),'Łuk śledzi narty, wygładza pochylenie i znika po kontakcie');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();
@@ -504,7 +528,7 @@ assert.equal(el('stage').dataset.broadcast,'start');
 assert.equal(el('start-flag').dataset.flag,'POL');
 assert.equal(el('hud').dataset.phase,'waiting');
 assert.equal(el('takeoff-result').hidden,true);
-assert.equal(el('track').hidden,true);
+assert.equal(el('flight-arc').dataset.side,undefined);
 vm.runInContext('frame(5000)',context);
 assert.equal(el('start-seconds').textContent,'7 s');
 assert(vm.runInContext("s.state==='waiting'&&s.x===initialX&&s.v===0&&s.wind!==s.baseWind",context));
@@ -521,7 +545,7 @@ el('start').events.click();
 stage.events.mousedown({button:0,buttons:1,target:canvas});
 assert.equal(vm.runInContext('s.state',context),'inrun');
 assert.equal(el('hud').dataset.phase,'inrun');
-assert.equal(el('track').hidden,true);
+assert.equal(el('flight-arc').dataset.side,undefined);
 vm.runInContext("while(secondsToLip(s)>step) simulate(step)",context);
 stage.events.mousedown({button:0,buttons:1,target:canvas});
 assert.equal(vm.runInContext('s.timing',context),.5);
@@ -848,11 +872,11 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const availableInFlight=!$('action').disabled&&!$('land-both').disabled;
   while(s.state==='flight'&&!(s.landCountdown<=.30)) {steerFlight();simulate(step);}
   updateHUD();
-  const noCue=!$('track').hidden&&$('hud').dataset.cue!=='land'&&$('touch').dataset.cue===undefined
+  const noCue=$('hud').dataset.cue!=='land'&&$('touch').dataset.cue===undefined
     &&!$('action').disabled&&!$('land-both').disabled;
   tap(style==='both'?'land-both':'action');
   updateHUD();
-  return {style,visibleOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,availableInFlight,noCue,confirmed:$('action').disabled&&!$('track').hidden,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
+  return {style,visibleOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,availableInFlight,noCue,confirmed:$('action').disabled,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
 })`,context);
 assert(touches.every(t=>t.visibleOnGate&&t.visibleOnStart&&t.runUnchanged&&t.heldAcrossLip&&t.lowered&&t.sensitiveRelease&&t.availableInFlight&&t.noCue&&t.confirmed&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
   JSON.stringify(touches));
