@@ -28,15 +28,6 @@ Otwórz `work/podmuch/Podmuch-built.html` w przeglądarce, aby sprawdzić zbudow
 
 ## Pokoje multiplayer
 
-Gra korzysta z endpointu `/api/rooms` osobnego Cloudflare Workera. Stan pokoju to plik `rooms/<kod>.json` w repozytorium wyników. GitHub Pages wczytuje publiczny adres API z `multiplayer-config.json`. Puste pole `api` oznacza, że serwer pokoi nie został jeszcze podłączony.
+Gra korzysta z endpointu `/api/rooms` serwera w Sites. Adres API jest zapisany w `multiplayer-config.json`, publikowanym razem z grą na GitHub Pages. Stan pokoju i wyniki przechowuje baza D1, a kod pokoju i token gracza kontrolują dostęp.
 
-Repozytorium wyników `DanielWolf91/skoki-2027-rooms` jest ustawione jako `GITHUB_REPOSITORY` w konfiguracji Workera. Użyj tokenu GitHuba z dostępem **Contents: Read and write** tylko do tego repozytorium. Token dodaj jako sekret `GITHUB_TOKEN` w panelu Cloudflare lub przez Wrangler. Po autoryzacji Cloudflare w katalogu `work/skoki-multiplayer` uruchom:
-
-```sh
-npx wrangler secret put GITHUB_TOKEN
-npx wrangler deploy
-```
-
-W `multiplayer-config.json` wpisz pełny adres wdrożonego Workera kończący się na `/api/rooms` i opublikuj plik na GitHub Pages. Zmienna `GAME_ORIGINS` w konfiguracji Workera określa dozwolone adresy strony gry.
-
-Test `node work/skoki-multiplayer/verify.mjs` sprawdza Worker z atrapą API GitHuba. Pokoje są przeznaczone do gry ze znajomymi. Worker pilnuje kolejności i sprawdza format wyniku, a fizyka i noty są liczone w przeglądarce gracza.
+Kod serwera dla Sites jest w `work/skoki-multiplayer/sites-worker.mjs`, a schemat bazy w katalogu `work/skoki-multiplayer/drizzle`. Opcjonalny adapter zapisu plików do repozytorium pozostaje w `worker.mjs`. Testy `npm test` sprawdzają oba adaptery i reguły kolejki. Pokoje służą do gry ze znajomymi. Serwer pilnuje kolejności, a fizyka i noty są liczone w przeglądarce gracza.
