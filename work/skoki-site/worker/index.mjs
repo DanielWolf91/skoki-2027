@@ -1,6 +1,7 @@
 const recordKey = /^podmuch-record-[a-z0-9-]{1,100}$/;
 const preferenceKeys = new Set([
-  'podmuch-hills-v1', 'podmuch-athlete-v1', 'podmuch-controls-v1', 'podmuch-conditions', 'podmuch-camera'
+  'podmuch-hills-v1', 'podmuch-athlete-v1', 'podmuch-controls-v1', 'podmuch-conditions', 'podmuch-camera',
+  'podmuch-camera-views', 'podmuch-camera-favorite'
 ]);
 const noCache = {'Cache-Control':'private, no-store'};
 const json = (payload, status=200) => Response.json(payload, {status, headers:noCache});

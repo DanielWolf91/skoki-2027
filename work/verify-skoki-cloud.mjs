@@ -38,7 +38,9 @@ async function load(user) {
   assert(!snapshot.includes('<'),'Embedded values must not break out of the script');
   return JSON.parse(snapshot);
 }
-const settings={'podmuch-record-zakopane':131.5,'podmuch-athlete-v1':{name:'</script>'},'podmuch-camera':{quality:0}};
+const settings={'podmuch-record-zakopane':131.5,'podmuch-athlete-v1':{name:'</script>'},'podmuch-camera':{quality:0},
+  'podmuch-camera-views':{7:{zoom:118,height:2,angle:-21}},
+  'podmuch-camera-favorite':{view:7,zoom:118,height:2,angle:-21}};
 assert.equal((await put('',settings)).status,401);
 assert.equal((await put('one',settings,'https://other.example')).status,403);
 assert.equal((await put('one',{'unknown':true})).status,400);
@@ -48,4 +50,6 @@ assert.deepEqual(await load('one'),settings);
 assert.deepEqual(await load('two'),{});
 assert.equal((await put('one',{'podmuch-record-zakopane':140})).status,200);
 assert.equal((await load('one'))['podmuch-record-zakopane'],140);
+assert.equal((await put('one',{'podmuch-camera-favorite':{}})).status,200);
+assert.deepEqual((await load('one'))['podmuch-camera-favorite'],{});
 console.log('Zapisy według konta, ponowne wczytanie ustawień, najwyższy rekord i kontrola dostępu.');

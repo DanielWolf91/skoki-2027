@@ -772,7 +772,12 @@ function start(stamp=null) {
       return;
     }
   }
-  if(cameraSettings.view===6) useCamera(jumpingView);
+  const favorite=favoriteCamera();
+  if(favorite) {
+    if(cameraSettings.view!==favorite.view||cameraPresetFields.some(key=>cameraSettings[key]!==favorite[key])) {
+      useCamera(favorite.view,favorite);
+    }
+  } else if(cameraSettings.view===6) useCamera(jumpingView);
   $('intro').hidden=true;
   cameraReset=true;
   $('hud').hidden=false;
@@ -2385,13 +2390,23 @@ try {
   if(typeof saved?.adaptive==='boolean') cameraSettings.adaptive=saved.adaptive;
 } catch {}
 const cameraPresetFields=['zoom','height','angle'];
+const favoriteCameraKey='podmuch-camera-favorite';
+function cameraPreset(value) {
+  if(!value||!cameraPresetFields.every(key=>Number.isFinite(value[key]))) return null;
+  return {zoom:clamp(value.zoom,minZoom,maxZoom),height:clamp(value.height,-6,12),angle:clamp(value.angle,-180,180)};
+}
+function favoriteCamera() {
+  const saved=stored(favoriteCameraKey,null);
+  if(!Number.isInteger(saved?.view)||saved.view<0||saved.view>=cameraNames.length||saved.view===6) return null;
+  const preset=cameraPreset(saved);
+  return preset?{view:saved.view,...preset}:null;
+}
+Object.assign(cameraSettings,favoriteCamera());
 const savedPresets=stored('podmuch-camera-views',{});
 const cameraPresets={};
 for(let i=0;i<cameraNames.length;i++) {
-  const preset=savedPresets?.[i];
-  if(preset&&cameraPresetFields.every(key=>Number.isFinite(preset[key]))) {
-    cameraPresets[i]={zoom:clamp(preset.zoom,minZoom,maxZoom),height:clamp(preset.height,-6,12),angle:clamp(preset.angle,-180,180)};
-  }
+  const preset=cameraPreset(savedPresets?.[i]);
+  if(preset) cameraPresets[i]=preset;
 }
 let jumpingView=cameraSettings.view===6?0:cameraSettings.view;
 function saveCamera() {
@@ -2403,12 +2418,12 @@ const wrapAngle=angle=>((angle+180)%360+360)%360-180;
 function rotateCamera(delta) {
   cameraSettings.angle=wrapAngle(cameraSettings.angle+delta);
 }
-function useCamera(index) {
+function useCamera(index,preset=null) {
   if(index!==6) jumpingView=index;
-  if(index!==cameraSettings.view) {
+  if(index!==cameraSettings.view||preset) {
     cameraPresets[cameraSettings.view]=Object.fromEntries(cameraPresetFields.map(key=>[key,cameraSettings[key]]));
-    const preset=cameraPresets[index]??cameraDefaults;
-    for(const key of cameraPresetFields) cameraSettings[key]=preset[key];
+    const framing=preset??cameraPresets[index]??cameraDefaults;
+    for(const key of cameraPresetFields) cameraSettings[key]=framing[key];
   }
   cameraSettings.view=index;
   $('menu-camera-name').textContent=cameraNames[index];
@@ -5419,7 +5434,7 @@ function recordsPanel() {
     row.append(name,distance);
     $('record-hills').append(row);
   }
-  const preferences=['podmuch-active-hill','podmuch-hills-v1','podmuch-athlete-v1','podmuch-controls-v1','podmuch-conditions','podmuch-camera'];
+  const preferences=['podmuch-active-hill','podmuch-hills-v1','podmuch-athlete-v1','podmuch-controls-v1','podmuch-conditions','podmuch-camera',favoriteCameraKey];
   $('export-saves').addEventListener('click',()=>{
     const values={};
     for(const key of preferences) {
@@ -5615,7 +5630,10 @@ function settingsPanel(refresh=false) {
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
-    selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+'<button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>'+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
+    selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
+    <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
+    <p class="setting-note" id="camera-favorite-status" role="status"></p>
+    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
     `<div class="settings-row"><label for="adaptive-scale">Automatyczna skala 3D</label><input type="checkbox" id="adaptive-scale" aria-describedby="adaptive-scale-note" ${cameraSettings.adaptive?'checked':''}></div>
     <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil Płynność wyłącza cienie.</p>
     <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
@@ -5628,8 +5646,30 @@ function settingsPanel(refresh=false) {
     }
     $('panel-body').scrollTop=0;
   });
+  function updateFavoriteControls(message='') {
+    const favorite=favoriteCamera();
+    const resultsView=cameraSettings.view===6;
+    $('camera-favorite-save').disabled=resultsView;
+    $('camera-favorite-clear').hidden=!favorite;
+    $('camera-favorite-status').textContent=message||(resultsView?'Wybierz kamerę skoku, aby zapisać ją jako ulubioną.':
+      favorite?`Ulubiona kamera · ${cameraNames[favorite.view]}`:'Ulubiona kamera włączy się przy następnym skoku.');
+  }
+  updateFavoriteControls();
+  $('camera-favorite-save').addEventListener('click',()=>{
+    const {view}=cameraSettings;
+    if(view===6) return;
+    const saved=remember(favoriteCameraKey,{view,...cameraPreset(cameraSettings)});
+    updateFavoriteControls(saved?`Zapisano ulubioną kamerę · ${cameraNames[view]}`:'Przeglądarka nie pozwoliła zapisać kamery.');
+  });
+  $('camera-favorite-clear').addEventListener('click',()=>{
+    const cleared=remember(favoriteCameraKey,{});
+    updateFavoriteControls(cleared?'Usunięto ulubioną kamerę.':'Przeglądarka nie pozwoliła usunąć zapisu.');
+    if(cleared&&!$('camera-favorite-save').disabled) $('camera-favorite-save').focus();
+    else if(cleared) $('view').focus();
+  });
   $('view').addEventListener('change',e=>{
     useCamera(Number(e.target.value));
+    updateFavoriteControls();
     for(const [id,,,,unit] of sliders) {
       $(id).value=String(cameraSettings[id]);
       $(id+'-value').value=String(cameraSettings[id])+unit;
@@ -5646,6 +5686,7 @@ function settingsPanel(refresh=false) {
     saveCamera();
   });
   $('camera-defaults').addEventListener('click',()=>{
+    if(favoriteCamera()) remember(favoriteCameraKey,{});
     for(const key of Object.keys(cameraPresets)) delete cameraPresets[key];
     cameraSettings={...cameraDefaults};
     useCamera(cameraDefaults.view);
