@@ -11,6 +11,10 @@ const careerCode=esbuild.buildSync({
   entryPoints:[path.join(root,'career.mjs')],bundle:true,minify:true,globalName:'PodmuchCareer',
   format:'iife',target:'es2020',charset:'utf8',write:false
 }).outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
+const multiplayerCode=esbuild.buildSync({
+  entryPoints:[path.join(root,'multiplayer.mjs')],bundle:true,minify:true,globalName:'PodmuchMultiplayer',
+  format:'iife',target:'es2020',charset:'utf8',write:false
+}).outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const careerImage=fs.readFileSync(path.join(root,'career-hill.webp')).toString('base64');
 const careerStyle=fs.readFileSync(path.join(root,'career.css'),'utf8');
 const packed=esbuild.buildSync({
@@ -31,6 +35,7 @@ const mountainDiffuse=fs.readFileSync(path.join(root,'mountain-diffuse.webp')).t
 const logo=name=>fs.readFileSync(path.join(root,name),'utf8').trim();
 const html=markup.replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n${careerStyle}</style>`)
   .replace('<!-- PODMUCH_CAREER -->',()=>`<script id="podmuch-career">${careerCode}</script>`)
+  .replace('<!-- PODMUCH_MULTIPLAYER -->',()=>`<script id="podmuch-multiplayer">${multiplayerCode}</script>`)
   .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
 fs.writeFileSync(path.join(root,'Podmuch-built.html'),html);
 console.log(`${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB, jeden plik offline`);

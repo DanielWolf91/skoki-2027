@@ -196,6 +196,8 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #camera:hover{background:#e6fbf6}
 body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel){visibility:hidden}
 body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
+#panel[data-kind="online"] #online-standings td:first-child{overflow-wrap:anywhere}
+#panel[data-kind="online"] #online-link,#panel[data-kind="online"] #online-code{min-width:0}
 #panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(345px,43vw);max-height:calc(100dvh - 24px);overflow:hidden}
 #panel[data-kind="camera"][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #panel[data-kind="camera"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
@@ -337,6 +339,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
     <button id="menu-career" type="button" hidden>Kariera</button>
+    <button id="menu-online" type="button">Multiplayer · pokój na kod</button>
     <fieldset class="mode-setup menu-section" id="game-mode"><legend>Szybka gra</legend>
       <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span><button id="menu-hill" type="button">Zmień skocznię</button></div>
       <div class="mode-grid">
@@ -5843,6 +5846,22 @@ window.PodmuchInsertLogo={"width":290,"height":128,"color":"#0171b7","points":[[
       ${g("Usuń zapis kariery","delete-career")}</div>`):null,E=`<div class="career-shell"><header class="career-top"><strong>KARIERA SKOCZKA</strong>${g("Menu gry","close")}</header>
       <p class="career-notice" role="status">${T(k)}</p>${j??z}</div>`,q=document.activeElement?.dataset,_=["tab","section"].includes(q?.command)?0:c.scrollTop;if(c.open&&c.dataset.kind==="career"){s.innerHTML=E,c.scrollTop=_;let P=[...s.querySelectorAll("[data-command]")],he=P.find(B=>B.dataset.command===q?.command&&B.dataset.value===q?.value&&!B.disabled)??P.find(B=>B.dataset.command==="tab"&&B.dataset.value===m)??s.querySelector("[data-primary], input");j&&(c.scrollTop=0),he?.focus({preventScroll:!0})}else e("Kariera skoczka",E,"career"),c.scrollTop=0,s.querySelector("[data-primary], input")?.focus({preventScroll:!0})}function me(){let d=i?.id,w=i?.reviewHill;C=void 0,w&&fe.read(d,w).then(f=>{m==="video"&&i?.id===d&&i.reviewHill===w&&c.open&&(C=f,F())})}function ke(d="plan"){V(),M=!1,m=d,m==="video"&&me(),F()}function Ae(){let{pending:d}=i,w=$[i.chapter],f=Z(i),z=d.id,j=i.id;if(!le(d.kit)){k="Zapis próby zawiera nieznany zestaw.",F();return}let E=i.chapter,q=ie(f.hill),_=d.kind!=="contest",P={takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]}[d.kind],{color:ee,gustScale:he,impulse:B}=We(d.kit,d.bench?i.bench.skills:i.skills,d.kind==="test"?70:i.readiness);b=!0,a(),r({profile:{...i.profile,skis:ee,skiModel:d.kit.skis},payout:we=>Pe(we,E),hill:q,race:f,format:Se(w,f),club:w.club,level:w.level,training:_,trainingWind:P,fixedWeather:!!d.bench,seed:d.seed,checkpoint:d.checkpoint,gustScale:he,impulse:B,onResult(we,Ke,Xe,ge){return Y(se=>se?.pending?.id!==z?!1:(ge&&(se.reviewHill=q.id),_||Ke?Ee(se,z,we,Ke):(se.pending.checkpoint=Xe,!0)))?(ge&&fe.add(j,q.id,ge),!0):(k||(k="Postęp próby nie został zapisany. Możesz wznowić ostatnią zapisaną serię."),!1)},onReturn:()=>{b=!1,ke(d.bench?"gear":d.guided?"video":"plan")}})}s.addEventListener("submit",d=>{if(d.target.id!=="career-setup")return;d.preventDefault();let w=new FormData(d.target),f=de(w.get("name"));if(!f){k="Wpisz imię i nazwisko zawodnika.",F();return}k="";let z=globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);Y(()=>Ne({...n(),name:f},w.get("club"),w.get("coach"),z))&&(m="plan"),F()}),s.addEventListener("click",d=>{if(c.dataset.kind!=="career")return;let w=d.target.closest("button[data-command]");if(!w||w.disabled)return;let{command:f,value:z}=w.dataset;if(f==="close"){a(),l();return}if(i){if(k="",f==="ask-reset")M=!0;else if(f==="cancel-reset")M=!1;else if(f==="delete-career"&&M)try{localStorage.getItem(H)===u?(localStorage.removeItem(H),fe.remove(i.id),C=void 0,L="skis",m="plan",k="Zapis kariery usunięty. Możesz utworzyć nowego zawodnika."):k="Zapis zmienił się w innej karcie. Sprawdź go przed ponownym resetem.",M=!1,V()}catch{k="Nie udało się usunąć zapisu. Spróbuj ponownie."}else if(f==="tab"||f==="section")m=z,m==="video"&&me();else if(f==="slot")L=z;else if(f==="video"&&C){let j=C;a(),p(j,ie(i.reviewHill),()=>ke("video"));return}else if(f==="resume"&&i.pending){Ae();return}else if(["jump","bench","guided"].includes(f)){let j=Math.floor(Math.random()*2147483647),E=i.id+"-"+i.season+"-"+i.week+"-"+j,q=f==="bench",_=f==="guided";if(Y(P=>Ve(P,q?"test":z,j,E,q?z:P.equipment,{bench:q,guided:_}))){Ae();return}}else f==="next"?Y(j=>_e(j)):Y(j=>Ue(j,f,z))&&(f==="buy"&&(k="Zakupiono "+h[z].name+". Możesz założyć sprzęt w tym widoku."),f==="equip"&&(k="Założono "+h[z].name+"."),f==="borrow"&&(k="Wypożyczono i założono "+h[z].name+" na ten tydzień."),f==="tune"&&(k="Ustawiono dopasowanie "+x[z].name+"."),f==="staff"&&(k="Powołanie przyjęte. Dodatkowy trening jest dostępny w planie.",m="plan"),f==="unlock"&&(k="Odblokowano umiejętność „"+N[z].name+"”."));F()}}),globalThis.addEventListener("storage",d=>{d.key===H&&(c.open&&c.dataset.kind==="career"?(M=!1,V(),k="Wczytano zapis z innej karty.",m==="video"&&me(),F()):b||V())}),c.addEventListener("close",()=>{c.dataset.kind==="career"&&l()}),o.addEventListener("click",()=>{k="",ke()}),V()}return ra(va);})();
 </script>
+<script id="podmuch-multiplayer">var PodmuchMultiplayer=(()=>{var J=Object.defineProperty;var Y=Object.getOwnPropertyDescriptor;var _=Object.getOwnPropertyNames;var ee=Object.prototype.hasOwnProperty;var ne=(r,a)=>{for(var w in a)J(r,w,{get:a[w],enumerable:!0})},te=(r,a,w,L)=>{if(a&&typeof a=="object"||typeof a=="function")for(let g of _(a))!ee.call(r,g)&&g!==w&&J(r,g,{get:()=>a[g],enumerable:!(L=Y(a,g))||L.enumerable});return r};var oe=r=>te(J({},"__esModule",{value:!0}),r);var ae={};ne(ae,{setup:()=>se});var M="skoki-2027-online-room",K=/^[A-HJ-NP-Z2-9]{6}$/,k=r=>String(r).replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[a]),V=new Intl.NumberFormat("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1}),ie=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),r=>r.toString(16).padStart(2,"0")).join("");function se({showPanel:r,panel:a,profiles:w,hills:L,activeHill:g,onJump:G}){let i=e=>document.getElementById(e),j=()=>a.open&&a.dataset.kind==="online",U="",n=null,E=null,x,C,d=!1,$=null,s=null;try{s=JSON.parse(localStorage.getItem(M))}catch{}let B=new URL(location.href).searchParams.get("pokoj")?.toUpperCase()??"";(!K.test(s?.code??"")||!/^[a-f0-9]{48}$/.test(s?.token??""))&&(s=null);function T(e){s=e;try{e?localStorage.setItem(M,JSON.stringify(e)):localStorage.removeItem(M)}catch{}}async function F(){if(!U)try{let o=await(await fetch(new URL("multiplayer-config.json",location.href),{cache:"no-store"})).json();if(typeof o.api!="string"||!o.api)throw new Error;let t=new URL(o.api,location.href);if(!["https:","http:"].includes(t.protocol))throw new Error;U=t.href.replace(/\/$/,"")}catch{throw new Error("Pokoje online będą dostępne po uruchomieniu serwera gry.")}}async function v(e="",o=s.token,t){let f=await fetch(U+e,{...t===void 0?{}:{method:"POST",body:JSON.stringify(t)},headers:{Authorization:`Bearer ${o}`,...t===void 0?{}:{"Content-Type":"application/json"}},signal:AbortSignal.timeout(8e3)}),m;try{m=await f.json()}catch{}if(!f.ok||!m)throw Object.assign(new Error(m?.error||"Serwer pokoju jest chwilowo niedostępny."),{status:f.status});return m}function p(e,o="online-message"){let t=i(o);j()&&t&&t.textContent!==e&&(t.textContent=e)}function Q(e){let o=new URL(location.href);return o.searchParams.set("pokoj",e),o.href}function q(e,o){return e.map(({value:t,label:f})=>`<option value="${k(t)}"${t===o?" selected":""}>${k(f)}</option>`).join("")}function P(e=""){clearTimeout(x);let o=w(),t=L();r("Multiplayer",`<div class="settings-row"><label for="online-profile">Twój zawodnik</label>
+      <select id="online-profile">${q(o.map(({name:c,country:y},S)=>({value:S,label:`${c} · ${y}`})),0)}</select></div>
+      <div class="settings-row"><label for="online-code">Kod pokoju</label><input id="online-code" value="${k(e)}" maxlength="6" autocomplete="off" autocapitalize="characters">
+      <button id="online-join" type="button" class="primary">Dołącz do pokoju</button></div>
+      <div class="settings-row"><label for="online-hill">Skocznia</label><select id="online-hill">${q(t.map(c=>({value:c.id,label:c.name})),g())}</select>
+      <button id="online-create" type="button">Utwórz pokój</button></div>
+      <p class="setting-note" id="online-message" role="status"></p>`,"online");let f=()=>o[Number(i("online-profile").value)];i("online-code").addEventListener("keydown",c=>{c.key==="Enter"&&i("online-join").click()}),i("online-join").addEventListener("click",()=>m(!1)),i("online-create").addEventListener("click",()=>m(!0));async function m(c){if(d)return;let y=i("online-code").value.trim().toUpperCase();if(!c&&!K.test(y)){p("Wpisz sześcioznakowy kod pokoju.");return}let S=f(),u=t.find(l=>l.id===i("online-hill").value);d=!0,p("Łączenie z pokojem…");try{await F();let l=!c&&s?.code===y?s.token:ie();n=await v(c?"":`/${y}/join`,l,{profile:S,...c?{hill:u}:{}}),T(s?.code===n.code?s:{code:n.code,token:l}),j()&&R()}catch(l){p(l.message)}finally{d=!1}}}function R(){r("Pokój online",`<div class="settings-row"><label for="online-link">Link do pokoju ${k(n.code)}</label>
+      <input id="online-link" readonly value="${k(Q(n.code))}"><button type="button" id="online-copy">Kopiuj link</button></div>
+      <p id="online-copy-message" class="setting-note" role="status"></p>
+      <p id="online-phase" role="status"></p><p id="online-turn-time" class="setting-note"></p>
+      <table class="competition-table"><thead><tr><th>Zawodnik</th><th>1. seria</th><th>2. seria</th><th>Pkt</th></tr></thead><tbody id="online-standings"></tbody></table>
+      <div class="settings-buttons"><button type="button" class="primary" id="online-start" hidden>Rozpocznij konkurs</button>
+      <button type="button" class="primary" id="online-jump" hidden>Na belkę</button><button type="button" id="online-exit">Wróć do wyboru pokoju</button></div>
+      <p id="online-message" class="setting-note" role="status"></p>`,"online"),i("online-copy").addEventListener("click",async()=>{let e=i("online-link");try{await navigator.clipboard.writeText(e.value),p("Link skopiowany.","online-copy-message")}catch{e.select(),p("Skopiuj zaznaczony link.","online-copy-message")}}),i("online-exit").addEventListener("click",()=>P()),i("online-start").addEventListener("click",()=>W("start",{})),i("online-jump").addEventListener("click",()=>{$?.turn!==n.turn&&($={turn:n.turn,claim:crypto.randomUUID()}),W("claim",$)}),I(),N()}function H(){if(!j()||!n||!i("online-turn-time"))return;let e=n.deadline?Math.max(0,Math.ceil((n.deadline-Date.now())/1e3)):0;i("online-turn-time").textContent=n.deadline?`Czas na skok · ${e} s`:""}function I(){if(!j()||!i("online-standings"))return;let e=n.players.map(u=>{let l=n.results.filter(b=>b.player===u.id),h=l.reduce((b,X)=>b+(X.points??0),0);return{...u,jumps:l,points:h}});n.status!=="lobby"&&e.sort((u,l)=>l.points-u.points);let o=(u,l)=>{let h=u.find(b=>b.round===l);return h?.missed?"DNS":h?`${V.format(h.distance)} m`:"—"},t=e.map(({id:u,profile:l,jumps:h,points:b})=>`<tr${u===n.you?' class="player"':""}><td><span class="flag" data-flag="${k(l.country)}" aria-label="${k(l.country)}"></span> ${k(l.name)}</td>
+      <td>${o(h,1)}</td><td>${o(h,2)}</td><td>${V.format(b)}</td></tr>`).join("");t!==i("online-standings").dataset.rows&&(i("online-standings").dataset.rows=t,i("online-standings").innerHTML=t);let f=i("online-start"),m=i("online-jump");f.hidden=n.status!=="lobby"||n.host!==n.you,f.disabled=n.players.length<2,m.hidden=n.current!==n.you||n.claimed&&$?.turn!==n.turn;let c=n.players.find(u=>u.id===n.current)?.profile.name,y=n.order.indexOf(n.you)-n.index,S=n.status==="lobby"?`${n.hill.name} · ${n.players.length}/8 zawodników`:n.status==="finished"?`Konkurs zakończony · ${n.hill.name}`:n.current===n.you?`Seria ${n.round}/2 · ${m.hidden?"Skok rozpoczęty":"Twoja kolej"}`:`Seria ${n.round}/2 · Skacze teraz: ${c}${y>0?` · Przed tobą: ${y}`:""}`;p(S,"online-phase"),H()}async function W(e,o){if(!d){d=!0,i(e==="start"?"online-start":"online-jump").disabled=!0;try{n=await v(`/${s.code}/${e}`,s.token,o),e==="claim"?(E=o,$=null,a.open&&a.close(),G(n,n.players.find(t=>t.id===n.you).profile)):I()}catch(t){t.status===409&&($=null),p(t.message)}finally{d=!1;let t=i("online-jump");t&&(t.disabled=!1),I()}}}function N(){clearTimeout(x),j()&&n?.status!=="finished"&&i("online-standings")&&(x=setTimeout(Z,3e3))}async function Z(){if(!(!j()||!i("online-standings"))){if(d){N();return}d=!0;try{s.pending?await O():n=await v(`/${s.code}`),I(),s.pending||p("")}catch(e){p(e.message)}finally{d=!1,N()}}}let z=null;function O(){if(z)return z;let e=s,o=e.pending;if(o)return z=v(`/${e.code}/result`,e.token,o).then(t=>{s===e&&(n=t,T({code:e.code,token:e.token}))}).catch(t=>{throw s===e&&[400,409].includes(t.status)&&T({code:e.code,token:e.token}),t}).finally(()=>{z=null}),z}async function D(e=""){if(!d)if(s&&(!e||e===s.code)){if(n?.code===s.code){R(),Z();return}d=!0;try{await F(),s.pending?await O():n=await v(`/${s.code}`),R()}catch(o){P(e||s.code),p(o.message)}finally{d=!1}}else P(e)}a.addEventListener("close",()=>{clearTimeout(x),clearInterval(C)});let A=()=>{clearInterval(C),C=setInterval(H,1e3)};return document.getElementById("menu-online").addEventListener("click",()=>{D(),A()}),K.test(B)&&(D(B),A()),{finish(e){E&&(T({...s,pending:{...E,result:e}}),E=null,O().catch(()=>{}))},openRoom(){D(),A()}}}return oe(ae);})();
+</script>
 <script>
 'use strict';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -6058,13 +6077,14 @@ function calibrateInrun(target) {
 let s;
 let best=0;
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
+let onlineJump=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const savedCupDifficulty=stored('podmuch-cup-difficulty','medium');
 let cupDifficulty=Object.hasOwn(cupDifficulties,savedCupDifficulty)?savedCupDifficulty:'medium';
 const cupGuestSlots=new Set();
-function currentJumper() {return competition?.active?competitionAppearance(competition.active):careerAttempt?.profile??athlete;}
+function currentJumper() {return onlineJump?.profile??(competition?.active?competitionAppearance(competition.active):careerAttempt?.profile??athlete);}
 function cupProfiles() {
   return [athlete,...athleteRoster.filter((_,slot)=>slot!==athleteSlot&&cupGuestSlots.has(slot))];
 }
@@ -6216,7 +6236,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('replay-panel').hidden=true;
   $('career-review-controls').hidden=true;
   updateWind();
-  if(careerAttempt?.fixedWeather) {
+  if(careerAttempt?.fixedWeather||onlineJump) {
     Object.assign(conditions,{day:'day',weather:'clear'});
     updateConditions();
   } else rerollConditions();
@@ -6227,7 +6247,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('competition-note').hidden=true;
   $('score-breakdown').hidden=true;
   $('competition-table').hidden=true;
-  $('reset').hidden=!!careerAttempt;
+  $('reset').hidden=Boolean(careerAttempt||onlineJump);
   $('return-menu').textContent=careerAttempt?'Centrum kariery':'Menu główne';
   $('hud').hidden=true;
   hideFlightArc();
@@ -6237,13 +6257,13 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearHeldControls();
 }
 function resetAttempt() {
-  if(cpuShow||ceremony||careerAttempt||careerReview) return;
+  if(cpuShow||ceremony||careerAttempt||careerReview||onlineJump) return;
   if(competition&&s.state==='result') return;
   init(s.baseWind,s.baseWindSide,s.variableWind);
   if(competition) start();
 }
 function simWind(age) {
-  if(careerAttempt?.fixedWeather) return;
+  if(careerAttempt?.fixedWeather||onlineJump) return;
   if(!s.variableWind) {
     if(s.state==='waiting') s.wind=s.baseWind+.70*Math.sin(age*1.09)+.29*Math.sin(age*2.47);
     return;
@@ -6283,11 +6303,12 @@ function setPhase(state) {
 const startWindow=10;
 function start(stamp=null) {
   if(s.state==='result') {
+    if(onlineJump) {returnToOnlineRoom();return;}
     if(competition) {advanceCompetition(stamp);return;}
     if(careerAttempt) {returnToMenu();return;}
     init();
   }
-  if(!competition&&!careerAttempt&&modeChoice!=='training') {
+  if(!onlineJump&&!competition&&!careerAttempt&&modeChoice!=='training') {
     menuHill=activeHill;
     competition=createCompetition(modeChoice,activeHill,trialChoice);
     useHill(competition.events[0].hill,false);
@@ -6315,6 +6336,7 @@ function start(stamp=null) {
   const date=competition?.events[competition.index].date;
   $('start-hill').textContent=competition?
     `${date?date+' · ':''}${activeHill.name} · ${eventRoundName()}${competition.active.startNumber?' · Nr '+competition.active.startNumber:''}`:activeHill.name;
+  if(onlineJump) $('start-hill').textContent+=` · Online · seria ${onlineJump.round}/2`;
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
   $('start-record').textContent=best?`${num(best)} m`:'—';
   updateWind();
@@ -6655,10 +6677,10 @@ function finish() {
   const {marks,points}=judgeJump(s);
   s.judgeMarks=marks;
   s.stylePoints=points;
-  const official=competition&&competition.stage!=='trial';
+  const official=onlineJump||competition&&competition.stage!=='trial';
   s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
   s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
-  const isBest=!careerAttempt&&s.landing!=='Upadek' && s.distance>best;
+  const isBest=!onlineJump&&!careerAttempt&&s.landing!=='Upadek' && s.distance>best;
   if(isBest) {
     best=s.distance;
     remember('podmuch-record-'+activeHill.id,best);
@@ -6697,6 +6719,11 @@ function finish() {
   updateEventScreens(s);
   updateCompetitionResult(s);
   if(careerAttempt) settleCareerAttempt();
+  if(onlineJump) {
+    $('again-label').textContent='Wróć do pokoju';
+    $('return-menu').textContent='Pokój online';
+    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing});
+  }
   if(canWalk) {
     const event=competition?.events[competition.index];
     const table=competition?.stage==='first'?event?.first:competition?.stage==='final'?event?.result:null;
@@ -7160,7 +7187,14 @@ function advanceCompetition(stamp) {
   if(next!=='event') init();
   start(stamp);
 }
+function returnToOnlineRoom() {
+  const hill=onlineJump.previousHill;
+  onlineJump=null;
+  useHill(hill,false);
+  roomGame.openRoom();
+}
 function returnToMenu() {
+  if(onlineJump) {returnToOnlineRoom();return;}
   const hill=menuHill||activeHill;
   const attempt=careerAttempt;
   careerAttempt=null;
@@ -11005,15 +11039,15 @@ function recordsPanel() {
 }
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
-function useHill(hill,savePreference=true) {
-  const changed=hill.id!==activeHill.id;
+function useHill(hill,savePreference=true,wind) {
+  const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   if(changed) {
     prepareHill(hill);
     if(gpu?.setWorld) gpu.setWorld(worldFaces,worldLamps);
     else if(gpu) {dropRenderer();legacyRenderer();}
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
-  init();
+  init(wind);
   if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
@@ -11383,6 +11417,17 @@ if(window.PodmuchCareer) {
   });
   careerButton.hidden=false;
 }
+roomGame=window.PodmuchMultiplayer?.setup({
+  showPanel,panel:$('panel'),
+  profiles:()=>[athlete,...athleteRoster.filter((_,slot)=>slot!==athleteSlot)],
+  hills:()=>[...starterHills,...savedHills],
+  activeHill:()=>activeHill.id,
+  onJump(room,profile) {
+    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill};
+    useHill(room.hill,false,room.wind);
+    start();
+  }
+});
 init();resize();requestAnimationFrame(frame);
 </script>
 </body>
