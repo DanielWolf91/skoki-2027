@@ -1821,7 +1821,8 @@ function settleCareerAttempt() {
   if(competition?.next==='end') {
     const {result:rows,ko}=competition.events[0];
     const row=rows.find(entry=>entry.human);
-    result={place:row?.place??null,points:row?.points??0,unfinished:!row};
+    result={place:row?.place??null,points:row?.points??0,unfinished:!row,
+      tied:row?rows.filter(entry=>entry.place===row.place).length:1};
     if(ko) result.scores=rows.map(entry=>[entry.bib,entry.points]);
   } else if(competition) {
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
@@ -2020,8 +2021,8 @@ function openPodium() {
   if(!event?.result?.length||replay||(cpuShow&&!cpuShow.summary)) return;
   const medallists=event.result.slice(0,3).map(row=>{
     const careerReward=careerAttempt?(row.human&&careerAttempt.saveFailed?null:
-      careerAttempt.payout?.(row.place)??null):null;
-    const cheque=careerReward!==null?prizeLabel(careerReward,'PLN'):
+      careerAttempt.payout?.(row.place,event.result.filter(entry=>entry.place===row.place).length)??null):null;
+    const cheque=careerReward!==null?(careerReward?prizeLabel(careerReward,'zł'):null):
       competition.mode==='cup'?prizeLabel(podiumPrize(event.result,row.place)):null;
     return {...row,cheque,medal:event.medals?['Złoto','Srebro','Brąz'][row.place-1]:null};
   });
@@ -4372,7 +4373,7 @@ const skiGeometry=Object.fromEntries(Object.entries(skiProfiles).map(([model,pro
 function equipmentSections(model) {
   return Object.hasOwn(skiGeometry,model)?skiGeometry[model]:skiGeometry.club;
 }
-function drawSkiBody(sections,transform,draw,color,textured) {
+function drawSkiBody(sections,transform,draw,color,textured,sponsor) {
   let back=sections[0].section.map(point=>transform(...point));
   draw(back.slice().reverse(),'#26343f',5);
   for(let i=1;i<sections.length;i++) {
@@ -4389,6 +4390,32 @@ function drawSkiBody(sections,transform,draw,color,textured) {
     back=front;
   }
   draw(back,'#26343f',5);
+  if(sponsor) skiSponsorDecal(sections,transform,draw,sponsor);
+}
+function skiSponsorDecal(sections,transform,draw,{mark,color}) {
+  const start=sections.find(section=>section.u>=.62);
+  const finish=sections.find(section=>section.u>=.83);
+  const yAt=x=>{
+    const index=sections.findIndex(section=>section.x>=x);
+    const a=sections[index-1],b=sections[index];
+    return mix(a.section[4][1],b.section[4][1],(x-a.x)/(b.x-a.x));
+  };
+  const patch=(x0,x1,z0,z1,lift,ink)=>{
+    const y0=yAt(x0)+lift,y1=yAt(x1)+lift;
+    draw([transform(x0,y0,z1),transform(x0,y0,z0),transform(x1,y1,z0),transform(x1,y1,z1)],ink);
+  };
+  const strip=sections.filter(section=>section.u>=start.u&&section.u<=finish.u);
+  for(let i=1;i<strip.length;i++) patch(strip[i-1].x,strip[i].x,-.043,.043,.0018,color);
+  const letterStep=(finish.x-start.x-.05)/(mark.length*6-1);
+  for(const [i,letter] of [...mark].entries()) {
+    const glyph=letterMasks[letter];
+    if(!glyph) continue;
+    for(let row=0;row<7;row++) for(let bit=0;bit<5;bit++) {
+      if(!(glyph[row]&(16>>bit))) continue;
+      const x=start.x+.025+(6*i+bit)*letterStep,z=(row-3.5)*.009;
+      patch(x,x+letterStep,z,z+.009,.0032,'#f1f8fb');
+    }
+  }
 }
 function skiDeflection(actor) {
   if(actor.state==='inrun'||actor.state==='flight') {
@@ -4548,7 +4575,7 @@ function podiumEquipment(actor,grip,draw,geometry,world,textured) {
   for(const offset of [-.062,.062]) {
     const side=actor.skiHand*.35+offset;
     drawSkiBody(sections,(x,y,z)=>[.17+y-.045,.025+(x-tail)*.89,side-z],
-      draw,actor.appearance.skis||skiLime,textured);
+      draw,actor.appearance.skis||skiLime,textured,actor.appearance.sponsor);
   }
   const shade=actor.rank===1?['#ab6d1e','#e5b54c','#ffe596']:actor.rank===2?
     ['#647c90','#afc1cc','#edf5fc']:['#804726','#bc7748','#efb481'];
@@ -4723,7 +4750,7 @@ function skier(actor=s,rig=null,skiTips=null) {
     if(skiTips) {
       skiTips.push(world(skiPoint(sections[0].x,.020,0)),world(skiPoint(sections.at(-1).x,.020,0)));
     }
-    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig));
+    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor);
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
     const heelCos=Math.cos(heelAngle),heelSin=Math.sin(heelAngle);

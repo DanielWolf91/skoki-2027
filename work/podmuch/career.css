@@ -92,3 +92,16 @@
 .career-shell .career-top button {margin:0}
 @media(max-width:590px){.career-next {grid-template-columns:minmax(0,1fr);padding:9px 11px}.career-next button[data-primary]{width:100%;min-height:44px}.career-top{margin-bottom:8px}}
 @media(max-height:480px){.career-shell .career-cover{background:#132e3b;padding:6px 12px}.career-shell .career-cover h3{font-size:1.2rem}.career-shell .career-cover .career-meta{display:none}}
+.career-skill-tree{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}
+.career-skill-tree li{display:grid;gap:6px;padding-block:6px 12px}
+.career-skill-heading{display:flex;justify-content:space-between;gap:8px;color:#f1fbff}
+.career-skill-heading b{color:#8ee7f4;font-variant-numeric:tabular-nums}
+.career-skill-marks{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.career-skill-marks i{height:5px;border-radius:4px;background:#41606a}
+.career-skill-marks [data-earned]{background:#8ee7f4}
+.career-sponsor-mark{justify-self:start;padding:5px 10px;border-radius:4px;background:var(--sponsor-color);color:white;font-size:.81rem;font-weight:850;letter-spacing:.08em}
+.career-media-summary{margin-block:12px}
+@media(max-width:590px){
+  .career-sections{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .career-sections [data-value="sponsors"]{grid-column:span 2}
+}

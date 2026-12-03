@@ -1,3 +1,5 @@
+import {impulseBonus} from './career-skills.mjs';
+
 import {book} from './career-finance.mjs';
 
 export const slots={skis:'Narty',boots:'Buty',bindings:'Wiązania'};
@@ -31,7 +33,7 @@ export function validKit(kit) {
 }
 export const inInventory=(s,id)=>has(gear,id)&&(s.owned.includes(id)||s.loans[gear[id].slot]===id);
 export const gearUnlocked=(s,id)=>inInventory(s,id)||s.chapter>=(gear[id].level??0);
-export const purchasedPrice=(s,id)=>Math.round(gear[id].price*(s.skills.includes('serwis')?.9:1));
+export const purchasedPrice=(s,id)=>Math.round(gear[id].price*(1-.02*(s.skills.serwis??0)));
 export function gearChange(s,command,id) {
   if(command==='tune') {
     if(!has(tuning,id)||s.tune===id||s.budget<tuning[id].cost) return false;
@@ -69,10 +71,10 @@ export function expireLoans(s) {
   for(const [slot,id] of Object.entries(s.loans)) if(kit[slot]===id) equip(s,slot,starterKit[slot]);
   s.loans={};
 }
-export function simulateKit(kit,skills=[],readiness=70) {
+export function simulateKit(kit,skills={},readiness=70) {
   const components=[gear[kit.skis],gear[kit.boots],gear[kit.bindings],tuning[kit.tune]];
   const control=components.reduce((total,item)=>total+(item.control??0),0);
   const launch=components.reduce((total,item)=>total+(item.launch??0),0);
-  return {color:gear[kit.skis].color,gustScale:Math.max(.77,1-control-(skills.includes('pozycja')?.05:0)-(readiness-70)*.0016),
-    impulse:1+Math.min(.085,launch+(skills.includes('odbicie')?.02:0))};
+  return {color:gear[kit.skis].color,gustScale:Math.max(.77,1-control-((skills.pozycja??0)*.01)-(readiness-70)*.0016),
+    impulse:1+Math.min(.085,launch+impulseBonus(skills.odbicie??0))};
 }

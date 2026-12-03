@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,storageKey,tourStanding} from './career.mjs';
 import {loadout,simulateKit} from './career-workshop.mjs';
+import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {mergeReview,practiceFor} from './career-video.mjs';
 
 const profile={name:'Hanna & <Góral>',country:'FIN',suit:'#aa0044'};
@@ -37,17 +38,64 @@ assert(!preparation(career,'rest'));
 
 const old=make();
 old.version=1;
+old.skills=['rytm','odbicie'];
 old.owned=['club','balanced'];
 old.equipment='balanced';
 old.fittings=undefined;
 old.pending={kind:'test',seed:8,id:'pending-old',item:'stable',checkpoint:null};
 const migrated=loadCareer(JSON.stringify(old));
-assert.equal(migrated.version,3);
+assert.equal(migrated.version,4);
+assert.deepEqual(migrated.skills,{rytm:5,odbicie:5});
 assert.equal(migrated.finance.at(-1).balance,old.budget);
 assert.equal(migrated.finance.length,1);
 assert.equal(migrated.equipment,'balanced');
 assert.deepEqual(migrated.pending.kit,{skis:'stable',boots:'clubBoots',bindings:'clubBindings',tune:'neutral'});
 assert.deepEqual(migrated.owned,['club','balanced','clubBoots','clubBindings']);
+
+const skillCareer=make();
+skillCareer.xp=20;
+assert(!preparation(skillCareer,'unlock','odbicie'));
+recordSkillJump(skillCareer,jump,'contest');
+assert(preparation(skillCareer,'unlock','rytm'));
+const starter=loadout(skillCareer);
+for(let level=1;level<=5;level++) {
+  const {needed,streak}=nextSkill(skillCareer,'odbicie');
+  if(streak) {
+    recordSkillJump(skillCareer,jump,'contest');
+    recordSkillJump(skillCareer,{...jump,timing:.8},'contest');
+    assert.equal(nextSkill(skillCareer,'odbicie').progress,0);
+  }
+  for(let i=0;i<needed;i++) recordSkillJump(skillCareer,jump,'contest');
+  assert(preparation(skillCareer,'unlock','odbicie'));
+  assert.equal(skillCareer.skills.odbicie,level);
+}
+assert.equal(simulateKit(starter,skillCareer.skills).impulse,1.02);
+assert(!preparation(skillCareer,'unlock','odbicie'));
+assert.deepEqual(loadCareer(JSON.stringify(skillCareer)),skillCareer);
+
+assert.equal(careerPayout(1,3),4497);
+assert.equal(careerPayout(1,4),63750);
+assert.equal(careerPayout(8,3,2),451);
+assert.equal(careerPayout(9,3),0);
+
+const sponsored=make();
+assert(!preparation(sponsored,'sponsor','beskid'));
+assert(preparation(sponsored,'sponsor','podhale'));
+assert(!preparation(sponsored,'sponsor','podhale'));
+assert(beginAttempt(sponsored,'contest',9,'sponsored-first'));
+assert(finishAttempt(sponsored,'sponsored-first',jump,report));
+assert(!finishAttempt(sponsored,'sponsored-first',jump,report));
+assert.equal(sponsored.media,17);
+assert.equal(sponsored.contract.done,1);
+assert.equal(sponsored.report.sponsor.base,180);
+assert.equal(sponsored.report.sponsor.bonus,0);
+assert(nextWeek(sponsored));
+assert(beginAttempt(sponsored,'contest',10,'sponsored-second'));
+assert(finishAttempt(sponsored,'sponsored-second',{...jump,distance:45},report));
+assert.equal(sponsored.contract,null);
+assert.equal(sponsored.report.sponsor.bonus,180);
+assert.deepEqual(sponsored.finance.slice(-2).map(entry=>entry.amount),[180,180]);
+assert.deepEqual(loadCareer(JSON.stringify(sponsored)),sponsored);
 
 const test=make();
 assert(preparation(test,'borrow','rass'));
