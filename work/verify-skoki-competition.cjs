@@ -370,7 +370,7 @@ run(`
     const hill=starterHills.find(item=>item.id==='planica');
     startCareerAttempt({profile:athlete,hill,race:{rounds:4,medals:'flying'},level:'medium',
       format:{count:50,qualify:40,final:30,rounds:4},seed:1930,checkpoint,onReturn(){},
-      onResult(_jump,result,round){savedFlying=round;return true;}});
+      onResult(_jump,result,round){savedFlying=round;return 'saved';}});
   }
   beginFlying();
 `);

@@ -278,7 +278,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <div class="tv-result-totals"><div class="tv-total"><span>Odległość</span><strong id="distance"></strong></div><div class="tv-total"><span>Punkty</span><strong id="points"></strong></div></div>
     </div>
     <div class="competition-note" id="competition-note" hidden></div>
-    <div class="tv-result-actions"><p id="feedback"></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
+    <div class="tv-result-actions"><p id="feedback"></p><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
   </section>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
     <div class="replay-heading"><strong id="replay-title">Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
@@ -704,6 +704,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
   $('result').hidden=true;
+  $('career-save-status').hidden=true;
   $('competition-note').hidden=true;
   $('score-breakdown').hidden=true;
   $('competition-table').hidden=true;
@@ -764,6 +765,7 @@ const startWindow=10;
 function start(stamp=null) {
   if(s.state==='result') {
     if(onlineJump) {returnToOnlineRoom();return;}
+    if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
     if(competition) {advanceCompetition(stamp);return;}
     if(careerAttempt) {returnToMenu();return;}
     init();
@@ -1549,6 +1551,7 @@ function updateCompetitionResult(actor) {
   $('again-label').textContent=nextRoundLabel();
 }
 function nextRoundLabel() {
+  if(careerAttempt?.retrySave) return 'Ponów zapis wyniku';
   if(careerAttempt&&(careerAttempt.saveFailed||competition.next==='end')) return 'Odprawa w karierze';
   return ({round:'Do kolejnego skoku',player:'Następny gracz',qual:eventRoundName('qual')==='Prolog'?'Do prologu':'Do kwalifikacji',
     first:'Do 1. serii',second:'Do 2. serii',third:'Do 3. serii · drugi dzień',final:'Do finału',event:'Następny konkurs',end:'Menu główne'})[competition.next];
@@ -1619,6 +1622,7 @@ function setRoundOrder() {
   if(competition.stage!=='final') competition.order=competition.order.map((row,i)=>({...row,startNumber:i+1}));
 }
 function advanceCompetition(stamp) {
+  if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
   const next=competition.next;
   if(next==='end'||careerAttempt?.saveFailed) {returnToMenu();return;}
   if(next==='round') {continueOrderedRound(stamp);return;}
@@ -1721,8 +1725,20 @@ function settleCareerAttempt() {
   } else if(competition) {
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
   }
-  careerAttempt.saveFailed=!careerAttempt.onResult(jump,result,checkpoint,captureCareerClip(jump));
-  $('again-label').textContent=competition?nextRoundLabel():'Odprawa w karierze';
+  const attempt=careerAttempt,clip=captureCareerClip(jump);
+  const save=()=>{
+    const outcome=attempt.onResult(jump,result,checkpoint,clip);
+    const status=$('career-save-status');
+    attempt.saveFailed=outcome!=='saved';
+    attempt.retrySave=outcome==='retry'?save:null;
+    status.hidden=!attempt.saveFailed;
+    status.textContent=outcome==='retry'
+      ?'Nie zapisano wyniku. Ponów zapis przed opuszczeniem tego ekranu.'
+      :outcome==='stale'?'Zapis zmienił się w innej karcie. Wróć do centrum kariery, aby wznowić aktualny stan.':'';
+    $('again-label').textContent=outcome==='retry'?'Ponów zapis wyniku':
+      outcome==='stale'?'Centrum kariery':competition?nextRoundLabel():'Odprawa w karierze';
+  };
+  save();
 }
 function competitionRoundComplete() {
   return competition&&competition.stage!=='trial'&&['first','second','third','final','event','end'].includes(competition.next);
@@ -1745,6 +1761,7 @@ function showCompetitionTable() {
   const canReplay=(!cpuShow||cpuShow.summary)&&s.state==='result'&&recording?.frames.length;
   showPanel(complete?title:modeNames[competition.mode],`
     <p id="competition-table-title" class="setting-note"></p><p id="round-player-breakdown" class="setting-note"></p>
+    ${careerAttempt?.saveFailed?'<p id="round-career-save-status" class="setting-note" role="status"></p>':''}
     ${tabs?`<div class="settings-buttons"><button id="table-event">${title}</button><button id="table-general">Generalka</button></div>`:''}
     <div class="competition-scroll" id="competition-scroll" tabindex="0" role="region" aria-label="Tabela wyników"><table class="competition-table"><thead><tr><th scope="col">Miejsce</th><th scope="col">Zawodnik</th><th id="table-distance" scope="col">Odległość</th><th id="table-wind" scope="col">Wiatr (pkt)</th><th scope="col">Punkty</th></tr></thead><tbody id="competition-rows"></tbody></table></div>
     ${complete?`<div class="round-results-actions">${competition.next==='end'?'':'<button id="round-menu">Menu główne</button>'}
@@ -1782,6 +1799,7 @@ function showCompetitionTable() {
     $('table-general').addEventListener('click',()=>paint(true));
   }
   paint(hasTotals&&round.length===0);
+  if(careerAttempt?.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
   if(complete) {
     $('round-continue').addEventListener('click',e=>{$('panel').close();advanceCompetition(e?.timeStamp??null);});
     $('round-menu')?.addEventListener('click',()=>{$('panel').close();returnToMenu();});

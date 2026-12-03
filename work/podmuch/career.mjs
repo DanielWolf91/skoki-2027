@@ -598,6 +598,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const {pending}=state,chapter=chapters[state.chapter],race=current(state),id=pending.id,career=state.id;
     if(!validKit(pending.kit)) {notice='Zapis próby zawiera nieznany zestaw.';render();return;}
     const chapterIndex=state.chapter;
+    let expectedRaw=raw;
     const hill=hillFor(race.hill),training=pending.kind!=='contest';
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
     const {color,gustScale,impulse}=simulateKit(pending.kit,pending.bench?state.bench.skills:state.skills,pending.kind==='test'?70:state.readiness);
@@ -609,6 +610,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       hill,race,format:raceFormat(chapter,race),club:chapter.club,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
       seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse,
       onResult(jump,result,checkpoint,clip) {
+        if(raw!==expectedRaw||state?.pending?.id!==id) return 'stale';
         if(!store(next=>{
           if(next?.pending?.id!==id) return false;
           if(clip) next.reviewHill=hill.id;
@@ -617,10 +619,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           return true;
         })) {
           notice||= 'Postęp próby nie został zapisany. Możesz wznowić ostatnią zapisaną serię.';
-          return false;
+          return raw===expectedRaw?'retry':'stale';
         }
+        expectedRaw=raw;
+        notice='';
         if(clip) library.add(career,hill.id,clip);
-        return true;
+        return 'saved';
       },
       onReturn:()=>{inAttempt=false;open(pending.bench?'gear':pending.guided?'video':'plan');}
     });

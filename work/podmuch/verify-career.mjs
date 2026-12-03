@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,newCareer,nextWeek,preparation,raceFormat,tourStanding} from './career.mjs';
+import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,storageKey,tourStanding} from './career.mjs';
 import {loadout,simulateKit} from './career-workshop.mjs';
 import {mergeReview,practiceFor} from './career-video.mjs';
 
@@ -145,3 +145,60 @@ assert.equal(career.history.filter(row=>chapters[row.chapter].events[row.week].t
 assert.deepEqual(tourStanding(career.history),{season:6,rounds:4,points:1168,place:1});
 assert.equal(tourStanding([{season:1,tourScores:[[1,90]]}]).place,null);
 console.log('Kariera: zakup, trening, umiejętności, przygotowanie, ponowienie sezonu, powołania, TCS i mistrzostwa świata.');
+
+// Exercise the career result callback with a failed write and a competing tab.
+function mountPendingContest() {
+  const state=make();
+  assert(beginAttempt(state,'contest',40,'pending-race'));
+  let raw=JSON.stringify(state),failNext=false,attempt;
+  const panel={open:false,dataset:{kind:'career'},addEventListener(){}};
+  const events=new Map();
+  const body={querySelector(){return null;},addEventListener(type,fn){events.set(type,fn);}};
+  const button={addEventListener(){}};
+  globalThis.document={};
+  globalThis.addEventListener=()=>{};
+  globalThis.localStorage={
+    getItem:key=>{assert.equal(key,storageKey);return raw;},
+    setItem(key,value){
+      assert.equal(key,storageKey);
+      if(failNext) {
+        failNext=false;
+        throw new DOMException('Testowy limit','QuotaExceededError');
+      }
+      raw=value;
+    }
+  };
+  mountCareer({button,panel,body,closePanel(){},startAttempt:value=>{attempt=value;}});
+  events.get('click')({target:{closest:()=>({dataset:{command:'resume'}})}});
+  return {
+    result:()=>attempt.onResult(jump,report,null,null),
+    fail:()=>{failNext=true;},
+    read:()=>JSON.parse(raw),
+    replace:value=>{raw=JSON.stringify(value);}
+  };
+}
+try {
+  const retry=mountPendingContest(),budget=retry.read().budget;
+  retry.fail();
+  assert.equal(retry.result(),'retry');
+  assert.equal(retry.read().history.length,0);
+  assert.equal(retry.result(),'saved');
+  assert.equal(retry.result(),'stale');
+  assert.equal(retry.read().history.length,1);
+  assert.equal(retry.read().budget,budget+careerPayout(1));
+
+  const conflict=mountPendingContest();
+  conflict.fail();
+  assert.equal(conflict.result(),'retry');
+  const other=conflict.read();
+  other.pending.checkpoint={next:'first',jumps:[],events:[{entry:[],bibNumbers:[]}],roster:[],history:[]};
+  conflict.replace(other);
+  assert.equal(conflict.result(),'stale');
+  assert.equal(conflict.result(),'stale');
+  assert.deepEqual(conflict.read(),other);
+} finally {
+  delete globalThis.document;
+  delete globalThis.addEventListener;
+  delete globalThis.localStorage;
+}
+console.log('Kariera: ponawianie zapisu wyniku, brak podwójnej wypłaty i ochrona zapisu z drugiej karty.');
