@@ -385,6 +385,11 @@ for(const [rivals,count,qualify,final,expected] of [
   assert.equal(roster.length,count);
   assert.equal(new Set(roster.map(row=>row.bib)).size,count);
   assert(roster.some(row=>row.country==='POL'&&row.name===expected));
+  if(rivals==='continentalCup') {
+    assert(!roster.some(row=>row.name==='Domen Prevc'));
+    assert(roster.some(row=>row.name==='Rok Masle'));
+    assert(run("worldCupRivals.some(([,name])=>name==='Domen Prevc')"));
+  }
   assert(run('competition.roster.slice(1).every(row=>careerRivals[careerAttempt.rivals].some(([country,name])=>row.country===country&&row.name===name))'));
   run('complete(150)');
   assert.equal(run('competition.events[0].entry.length'),qualify);
