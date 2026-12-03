@@ -1,13 +1,15 @@
+import { packReplay, unpackReplay } from '../skoki-multiplayer/replay.mjs';
+
 const savedSessionKey='skoki-2027-online-room';
 const codePattern=/^[A-HJ-NP-Z2-9]{6}$/;
 const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const decimal=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('');
 
-export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
+export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
-  let api='',room=null,jump=null,timer,clock,busy=false,nextClaim=null;
+  let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
   let session=null;
   try {session=JSON.parse(localStorage.getItem(savedSessionKey));} catch {}
   const invited=new URL(location.href).searchParams.get('pokoj')?.toUpperCase()??'';
@@ -103,9 +105,10 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
     });
     $('online-exit').addEventListener('click',()=>entryScreen());
     $('online-start').addEventListener('click',()=>changeRoom('start',{}));
-    $('online-jump').addEventListener('click',()=>{
-      if(nextClaim?.turn!==room.turn) nextClaim={turn:room.turn,claim:crypto.randomUUID()};
-      changeRoom('claim',nextClaim);
+    $('online-jump').addEventListener('click',takeTurn);
+    $('online-standings').addEventListener('click',event=>{
+      const button=event.target.closest('button[data-replay-turn]');
+      if(button) void watchJump(Number(button.dataset.replayTurn));
     });
     paintRoom();
     schedule();
@@ -115,6 +118,48 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
     const remaining=room.deadline?Math.max(0,Math.ceil((room.deadline-Date.now())/1000)):0;
     $('online-turn-time').textContent=room.deadline?`Czas na skok · ${remaining} s`:'';
   }
+  const canJump=()=>room?.current===room?.you&&Boolean(room?.current)&&
+    (!room.claimed||nextClaim?.turn===room.turn);
+
+  function paintReplayTurn() {
+    if(!watching) return;
+    const available=canJump();
+    const status=$('online-replay-turn');
+    let message='';
+    if(available) message='Twoja kolej';
+    else if(room.status==='running') {
+      const current=room.players.find(row=>row.id===room.current)?.profile.name;
+      if(current) message=`Skacze teraz: ${current}`;
+    }
+    if(status.textContent!==message) status.textContent=message;
+    $('online-replay-jump').hidden=!available;
+  }
+
+  function takeTurn() {
+    if(busy||!canJump()) return;
+    if(nextClaim?.turn!==room.turn) nextClaim={turn:room.turn,claim:crypto.randomUUID()};
+    void changeRoom('claim',nextClaim);
+  }
+  async function watchJump(turn) {
+    if(busy) return;
+    const result=room.results.find(row=>row.turn===turn&&row.hasReplay);
+    const profile=room.players.find(player=>player.id===result?.player)?.profile;
+    if(!profile) return;
+    busy=true;
+    showMessage('Pobieranie powtórki…');
+    try {
+      const clip=unpackReplay(await request(`/${session.code}/replay?turn=${turn}`));
+      if(!clip) throw new Error('Zapis powtórki jest nieczytelny.');
+      if(!isOpen()||!$('online-standings')) return;
+      watching=true;
+      panel.close();
+      onReplay(room,profile,result,clip);
+      paintReplayTurn();
+    } catch(error) {
+      if(watching) {watching=false;roomScreen();}
+      showMessage(error.message);
+    } finally {busy=false;schedule();}
+  }
   function paintRoom() {
     if(!isOpen()||!$('online-standings')) return;
     const rows=room.players.map(player=>{
@@ -123,12 +168,15 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
       return {...player,jumps,points};
     });
     if(room.status!=='lobby') rows.sort((a,b)=>b.points-a.points);
-    const renderJump=(rows,round)=>{
+    const renderJump=(rows,round,name)=>{
       const jump=rows.find(row=>row.round===round);
-      return jump?.missed?'DNS':jump?`${decimal.format(jump.distance)} m`:'—';
+      if(!jump||jump.missed) return jump?'DNS':'—';
+      const distance=`${decimal.format(jump.distance)} m`;
+      return jump.hasReplay?`<button type="button" class="online-replay-link" data-replay-turn="${jump.turn}"
+        aria-label="Powtórka: ${escape(name)}, seria ${round}, ${distance}">${distance}</button>`:distance;
     };
     const table=rows.map(({id,profile,jumps,points})=>`<tr${id===room.you?' class="player"':''}><td><span class="flag" data-flag="${escape(profile.country)}" aria-label="${escape(profile.country)}"></span> ${escape(profile.name)}</td>
-      <td>${renderJump(jumps,1)}</td><td>${renderJump(jumps,2)}</td><td>${decimal.format(points)}</td></tr>`).join('');
+      <td>${renderJump(jumps,1,profile.name)}</td><td>${renderJump(jumps,2,profile.name)}</td><td>${decimal.format(points)}</td></tr>`).join('');
     if(table!==$('online-standings').dataset.rows) {
       $('online-standings').dataset.rows=table;
       $('online-standings').innerHTML=table;
@@ -136,7 +184,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
     const start=$('online-start'),button=$('online-jump');
     start.hidden=room.status!=='lobby'||room.host!==room.you;
     start.disabled=room.players.length<2;
-    button.hidden=room.current!==room.you||(room.claimed&&nextClaim?.turn!==room.turn);
+    button.hidden=!canJump();
     const current=room.players.find(row=>row.id===room.current)?.profile.name;
     const ahead=room.order.indexOf(room.you)-room.index;
     const phase=room.status==='lobby'?`${room.hill.name} · ${room.players.length}/8 zawodników`:
@@ -149,39 +197,50 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
   async function changeRoom(action,data) {
     if(busy) return;
     busy=true;
-    $(action==='start'?'online-start':'online-jump').disabled=true;
+    const button=$(action==='start'?'online-start':watching?'online-replay-jump':'online-jump');
+    button.disabled=true;
     try {
       room=await request(`/${session.code}/${action}`,session.token,data);
       if(action==='claim') {
         jump=data;
         nextClaim=null;
+        watching=false;
+        clearTimeout(timer);
+        clearInterval(clock);
         if(panel.open) panel.close();
         onJump(room,room.players.find(row=>row.id===room.you).profile);
       } else paintRoom();
     } catch(error) {
       if(error.status===409) nextClaim=null;
-      showMessage(error.message);
+      if(watching) $('online-replay-turn').textContent=error.message;
+      else showMessage(error.message);
     } finally {
       busy=false;
-      const button=$('online-jump');if(button) button.disabled=false;
+      button.disabled=false;
       paintRoom();
     }
   }
+  const readingRoom=()=>watching||(isOpen()&&Boolean($('online-standings')));
   function schedule() {
     clearTimeout(timer);
-    if(isOpen()&&room?.status!=='finished'&&$('online-standings')) timer=setTimeout(refresh,3000);
+    if(readingRoom()&&room?.status!=='finished') timer=setTimeout(refresh,3000);
   }
   async function refresh() {
-    if(!isOpen()||!$('online-standings')) return;
-    if(busy) {schedule();return;}
-    busy=true;
+    if(!readingRoom()) return;
+    if(busy||reading) {schedule();return;}
+    reading=true;
+    const current=room,member=session;
     try {
-      if(session.pending) await flush();
-      else room=await request(`/${session.code}`);
+      if(member.pending) await flush();
+      else {
+        const updated=await request(`/${member.code}`,member.token);
+        if(session===member&&room===current&&!busy) room=updated;
+      }
       paintRoom();
+      paintReplayTurn();
       if(!session.pending) showMessage('');
     } catch(error) {showMessage(error.message);}
-    finally {busy=false;schedule();}
+    finally {reading=false;schedule();}
   }
   let sending=null;
   function flush() {
@@ -210,7 +269,8 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
       finally {busy=false;}
     } else entryScreen(preferred);
   }
-  panel.addEventListener('close',()=>{clearTimeout(timer);clearInterval(clock);});
+  panel.addEventListener('close',()=>{if(!watching){clearTimeout(timer);clearInterval(clock);}});
+  $('online-replay-jump').addEventListener('click',takeTurn);
   const updateTimer=()=>{
     clearInterval(clock);
     clock=setInterval(updateClock,1000);
@@ -218,12 +278,13 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump}) {
   document.getElementById('menu-online').addEventListener('click',()=>{void open();updateTimer();});
   if(codePattern.test(invited)) {void open(invited);updateTimer();}
   return {
-    finish(result) {
+    finish(result,summary,frames) {
       if(!jump) return;
-      storeSession({...session,pending:{...jump,result}});
+      const replay=room.replays?packReplay(summary,frames):null;
+      storeSession({...session,pending:{...jump,result,...(replay?{replay}:{})}});
       jump=null;
       void flush().catch(()=>{});
     },
-    openRoom() {void open();updateTimer();}
+    openRoom() {watching=false;void open();updateTimer();}
   };
 }

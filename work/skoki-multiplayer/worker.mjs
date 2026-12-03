@@ -1,3 +1,5 @@
+import { maxReplayBytes, validReplay } from './replay.mjs';
+
 const roomCode = /^[A-HJ-NP-Z2-9]{6}$/;
 const roomAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const playerToken = /^[a-f0-9]{48}$/;
@@ -68,17 +70,17 @@ function expireTurns(room, now) {
   }
   return room.results.length!==count;
 }
-function roomView(room,player) {
+function roomView(room,player,replays=false) {
   return {code:room.code,hill:room.hill,wind:room.wind,host:room.host,you:player.id,status:room.status,
     players:room.players.map(({id,profile})=>({id,profile})),round:room.round,order:room.order,
     index:room.index,current:currentPlayer(room),turn:turnNumber(room),deadline:room.deadline,
-    claimed:Boolean(room.claim),results:room.results};
+    claimed:Boolean(room.claim),replays,results:room.results.map(({replay,...result})=>replay?{...result,hasReplay:true}:result)};
 }
 function makePlayer(profile,hash) {
   return {id:randomHex(8),hash,profile:readProfile(profile)};
 }
 
-export function roomAPI(store,{now=Date.now,origins=[]}={}) {
+export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
   return async request=>{
     const origin=request.headers.get('Origin');
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
@@ -92,7 +94,8 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
         'Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'600'}});
     }
     try {
-      const match=new URL(request.url).pathname.match(/^\/api\/rooms(?:\/([^/]+)(?:\/([^/]+))?)?$/);
+      const url=new URL(request.url);
+      const match=url.pathname.match(/^\/api\/rooms(?:\/([^/]+)(?:\/([^/]+))?)?$/);
       if(!match) fail(404,'Nie ma takiej strony.');
       const [,code,action]=match;
       const isPost=request.method==='POST';
@@ -103,7 +106,7 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
       const hash=await tokenHash(token);
       if(isPost) {
         const raw=await request.text();
-        if(raw.length>4096) fail(413,'Zapis jest za duży.');
+        if(raw.length>(replays&&action==='result'?maxReplayBytes+4096:4096)) fail(413,'Zapis jest za duży.');
         try {data=JSON.parse(raw);} catch {fail(400,'Nieprawidłowe dane pokoju.');}
         if(!data||typeof data!=='object'||Array.isArray(data)) fail(400,'Nieprawidłowe dane pokoju.');
       }
@@ -114,7 +117,7 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
           const wind=(crypto.getRandomValues(new Uint8Array(1))[0]/255-.5)*2;
           const room={code,hill,wind,host:host.id,status:'lobby',players:[host],round:1,index:0,
             order:[],results:[],claim:null,deadline:null};
-          if(await store.write(room,null)) return reply(roomView(room,host),201);
+          if(await store.write(room,null)) return reply(roomView(room,host,replays),201);
         }
         fail(503,'Spróbuj utworzyć pokój jeszcze raz.');
       }
@@ -126,20 +129,26 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
         const expired=expireTurns(room,time);
         let player=room.players.find(row=>row.hash===hash);
         if(isPost&&action==='join') {
-          if(player) return reply(roomView(room,player));
+          if(player) return reply(roomView(room,player,replays));
           if(room.status!=='lobby'||room.players.length>=maxPlayers) fail(409,'Pokój jest pełny albo konkurs już trwa.');
           player=makePlayer(data.profile,hash);
           room.players.push(player);
         } else {
           if(!player) fail(401,'Dołącz do pokoju ponownie.');
+          if(!isPost&&action==='replay'&&replays) {
+            const turn=Number(url.searchParams.get('turn'));
+            const replay=room.results.find(row=>row.turn===turn)?.replay;
+            if(!replay) fail(404,'Powtórka tego skoku jest niedostępna.');
+            return reply(replay);
+          }
           if(!isPost&&!action) {
-            if(!expired||await store.write(room,version)) return reply(roomView(room,player));
+            if(!expired||await store.write(room,version)) return reply(roomView(room,player,replays));
             continue;
           }
           if(!isPost) fail(405,'Niedozwolona metoda.');
           if(action==='start') {
             if(player.id!==room.host) fail(403,'Konkurs może rozpocząć gospodarz.');
-            if(room.status!=='lobby') return reply(roomView(room,player));
+            if(room.status!=='lobby') return reply(roomView(room,player,replays));
             if(room.players.length<2) fail(409,'Poczekaj na drugiego zawodnika.');
             room.status='running';
             room.order=room.players.map(({id})=>id);
@@ -147,16 +156,20 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
           } else if(action==='claim'||action==='result') {
             if(!claimToken.test(data.claim??'')) fail(400,'Nieprawidłowy zapis podejścia.');
             if(action==='result'&&room.results.some(row=>row.turn===data.turn&&row.player===player.id&&!row.missed)) {
-              return reply(roomView(room,player));
+              return reply(roomView(room,player,replays));
             }
             if(currentPlayer(room)!==player.id||turnNumber(room)!==data.turn) fail(409,'Kolej tego zawodnika już minęła.');
             if(action==='claim') {
-              if(room.claim===data.claim) return reply(roomView(room,player));
+              if(room.claim===data.claim) return reply(roomView(room,player,replays));
               if(room.claim) fail(409,'Ten skok został już rozpoczęty.');
               room.claim=data.claim;
             } else {
               if(room.claim!==data.claim) fail(409,'Najpierw rozpocznij skok z pokoju.');
               const result=readResult(data.result,room.hill);
+              if(replays&&validReplay(data.replay)&&JSON.stringify(data.replay).length<=maxReplayBytes) {
+                const {v,s,f,p}=data.replay;
+                result.replay={v,s,f,p};
+              }
               room.results.push({turn:data.turn,round:room.round,player:player.id,...result});
               advance(room,time);
             }
@@ -164,7 +177,7 @@ export function roomAPI(store,{now=Date.now,origins=[]}={}) {
             fail(404,'Nie ma takiej operacji.');
           }
         }
-        if(await store.write(room,version)) return reply(roomView(room,player));
+        if(await store.write(room,version)) return reply(roomView(room,player,replays));
       }
       fail(503,'Pokój właśnie się aktualizuje. Spróbuj ponownie.');
     } catch (error) {

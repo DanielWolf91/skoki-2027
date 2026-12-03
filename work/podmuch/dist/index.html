@@ -196,6 +196,9 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #camera:hover{background:#e6fbf6}
 body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel){visibility:hidden}
 body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
+#panel .online-replay-link{padding:4px 6px;min-height:32px;white-space:nowrap;color:#c1faea;background:#224753}
+#online-replay-controls{margin-top:8px;justify-content:space-between}
+#online-replay-turn{font-size:.81rem;color:#c1faea}
 #panel[data-kind="online"] #online-standings td:first-child{overflow-wrap:anywhere}
 #panel[data-kind="online"] #online-link,#panel[data-kind="online"] #online-code{min-width:0}
 #panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(345px,43vw);max-height:calc(100dvh - 24px);overflow:hidden}
@@ -285,6 +288,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <div class="replay-phase" id="replay-phase"></div>
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
+    <div class="replay-controls" id="online-replay-controls" hidden><span id="online-replay-turn" role="status"></span><button class="primary" type="button" id="online-replay-jump" hidden>Na belkę</button></div>
     <div class="replay-controls" id="career-review-controls" aria-label="Porównanie skoków" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
   <div class="flight-arc" id="flight-arc" aria-hidden="true">
@@ -537,7 +541,7 @@ function calibrateInrun(target) {
 let s;
 let best=0;
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
-let onlineJump=null,roomGame=null;
+let onlineJump=null,onlineReview=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
@@ -695,6 +699,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   broadcastMode(null);
   $('replay-panel').hidden=true;
   $('career-review-controls').hidden=true;
+  $('online-replay-controls').hidden=true;
   updateWind();
   if(careerAttempt?.fixedWeather||onlineJump) {
     Object.assign(conditions,{day:'day',weather:'clear'});
@@ -1184,7 +1189,7 @@ function finish() {
   if(onlineJump) {
     $('again-label').textContent='Wróć do pokoju';
     $('return-menu').textContent='Pokój online';
-    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing});
+    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing},s,recording?.frames??[]);
   }
   if(canWalk) {
     const event=competition?.events[competition.index];
@@ -2068,6 +2073,31 @@ function openReplay(record=false,returnToTable=false) {
   $(record?'replay-close':'replay-toggle').focus?.();
   return true;
 }
+function startOnlineReplay(room,profile,result,{summary,frames}) {
+  onlineReview={hill:activeHill};
+  useHill(room.hill,false,room.wind);
+  const lastFlight=frames.findLast(frame=>frame.state==='flight');
+  const contact=frames.find(frame=>frame.state==='outrun');
+  const skiState={flightStart:summary.flightStart,outStart:summary.outStart,wind:room.wind,windSide:0,
+    lipTime:summary.flightStart,takeoffAngle:summary.takeoffAngle,landing:result.landing,distance:result.distance,
+    landingImpact:summary.landingImpact,landingQuality:summary.landingQuality,touchdownAngle:summary.touchdownAngle,
+    runout:summary.runout};
+  const touchdownPose=airPose({...skiState,...lastFlight,...contact,tick:summary.outStart,landCountdown:0,takeoffSpeed:summary.takeoffSpeed});
+  s={...s,...summary,...skiState,state:'result',takeoffSpeed:summary.takeoffSpeed};
+  recording={athlete:normalizeAthlete(profile),conditions:{day:'day',weather:'clear'},
+    frames:frames.map(frame=>({...skiState,...frame,touchdownPose,
+      takeoffSpeed:frame.state==='inrun'?undefined:summary.takeoffSpeed}))};
+  $('intro').hidden=true;
+  openReplay();
+  $('replay-title').textContent=`Powtórka · ${profile.name}`;
+  $('replay-close').textContent='Wróć do pokoju';
+  $('online-replay-controls').hidden=false;
+}
+function endOnlineReplay() {
+  const {hill}=onlineReview;
+  onlineReview=null;
+  useHill(hill,false);
+}
 function startCareerReview(clips,hill,onReturn) {
   careerReview={clips,onReturn,hill:activeHill,choice:'last'};
   useHill(hill,false);
@@ -2104,6 +2134,11 @@ function chooseCareerReplay(choice) {
 }
 function closeReplay() {
   if(!replay) return;
+  if(onlineReview) {
+    endOnlineReplay();
+    roomGame.openRoom();
+    return;
+  }
   if(careerReview) {
     const review=careerReview;
     careerReview=null;
@@ -5900,7 +5935,9 @@ roomGame=window.PodmuchMultiplayer?.setup({
   profiles:()=>[athlete,...athleteRoster.filter((_,slot)=>slot!==athleteSlot)],
   hills:()=>[...starterHills,...savedHills],
   activeHill:()=>activeHill.id,
+  onReplay:startOnlineReplay,
   onJump(room,profile) {
+    if(onlineReview) endOnlineReplay();
     onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill};
     useHill(room.hill,false,room.wind);
     start();
