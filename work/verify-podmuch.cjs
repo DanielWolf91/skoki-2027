@@ -76,20 +76,24 @@ assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
 assert(storage.size===1);
 assert(vm.runInContext(`(() => {
-  const move=()=>stage.events.pointermove({target:canvas,pointerId:1,pointerType:'mouse',movementX:70});
+  const move=(movementY,movementX=0)=>stage.events.pointermove({
+    target:canvas,pointerId:1,pointerType:'mouse',movementY,movementX
+  });
   init(0);conditions.weather='snow';start();action();
   down.add('right');
-  while(s.tick+step<inrunFocusTime) {move();simulate(step);}
+  while(s.tick+step<inrunFocusTime) {move(70);simulate(step);}
   const centered=inrunArcReading(s).marker===.5&&s.inrunMouse===0&&s.v>0;
   down.delete('right');
   while(s.tick<inrunFocusTime+.42) simulate(step);
-  const ready=s.inrunMouse===0;
-  const previous=s.inrunLean;
-  move();simulate(step);
-  const first=s.inrunLean-previous;
-  for(let i=0;i<8;i++) simulate(step);
-  return centered&&ready&&first>0&&first<.055&&s.inrunLean-previous>first*2;
-})()`,context),'Początek rozbiegu jest spokojny, a późniejsza korekta myszą wchodzi płynnie');
+  move(0,70);
+  const horizontalIgnored=s.inrunMouse===0;
+  move(-8);simulate(step);
+  const partial=s.inrunMouse;
+  for(let i=0;i<20;i++) simulate(step);
+  const finished=s.inrunMouse;
+  move(8);
+  return centered&&horizontalIgnored&&partial>.04&&partial<.072&&finished<partial*.5&&s.inrunMouse<0;
+})()`,context),'Rozbieg reaguje płynnie na małe ruchy myszy góra–dół po spokojnym starcie');
 const inrunTrials=vm.runInContext(`(() => {
   function trial(weather,mode) {
     init(0);conditions.weather=weather;start();action();
@@ -97,6 +101,9 @@ const inrunTrials=vm.runInContext(`(() => {
     let outside=0,peak=0;
     while(s.state==='inrun') {
       if(mode==='correct') steerInrun();
+      if(mode==='mouse'&&Math.abs(s.inrunLean)>inrunBalanceHalf(s)*.60&&Math.abs(s.inrunMouse)<.025) {
+        stage.events.pointermove({target:canvas,pointerId:1,pointerType:'mouse',movementY:8*Math.sign(s.inrunLean)});
+      }
       if(mode==='hold') down.add('right');
       if(Math.abs(s.inrunLean)>inrunBalanceHalf(s)) outside++;
       peak=Math.max(peak,Math.abs(s.inrunLean));
@@ -106,11 +113,14 @@ const inrunTrials=vm.runInContext(`(() => {
     return {speed:s.takeoffSpeed*3.6,outside,peak,zone,timing:s.timing};
   }
   const [clear,snow]=['clear','snow'].map(weather=>
-    Object.fromEntries(['idle','correct','hold'].map(mode=>[mode,trial(weather,mode)])));
+    Object.fromEntries(['idle','correct','mouse','hold'].map(mode=>[mode,trial(weather,mode)])));
   return {clear,snow};
 })()`,context);
 const {clear:clearRun,snow:snowRun}=inrunTrials;
-assert(clearRun.correct.speed>clearRun.idle.speed+.15&&snowRun.correct.speed>snowRun.idle.speed+.55,JSON.stringify(inrunTrials));
+assert(clearRun.correct.speed>clearRun.idle.speed&&snowRun.correct.speed>snowRun.idle.speed+.55,JSON.stringify(inrunTrials));
+assert(clearRun.idle.peak<.31&&snowRun.idle.peak<.41,JSON.stringify(inrunTrials));
+assert([clearRun,snowRun].every(group=>group.mouse.outside===0&&Math.abs(group.mouse.speed-group.correct.speed)<.02),
+  JSON.stringify(inrunTrials));
 assert(clearRun.hold.speed<clearRun.idle.speed-2&&snowRun.hold.speed<clearRun.hold.speed,JSON.stringify(inrunTrials));
 assert(snowRun.idle.outside>clearRun.idle.outside&&snowRun.idle.peak>clearRun.idle.peak);
 assert(snowRun.correct.zone.right<clearRun.correct.zone.right&&snowRun.correct.zone.marker===.5);

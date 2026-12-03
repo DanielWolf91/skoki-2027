@@ -6469,15 +6469,14 @@ function inrunBalanceHalf(actor,weather=conditions.weather) {
 function updateInrunBalance(dt) {
   const age=s.tick-inrunFocusTime;
   if(age<=0) return 0;
-  const ready=smooth(0,.40,age);
+  const ready=smooth(0,.55,age);
   const snow=conditions.weather==='snow';
   const steer=Number(heldSteering('right'))-Number(heldSteering('left'));
-  const phase=clamp(s.baseWindSide,-2,2)*.55;
-  const bumps=.71*Math.sin(age*2.15+.65+phase)+.12*Math.sin(age*(snow?3.9:3.3)+.35);
-  const drift=(snow?1.65:1.28)*bumps;
-  const mouse=steer?0:s.inrunMouse*-Math.expm1(-dt/.080);
+  const sideWind=clamp(s.baseWindSide,-2,2);
+  const drift=(snow?.53:.40)*Math.sin(age*1.12+.55+sideWind*.28)+sideWind*.025;
+  const mouse=steer?0:s.inrunMouse*-Math.expm1(-dt/.14);
   s.inrunMouse=steer?0:s.inrunMouse-mouse;
-  s.inrunLean=clamp(s.inrunLean+((1.45*steer+drift)*dt+mouse)*ready-.8*s.inrunLean*dt,-1,1);
+  s.inrunLean=clamp(s.inrunLean+((1.04*steer+drift)*dt+mouse)*ready-.85*s.inrunLean*dt,-1,1);
   // Loading an edge against the groove adds friction as speed builds.
   const edgeLoad=smooth(inrunBalanceHalf(s),.78,Math.abs(s.inrunLean));
   return (snow?.63:.49)*edgeLoad**.73*smooth(3,14,s.v)/Math.sqrt(hillScale);
@@ -7902,7 +7901,7 @@ function renderFlightArc(actor,skis,view,elapsed) {
   const reading=inrun?inrunArcReading(actor):flightArcReading(actor);
   const visual=arc.dataset.phase===actor.state&&flightArcVisual?flightArcVisual:{...reading,...anchor};
   const weight=time=>reducedArcMotion?.matches?1:-Math.expm1(-elapsed/time);
-  visual.marker=mix(visual.marker,reading.marker,weight(inrun?.115:.065));
+  visual.marker=mix(visual.marker,reading.marker,weight(inrun?.15:.065));
   if(anchor) {
     visual.x=clamp(mix(visual.x,anchor.x,weight(.12)),span*.5+8,width-span*.5-8);
     visual.y=Math.min(mix(visual.y,anchor.y,weight(.12)),anchor.y);
@@ -11072,7 +11071,8 @@ stage?.addEventListener('pointermove',e=>{
   if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&!$('panel').open) {
     if(s.state==='inrun') {
       if(s.tick>=inrunFocusTime) {
-        s.inrunMouse=clamp(s.inrunMouse+(e.movementX||0)*.0024*controls.sensitivity/100,-.18,.18);
+        const correction=(e.movementY||0)*(controls.invert?1:-1)*.009*controls.sensitivity/100;
+        s.inrunMouse=clamp(s.inrunMouse+correction,-.22,.22);
       }
     } else if(s.state==='flight') steerWithMouse(e.movementY||0);
   }
@@ -11241,7 +11241,7 @@ function controlsPanel() {
     <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk skoku i trybun</label></div>
     <details class="control-guide"><summary>Jak grać?</summary>
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
-    <li>Na rozbiegu koryguj balans strzałkami <kbd>←</kbd> <kbd>→</kbd> lub poruszaj myszą w bok. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
+    <li>Na rozbiegu koryguj balans delikatnymi ruchami myszy w górę i w dół lub strzałkami <kbd>←</kbd> <kbd>→</kbd>. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
     <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
     <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>↓</kbd> pogłębia pochylenie, a <kbd>↑</kbd> unosi sylwetkę. Możesz też korygować pozycję myszą. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
     <li>Obserwuj narty i zeskok. Tuż przed kontaktem naciśnij <kbd>Spacja</kbd> lub jeden przycisk myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
