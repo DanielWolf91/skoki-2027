@@ -196,6 +196,10 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #camera:hover{background:#e6fbf6}
 body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel){visibility:hidden}
 body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
+#online-lobby-options{margin:12px 0}
+#online-save-settings{margin:8px 0 0;display:block}
+#online-cup{margin:14px 0}
+@media(max-width:440px){#panel[data-kind="online"] .competition-table :is(td,th){padding-inline:4px}#panel .online-replay-link{padding-inline:4px}}
 #panel .online-replay-link{padding:4px 6px;min-height:32px;white-space:nowrap;color:#c1faea;background:#224753}
 #online-replay-controls{margin-top:8px;justify-content:space-between}
 #online-replay-turn{font-size:.81rem;color:#c1faea}
@@ -803,7 +807,7 @@ function start(stamp=null) {
   const date=competition?.events[competition.index].date;
   $('start-hill').textContent=competition?
     `${date?date+' · ':''}${activeHill.name} · ${eventRoundName()}${competition.active.startNumber?' · Nr '+competition.active.startNumber:''}`:activeHill.name;
-  if(onlineJump) $('start-hill').textContent+=` · Online · seria ${onlineJump.round}/2`;
+  if(onlineJump) $('start-hill').textContent+=onlineJump.round===0?' · Online · trening':` · Online · seria ${onlineJump.round}/2`;
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
   $('start-record').textContent=best?`${num(best)} m`:'—';
   updateWind();
@@ -1144,7 +1148,7 @@ function finish() {
   const {marks,points}=judgeJump(s);
   s.judgeMarks=marks;
   s.stylePoints=points;
-  const official=onlineJump||competition&&competition.stage!=='trial';
+  const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
   s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
   s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
   const isBest=!onlineJump&&!careerAttempt&&s.landing!=='Upadek' && s.distance>best;

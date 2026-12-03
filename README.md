@@ -30,4 +30,6 @@ Otwórz `work/podmuch/Podmuch-built.html` w przeglądarce, aby sprawdzić zbudow
 
 Gra korzysta z endpointu `/api/rooms` serwera w Sites. Adres API jest zapisany w `multiplayer-config.json`, publikowanym razem z grą na GitHub Pages. Stan pokoju i wyniki przechowuje baza D1, a kod pokoju i token gracza kontrolują dostęp.
 
+Nowe pokoje mają czterocyfrowy kod. Gospodarz wybiera w poczekalni jeden konkurs albo minipuchar na 2–4 skoczniach oraz opcjonalny trening przed każdym konkursem. Punkty treningowe pozostają poza klasyfikacją. W minipucharze każdy ukończony konkurs daje punkty do wspólnej tabeli według miejsc.
+
 Kod serwera dla Sites jest w `work/skoki-multiplayer/sites-worker.mjs`, a schemat bazy w katalogu `work/skoki-multiplayer/drizzle`. Opcjonalny adapter zapisu plików do repozytorium pozostaje w `worker.mjs`. Testy `npm test` sprawdzają oba adaptery i reguły kolejki. Pokoje służą do gry ze znajomymi. Serwer pilnuje kolejności, a fizyka i noty są liczone w przeglądarce gracza.

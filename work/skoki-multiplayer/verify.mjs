@@ -6,7 +6,7 @@ const repo=new Map();
 let collisions=0,waitForConcurrentReads=false;
 const waiters=[];
 async function github(url,{method,headers,body}) {
-  assert.match(url,/\/repos\/owner\/rooms\/contents\/rooms\/[A-HJ-NP-Z2-9]{6}\.json$/);
+  assert.match(url,/\/repos\/owner\/rooms\/contents\/rooms\/(?:\d{4}|[A-HJ-NP-Z2-9]{6})\.json$/);
   assert.equal(headers.Authorization,'Bearer mock-secret');
   if(method!=='PUT') {
     const snapshot=repo.get(url);
@@ -47,6 +47,7 @@ async function call(path,who,data,status=200,from=origin) {
 await call('',1,{hill,profile:hosts},403,'https://unexpected.example');
 const first=await call('',1,{hill,profile:hosts},201);
 const {code,host}=first;
+assert.match(code,/^[0-9]{4}$/);
 const room='/'+code;
 assert.equal(first.players[0].profile.name,hosts.name);
 assert.equal(first.players[0].profile.suit,hosts.suit);

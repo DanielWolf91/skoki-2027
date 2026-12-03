@@ -1,11 +1,12 @@
 import { maxReplayBytes, validReplay } from './replay.mjs';
 
-const roomCode = /^[A-HJ-NP-Z2-9]{6}$/;
-const roomAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+import { roomCode } from './series.mjs';
 const playerToken = /^[a-f0-9]{48}$/;
 const claimToken = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const turnDuration = 75_000;
 const maxPlayers = 8;
+const roomLifetime = 7*24*60*60*1000;
+const randomWind = () => (crypto.getRandomValues(new Uint8Array(1))[0]/255-.5)*2;
 const landings = ['Telemark','Lądowanie obunóż','Podparcie','Upadek'];
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
 const randomHex = length => Array.from(crypto.getRandomValues(new Uint8Array(length)),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -44,34 +45,59 @@ function readResult(value, hill) {
     !Number.isFinite(points)||points<0||points>400||!landings.includes(landing)) fail(400,'Nieprawidłowy wynik skoku.');
   return {distance,points:Math.round(points*10)/10,landing};
 }
+function configureRoom(room,data) {
+  const values=data.hills??[data.hill];
+  if(!Array.isArray(values)||values.length<1||values.length>4) fail(400,'Wybierz od jednej do czterech skoczni.');
+  const hills=values.map(readHill);
+  if(new Set(hills.map(hill=>hill.id)).size!==hills.length) fail(400,'Każdy konkurs musi mieć inną skocznię.');
+  if(data.training!==undefined&&typeof data.training!=='boolean') fail(400,'Nieprawidłowa opcja treningu.');
+  room.hills=hills;
+  room.hill=hills[0];
+  room.training=data.training===true;
+}
+function beginEvent(room, when) {
+  room.status='running';
+  room.round=room.training?0:1;
+  room.index=0;
+  room.order=room.players.map(({id})=>id);
+  room.deadline=when+turnDuration;
+}
+const currentPlayer = room => room.status==='running' ? room.order[room.index] : null;
+const turnNumber = room => room.status==='running' ? room.results.length+1 : null;
+const eventIndex = room => room.event??0;
+const roomHills = room => room.hills??[room.hill];
+const currentAttempt = room => ({turn:turnNumber(room),event:eventIndex(room),round:room.round,player:currentPlayer(room)});
 function advance(room, when) {
   room.claim=null;
   room.index++;
   if(room.index===room.order.length) {
     if(room.round===2) {
-      room.status='finished';
+      room.status=eventIndex(room)+1<roomHills(room).length?'between':'finished';
       room.deadline=null;
       return;
     }
-    const first = new Map(room.results.map(row=>[row.player,row.points??-1]));
-    room.order=room.order.slice().sort((a,b)=>first.get(a)-first.get(b));
+    if(room.round===1) {
+      const first=new Map(room.results.filter(row=>(row.event??0)===eventIndex(room)&&row.round===1)
+        .map(row=>[row.player,row.points??-1]));
+      room.order=room.order.slice().sort((a,b)=>first.get(a)-first.get(b));
+    }
     room.index=0;
-    room.round=2;
+    room.round++;
   }
   room.deadline=when+turnDuration;
 }
-const currentPlayer = room => room.status==='running' ? room.order[room.index] : null;
-const turnNumber = room => room.status==='running' ? (room.round-1)*room.order.length+room.index+1 : null;
 function expireTurns(room, now) {
   const count=room.results.length;
   while(room.status==='running'&&now>=room.deadline) {
-    room.results.push({turn:turnNumber(room),round:room.round,player:currentPlayer(room),missed:true});
+    room.results.push({...currentAttempt(room),missed:true});
     advance(room,room.deadline);
   }
   return room.results.length!==count;
 }
+const expiredRoom=(room,time)=>Number.isFinite(room.updatedAt)&&time-room.updatedAt>=roomLifetime;
 function roomView(room,player,replays=false) {
   return {code:room.code,hill:room.hill,wind:room.wind,host:room.host,you:player.id,status:room.status,
+    hills:roomHills(room),event:eventIndex(room),winds:room.winds??[room.wind],training:!!room.training,
     players:room.players.map(({id,profile})=>({id,profile})),round:room.round,order:room.order,
     index:room.index,current:currentPlayer(room),turn:turnNumber(room),deadline:room.deadline,
     claimed:Boolean(room.claim),replays,results:room.results.map(({replay,...result})=>replay?{...result,hasReplay:true}:result)};
@@ -111,13 +137,18 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
         if(!data||typeof data!=='object'||Array.isArray(data)) fail(400,'Nieprawidłowe dane pokoju.');
       }
       if(!code&&isPost) {
-        const hill=readHill(data.hill),host=makePlayer(data.profile,hash);
-        for(let attempt=0;attempt<6;attempt++) {
-          const code=Array.from(crypto.getRandomValues(new Uint8Array(6)),byte=>roomAlphabet[byte%roomAlphabet.length]).join('');
-          const wind=(crypto.getRandomValues(new Uint8Array(1))[0]/255-.5)*2;
-          const room={code,hill,wind,host:host.id,status:'lobby',players:[host],round:1,index:0,
-            order:[],results:[],claim:null,deadline:null};
-          if(await store.write(room,null)) return reply(roomView(room,host,replays),201);
+        const host=makePlayer(data.profile,hash),setup={};
+        configureRoom(setup,data);
+        const codes=crypto.getRandomValues(new Uint16Array(20));
+        for(const candidate of codes) {
+          if(candidate>=60_000) continue;
+          const code=String(candidate%10_000).padStart(4,'0'),time=now();
+          const saved=await store.read(code);
+          if(saved&&!expiredRoom(saved.room,time)) continue;
+          const wind=randomWind();
+          const room={...setup,code,id:randomHex(12),wind,winds:[wind],event:0,updatedAt:time,host:host.id,status:'lobby',
+            players:[host],round:1,index:0,order:[],results:[],claim:null,deadline:null};
+          if(await store.write(room,saved?.version??null)) return reply(roomView(room,host,replays),201);
         }
         fail(503,'Spróbuj utworzyć pokój jeszcze raz.');
       }
@@ -126,7 +157,9 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
         const saved=await store.read(code);
         if(!saved) fail(404,'Nie ma takiego pokoju.');
         const {room,version}=saved, time=now();
+        if(expiredRoom(room,time)) fail(404,'Kod pokoju wygasł.');
         const expired=expireTurns(room,time);
+        let recording;
         let player=room.players.find(row=>row.hash===hash);
         if(isPost&&action==='join') {
           if(player) return reply(roomView(room,player,replays));
@@ -137,7 +170,8 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
           if(!player) fail(401,'Dołącz do pokoju ponownie.');
           if(!isPost&&action==='replay'&&replays) {
             const turn=Number(url.searchParams.get('turn'));
-            const replay=room.results.find(row=>row.turn===turn)?.replay;
+            const row=room.results.find(item=>item.turn===turn);
+            const replay=row?.replay??(row?.hasReplay?await store.readReplay(room.id??room.code,turn):null);
             if(!replay) fail(404,'Powtórka tego skoku jest niedostępna.');
             return reply(replay);
           }
@@ -146,13 +180,30 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
             continue;
           }
           if(!isPost) fail(405,'Niedozwolona metoda.');
-          if(action==='start') {
-            if(player.id!==room.host) fail(403,'Konkurs może rozpocząć gospodarz.');
-            if(room.status!=='lobby') return reply(roomView(room,player,replays));
-            if(room.players.length<2) fail(409,'Poczekaj na drugiego zawodnika.');
-            room.status='running';
-            room.order=room.players.map(({id})=>id);
-            room.deadline=time+turnDuration;
+          if(action==='settings'||action==='start'||action==='next') {
+            if(player.id!==room.host) fail(403,'Tylko gospodarz zarządza pokojem.');
+            if(action==='settings') {
+              if(room.status!=='lobby') fail(409,'Ustawienia są zablokowane po rozpoczęciu zawodów.');
+              configureRoom(room,data);
+            } else if(action==='start') {
+              if(room.status!=='lobby') return reply(roomView(room,player,replays));
+              if(room.players.length<2) fail(409,'Poczekaj na drugiego zawodnika.');
+              beginEvent(room,time);
+            } else {
+              if(room.status!=='between'||data.event!==eventIndex(room)) fail(409,'Następny konkurs jeszcze nie jest dostępny.');
+              room.event++;
+              room.hill=room.hills[room.event];
+              room.wind=randomWind();
+              room.winds.push(room.wind);
+              beginEvent(room,time);
+            }
+          } else if(action==='skip') {
+            if(room.results.some(row=>row.turn===data.turn&&row.player===player.id&&row.skipped)) return reply(roomView(room,player,replays));
+            if(room.round!==0||currentPlayer(room)!==player.id||turnNumber(room)!==data.turn||room.claim) {
+              fail(409,'Trening można pominąć przed własnym skokiem.');
+            }
+            room.results.push({...currentAttempt(room),missed:true,skipped:true});
+            advance(room,time);
           } else if(action==='claim'||action==='result') {
             if(!claimToken.test(data.claim??'')) fail(400,'Nieprawidłowy zapis podejścia.');
             if(action==='result'&&room.results.some(row=>row.turn===data.turn&&row.player===player.id&&!row.missed)) {
@@ -168,16 +219,21 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
               const result=readResult(data.result,room.hill);
               if(replays&&validReplay(data.replay)&&JSON.stringify(data.replay).length<=maxReplayBytes) {
                 const {v,s,f,p}=data.replay;
-                result.replay={v,s,f,p};
+                const clip={v,s,f,p};
+                if(store.readReplay) {
+                  recording={room:room.id??room.code,turn:data.turn,clip};
+                  result.hasReplay=true;
+                } else result.replay=clip;
               }
-              room.results.push({turn:data.turn,round:room.round,player:player.id,...result});
+              room.results.push({...currentAttempt(room),...result});
               advance(room,time);
             }
           } else {
             fail(404,'Nie ma takiej operacji.');
           }
         }
-        if(await store.write(room,version)) return reply(roomView(room,player,replays));
+        room.updatedAt=time;
+        if(await store.write(room,version,recording)) return reply(roomView(room,player,replays));
       }
       fail(503,'Pokój właśnie się aktualizuje. Spróbuj ponownie.');
     } catch (error) {

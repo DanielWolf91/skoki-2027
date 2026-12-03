@@ -2,18 +2,33 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from './sites-worker.mjs';
+import { cupStandings,eventStandings } from './series.mjs';
 import { packReplay, unpackReplay } from './replay.mjs';
 
 const db = new DatabaseSync(':memory:');
-db.exec(readFileSync(new URL('./drizzle/0000_rooms.sql', import.meta.url), 'utf8'));
-const env = { DB: { prepare(sql) {
-  return { bind(...args) {
-    return {
-      async first() { return db.prepare(sql).get(...args); },
-      async run() { return { success: true, meta: db.prepare(sql).run(...args) }; }
-    };
-  }};
-}}};
+for(const file of ['0000_rooms','0001_room_replays']) db.exec(readFileSync(new URL('./drizzle/'+file+'.sql',import.meta.url),'utf8'));
+const env = { DB: {
+  prepare(sql) {
+    return { bind(...args) {
+      return {
+        async first() { return db.prepare(sql).get(...args); },
+        async run() { return { success: true, meta: db.prepare(sql).run(...args) }; }
+      };
+    }};
+  },
+  async batch(statements) {
+    db.exec('BEGIN');
+    try {
+      const results=[];
+      for(const statement of statements) results.push(await statement.run());
+      db.exec('COMMIT');
+      return results;
+    } catch(error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}};
 const origin = 'https://danielwolf91.github.io';
 const base = 'https://rooms.example/api/rooms';
 const token = index => index.toString(16).padStart(48, '0');
@@ -68,4 +83,53 @@ const withInvalidClip=await call(path+'/result',nextPlayer,{
 assert.equal(withInvalidClip.results[1].distance,126);
 assert.equal(withInvalidClip.results[1].hasReplay,undefined);
 assert.equal(db.prepare('SELECT COUNT(*) AS count FROM rooms').get().count,1);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM room_replays').get().count,1);
 console.log('D1: zapis pokoju, kolejka, powtórki pobierane osobno i zgodność ze starszymi wynikami.');
+
+const secondHill={id:'planica',name:'Planica',k:200,hs:240,inrun:'tower'};
+const hills=[hill,secondHill,
+  {id:'lahti',name:'Lahti',k:90,hs:100,inrun:'tower'},
+  {id:'willingen',name:'Willingen',k:130,hs:147,inrun:'slope'}];
+const cup=await call('',1,{hill,profile:{name:'Gospodarz',country:'POL'}},201);
+assert.match(cup.code,/^[0-9]{4}$/);
+const cupPath='/'+cup.code;
+const participant=await call(cupPath+'/join',2,{profile:{name:'Gość',country:'NOR'}});
+await call(cupPath+'/settings',2,{hills,training:true},403);
+await call(cupPath+'/settings',1,{hills:[hill,hill],training:true},400);
+await call(cupPath+'/settings',1,{hills,training:true});
+let state=await call(cupPath+'/start',1,{});
+await call(cupPath+'/settings',1,{hills:[hill]},409);
+assert.equal(state.round,0);
+const completed=[];
+for(let event=0;event<hills.length;event++){
+  const expectedHill=hills[event];
+  assert.equal(state.hill.id,expectedHill.id);
+  const skip={turn:state.turn};
+  state=await call(cupPath+'/skip',1,skip);
+  await call(cupPath+'/skip',1,skip);
+  for(let turn=0;turn<5;turn++) {
+    const player=state.current===cup.you?1:2;
+    const attempt={turn:state.turn,claim:crypto.randomUUID()};
+    await call(cupPath+'/claim',player,attempt);
+    const points=state.round===0?390:player===event%2+1?150:140;
+    state=await call(cupPath+'/result',player,{...attempt,replay,result:{distance:125,points,landing:'Telemark'}});
+  }
+  completed.push(state.results.at(-1).turn);
+  assert.equal(state.status,event<hills.length-1?'between':'finished');
+  const standings=eventStandings(state,event);
+  assert.equal(standings[0].id,event%2===0?cup.you:participant.you);
+  assert.equal(standings[0].points,300);
+  if(event<hills.length-1) {
+    await call(cupPath+'/next',2,{event},403);
+    state=await call(cupPath+'/next',1,{event});
+    await call(cupPath+'/next',1,{event},409);
+  }
+}
+assert.deepEqual(cupStandings(state).map(row=>[row.points,row.place]),[[360,1],[360,1]]);
+for(const turn of completed) assert.deepEqual(await call(cupPath+'/replay?turn='+turn,1),replay);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM room_replays').get().count,21);
+db.prepare("INSERT INTO rooms (code,state,version) VALUES ('ABCDEF',?,1)").run(JSON.stringify({
+  code:'ABCDEF',hill,wind:0,host:'existing-host',status:'lobby',players:[{id:'existing-host',profile:{name:'Zawodnik',country:'POL'}}],order:[],results:[],index:0,round:1
+}));
+assert.equal((await call('/ABCDEF/join',3,{profile:{name:'Starszy link',country:'SLO'}})).code,'ABCDEF');
+console.log('Minipuchar: czterocyfrowy kod, zmiana skoczni, pominięcie treningu, punkty cyklu i archiwum czterech konkursów.');
