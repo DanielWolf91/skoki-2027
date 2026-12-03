@@ -54,6 +54,10 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 #replay-panel[data-record] .replay-phase{min-height:1.35em;font-size:.87rem;font-weight:750;color:#e1f6ef}
 #replay-panel[data-record] #replay-close{color:#122e37;background:#b8f4e5}
 @media(max-height:500px) and (orientation:landscape){#replay-panel[data-record]{bottom:max(39px,calc(32px + env(safe-area-inset-bottom)));padding:6px 9px}}
+.record-notice{position:absolute;z-index:3;top:max(66px,calc(env(safe-area-inset-top) + 52px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);pointer-events:none;text-align:center}
+.record-notice-card{padding:9px 16px 10px;border:1px solid var(--line);border-top:3px solid #65dfc4;border-radius:13px;background:#102c36f7;box-shadow:0 10px 40px #08192052}
+.record-notice-card strong{display:block;color:#b8f4e5}
+.record-notice-card span{display:block;margin-top:3px;font-size:.81rem;font-variant-numeric:tabular-nums}
 @media(max-width:850px){.broadcast-start{bottom:92px}.game[data-broadcast="start"] .hud{bottom:176px}.tv-result-actions p{display:none}}
 @media(max-width:650px){.broadcast-start{gap:7px;bottom:99px}.tv-id{min-width:0;padding:8px 7px}.tv-name{gap:5px}.tv-name .flag{width:22px;height:14px}.tv-name small{font-size:.67rem}.tv-id p{font-size:.66rem}.tv-start-status{padding-inline:6px}.tv-metric{font-size:.64rem}.game[data-broadcast="start"] .hud{bottom:181px}.broadcast-result{width:calc(100% - 20px);bottom:54px;max-height:calc(100dvh - 152px)}.tv-result-head,.tv-result-summary{padding-inline:8px}.tv-result-meta{gap:5px;font-size:.62rem}.tv-result-summary{grid-template-columns:1fr;gap:5px}.tv-result-totals{grid-row:1;border:0;padding:0}.tv-total{padding:4px 7px;background:#dfefeb}.tv-judge{padding-inline:4px;gap:3px}.tv-judge .flag{width:16px;height:11px}.tv-judge .flag[data-flag="SUI"]{width:11px}.tv-judge small{font-size:.59rem}.tv-judge strong{font-size:.9rem}.tv-result-actions{padding-inline:8px;flex-wrap:wrap;justify-content:flex-start}.tv-result-actions button{padding:4px 6px}.tv-result-actions kbd{display:none}}
 @media(max-width:480px){.tv-result-head{flex-wrap:wrap;gap:5px}.tv-result-head .tv-name{width:100%}.tv-result-meta{width:100%;justify-content:space-between;white-space:normal}.tv-id .tv-name small{display:none}}
@@ -258,6 +262,9 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <div class="metrics-cell wind-target" id="wind-target" hidden><span class="metrics-label" id="wind-target-label"></span><strong class="metrics-value" id="wind-target-value"></strong></div>
     <p id="takeoff-result" aria-live="polite" hidden></p>
   </section>
+  <div class="record-notice" role="status" aria-atomic="true">
+    <div class="record-notice-card" id="record-notice" hidden><strong>Nowy rekord skoczni!</strong><span id="record-notice-distance"></span></div>
+  </div>
   <section class="broadcast-start" id="broadcast-start" aria-label="Informacje przed startem" hidden>
     <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p></div>
     <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div></div>
@@ -346,6 +353,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 <!-- PODMUCH_RENDERER -->
 <!-- PODMUCH_CAREER -->
 <!-- PODMUCH_MULTIPLAYER -->
+<!-- PODMUCH_RECORD_MUSIC -->
 <script>
 'use strict';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -714,6 +722,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
     landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunMouse:0,maxClearance:0,camReset:true};
   recording=replay=null;
   afterJump=null;
+  clearRecordNotice();
   cpuShow=ceremony=null;
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
   broadcastMode(null);
@@ -807,6 +816,7 @@ function start(stamp=null) {
       return;
     }
   }
+  enableFlightAudio();
   const favorite=favoriteCamera();
   if(favorite) {
     if(cameraSettings.view!==favorite.view||cameraPresetFields.some(key=>cameraSettings[key]!==favorite[key])) {
@@ -865,7 +875,7 @@ function registerTakeoff(now,lead,power) {
 }
 function action(style='telemark',stamp=null,source='keyboard') {
   if($('panel').open||replay||cpuShow||ceremony) return;
-  if(s.state==='ready'||s.state==='result'||s.state==='waiting') enableFlightAudio();
+  if(s.state==='waiting') enableFlightAudio();
   if(s.state==='ready'||s.state==='result') start(stamp);
   else if(s.state==='waiting') setPhase('inrun');
   else if(s.state==='inrun'||s.state==='flight') {
@@ -1125,7 +1135,7 @@ function simulate(stepSize) {
       s.landingQuality=landing.quality;
       s.landing=landing.outcome;
       const fall=s.landing==='Upadek';
-      s.crowdRecord=!fall&&s.distance>best;
+      s.crowdRecord=isHillRecord(s);
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.landingImpact=Math.max(0,closing);
       s.flightLength=age;
@@ -1139,6 +1149,7 @@ function simulate(stepSize) {
       if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
       setPhase('outrun');
+      if(s.crowdRecord) showRecordNotice(s);
     }
   } else if(s.state==='outrun') {
     const age=s.tick-s.outStart;
@@ -1180,8 +1191,12 @@ function jumpScoreDescription(actor,official) {
   const wind=official?`wiatr ${actor.windPoints>0?'+':''}${num(actor.windPoints)} pkt`:'trening bez kompensacji';
   return [distance,style,wind].join(' · ');
 }
+function isHillRecord(actor) {
+  return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
+}
 function finish() {
-  const canWalk=s.state==='outrun'&&s.landing!=='Upadek';
+  const training=onlineJump?onlineJump.round===0:competition?competition.stage==='trial':true;
+  const canWalk=s.state==='outrun'&&(training||s.landing!=='Upadek');
   s.state='result';
   broadcastMode('result');
   const {marks,points}=judgeJump(s);
@@ -1190,7 +1205,7 @@ function finish() {
   const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
   s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
   s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
-  const isBest=!onlineJump&&!careerAttempt&&s.landing!=='Upadek' && s.distance>best;
+  const isBest=isHillRecord(s);
   if(isBest) {
     best=s.distance;
     remember('podmuch-record-'+activeHill.id,best);
@@ -1238,22 +1253,33 @@ function finish() {
   if(canWalk) {
     const event=competition?.events[competition.index];
     const table=competition?.stage==='first'?event?.first:competition?.stage==='final'?event?.result:null;
-    const leader=competition?table?.some(row=>row.bib===competition.active.bib&&row.place===1):isBest;
-    afterJump=exitSequence(s,Boolean(leader));
+    const leader=training||table?.some(row=>row.bib===competition.active.bib&&row.place===1);
+    afterJump=exitSequence(s,Boolean(leader),training);
   }
   if(isBest&&openReplay(true)) return;
   if(competitionRoundComplete()) showCompetitionTable();
 }
 const exitWalkingSpeed=1.68;
-function exitSequence(actor,leader) {
-  const {x,y,z,prop}=resultsVenue();
-  const path=[
-    [actor.x,actor.y,actor.z],
+function exitSequence(actor,leader,trainingPodium=false) {
+  const venue=resultsVenue(),{x,y,z,prop}=venue;
+  const path=[[actor.x,actor.y,actor.z]];
+  if(trainingPodium&&actor.landing==='Upadek') {
+    // Follow the snow surface from the fall to the exit lane.
+    for(let next=actor.x+3;next<x+.52*prop;next+=3) {
+      path.push([next,terrain(next),actor.z]);
+    }
+  }
+  const approachIndex=path.length;
+  path.push(
     [x+.52*prop,y,z-3.8*prop],
     [x,y,z+.20],
     [x,y-.09,z+3.48*prop]
-  ];
-  if(leader) {
+  );
+  if(trainingPodium) {
+    const podium=leaderPodium(venue);
+    path.push([podium.x,podium.y,podium.z-1.6*prop],
+      [podium.x,podium.y+.45*prop,podium.z-.87*prop]);
+  } else if(leader) {
     path.push([x+3.2*prop,y-.13,z+6.12*prop],[x+3.2*prop,y-.13+.21*prop,z+6.40*prop],
       [x+3.2*prop,y-.13+.52*prop,z+7.12*prop]);
   } else {
@@ -1262,7 +1288,7 @@ function exitSequence(actor,leader) {
   }
   let length=0;
   const ends=path.slice(1).map((point,i)=>length+=Math.hypot(point[0]-path[i][0],point[2]-path[i][2]));
-  return {time:0,length,path,ends,leader,gateZ:z+.26,gateDistance:ends[1],
+  return {time:0,length,path,ends,leader,trainingPodium,gateZ:z+.26,gateDistance:ends[approachIndex],
     duration:2.45+length/exitWalkingSpeed+1.12,footprints:[],nextFootstep:0};
 }
 function exitPosition(sequence,distance) {
@@ -1339,11 +1365,11 @@ function exitActor(actor,sequence) {
     (1-smooth(sequence.gateZ+2.1,sequence.gateZ+3.65,centre[2]));
   return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw:yaw+Math.atan2(Math.sin(endHeading-yaw),Math.cos(endHeading-yaw))*stopTurn,
     tick:actor.tick+time,exitAge:time,gait:distance,walkPath:sequence,gateCarry,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
-    onPodium:sequence.leader&&last,hidden:!sequence.leader&&time>=sequence.duration};
+    onPodium:sequence.leader&&last,trainingPodium:sequence.trainingPodium,hidden:!sequence.leader&&time>=sequence.duration};
 }
 function updateFootprints(actor,sequence) {
   if(actor.exitAge<2.45) return;
-  const limit=sequence.leader?sequence.ends.at(-3):sequence.length;
+  const limit=sequence.leader?sequence.ends.at(sequence.trainingPodium?-2:-3):sequence.length;
   while(true) {
     const step=sequence.nextFootstep;
     const distance=(step+1)*walkCycleDistance*.5;
@@ -2398,7 +2424,49 @@ function skiContact(actor) {
     smooth(.05,.85,actor.brake??0)*smooth(1.5,15,actor.v):0;
   return {age,impact,skid,fall};
 }
-let flightAudio=null;
+let flightAudio=null,recordNoticeTimer=null,recordMusic=null;
+const recordClipSeconds=4;
+function stopRecordMusic() {
+  if(recordMusic) {
+    recordMusic.stop();
+    recordMusic=null;
+  }
+}
+function clearRecordNotice() {
+  if(recordNoticeTimer!==null) clearTimeout(recordNoticeTimer);
+  recordNoticeTimer=null;
+  $('record-notice').hidden=true;
+  stopRecordMusic();
+}
+function showRecordNotice(actor) {
+  clearRecordNotice();
+  $('record-notice-distance').textContent=`${num(actor.distance)} m · ${activeHill.name}`;
+  $('record-notice').hidden=false;
+  recordNoticeTimer=setTimeout(()=>{
+    recordNoticeTimer=null;
+    $('record-notice').hidden=true;
+  },recordClipSeconds*1000);
+  if(!controls.sound||!flightAudio?.recordBuffer) return;
+  const {context,recordBuffer}=flightAudio;
+  recordBuffer.then(buffer=>{
+    if(!buffer||s!==actor||recordNoticeTimer===null||!controls.sound||document.hidden||context.state!=='running') return;
+    const source=context.createBufferSource(),gain=context.createGain();
+    const now=context.currentTime;
+    const offset=Math.random()*Math.max(0,buffer.duration-recordClipSeconds);
+    source.buffer=buffer;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(.48,now+.05);
+    gain.gain.setValueAtTime(.48,now+recordClipSeconds-.12);
+    gain.gain.linearRampToValueAtTime(0,now+recordClipSeconds);
+    source.connect(gain);gain.connect(context.destination);
+    source.onended=()=>{
+      source.disconnect();gain.disconnect();
+      if(recordMusic===source) recordMusic=null;
+    };
+    recordMusic=source;
+    source.start(now,offset,recordClipSeconds);
+  }).catch(()=>{});
+}
 function enableFlightAudio() {
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!controls.sound||!Audio) return;
@@ -2444,6 +2512,10 @@ function enableFlightAudio() {
       claps.start();
       flightAudio={context,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
         crowdLevel:0,clapLevel:0,active:false,turbulence:0};
+      if(window.PodmuchRecordMusic) {
+        const bytes=Uint8Array.from(atob(window.PodmuchRecordMusic),char=>char.charCodeAt(0));
+        flightAudio.recordBuffer=context.decodeAudioData(bytes.buffer).catch(()=>null);
+      }
     }
     if(flightAudio.context.state==='suspended') flightAudio.context.resume().catch(()=>{});
   } catch {}
@@ -2487,7 +2559,10 @@ function updateFlightAudio(actor,playing) {
   flightAudio.active=active;flightAudio.turbulence=turbulence;
 }
 document.addEventListener?.('visibilitychange',()=>{
-  if(document.hidden) updateFlightAudio(s,false);
+  if(document.hidden) {
+    stopRecordMusic();
+    updateFlightAudio(s,false);
+  }
 });
 
 const canvas=$('scene'), ctx=canvas.getContext('2d',{alpha:false});
@@ -3539,6 +3614,9 @@ function resultsVenue() {
   const x=baseExitX*hillScale,y=terrain(x),z=landingWidth(x);
   return {x,y,z,gap:exitHalfGap*hillScale,prop:clamp(hillWidth,.79,1.24)};
 }
+function leaderPodium({x,y,z,prop}) {
+  return {x:x-4.7*prop,y:y-.13,z:z+5.2*prop};
+}
 function compactLabel(label,x,y,z,axis,width,size,color,into=worldFaces) {
   const text=label.slice(0,24);
   letters(text,[x,y,z],axis,Math.min(size,width/Math.max(1,text.length*6)),color,into);
@@ -3615,7 +3693,7 @@ function buildEventVenue(hill) {
     compactLabel(['2','1','3'][i],cx,stageY+h*prop-.06,stageZ-1.445*prop,axis,.61,.036*prop,'#edf8fc');
   }
   podiumStageEnd=worldFaces.length;
-  const leadX=x-4.7*prop,leadZ=z+5.2*prop;
+  const {x:leadX,z:leadZ}=leaderPodium({x,y,z,prop});
   sponsorWall(leadX,stageY,leadZ,1.98*prop,2.25*prop,'LIDER',3,4);
   box(leadX-.27*prop,stageY,leadZ-1.09*prop,.54*prop,.45*prop,.50*prop,steel,worldFaces);
   box(leadX-.28*prop,stageY+.40*prop,leadZ-.66*prop,.56*prop,.77*prop,.13,steel,worldFaces);
@@ -4384,7 +4462,8 @@ function jumperPose(actor) {
     const [hipSway,bob,chestSway,twist]=walkBody[index].map((value,i)=>
       mix(value,walkBody[(index+1)%walkBody.length][i],key-index)*amount);
     const crouch=smooth(.08,.61,age)*(1-smooth(1.12,2.04,age));
-    const pose=blendPose(blendPose(poses.upright,poses.unclip,crouch),poses.carry,smooth(1.42,2.42,age));
+    const carrying=blendPose(blendPose(poses.upright,poses.unclip,crouch),poses.carry,smooth(1.42,2.42,age));
+    const pose=actor.landing==='Upadek'?blendPose(poses.fall,carrying,smooth(0,1.15,age)):carrying;
     for(const joint of ['hip','shoulder','head','elbow','hand']) pose[joint][1]+=bob;
     pose.hip[2]+=hipSway;
     pose.shoulder[2]+=chestSway;
@@ -4866,7 +4945,11 @@ function viewGoal(actor=s,settings=cameraSettings) {
   const subject=[actor.x,actor.y+.88,actor.z||0];
   const gate=gateCameraBlend(actor);
   let plannedEye,plannedAim,focal;
-  if(actor.onPodium&&(view===0||view===6)) {
+  if(actor.onPodium&&actor.trainingPodium&&(view===0||view===6)) {
+    plannedEye=[actor.x-1.6,actor.y+1.57,actor.z-3.45];
+    plannedAim=[actor.x,actor.y+1.05,actor.z+.12];
+    focal=.71;
+  } else if(actor.onPodium&&(view===0||view===6)) {
     const z=view===6?actor.z:0;
     plannedEye=[actor.x-1.95,actor.y+2.31,z-5.45];
     plannedAim=[actor.x,actor.y+1.18,z];
@@ -5686,7 +5769,7 @@ function controlsPanel() {
     <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
     <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
     <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div>
-    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk skoku i trybun</label></div>
+    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
     <details class="control-guide"><summary>Jak grać?</summary>
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
     <li>Na rozbiegu koryguj balans delikatnymi ruchami myszy w górę i w dół lub strzałkami <kbd>←</kbd> <kbd>→</kbd>. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
@@ -5709,6 +5792,10 @@ function controlsPanel() {
     </details>`,'controls');
   for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
+    if(key==='sound') {
+      if(controls.sound) enableFlightAudio();
+      else stopRecordMusic();
+    }
     refreshMenu();
   });
   $('mouse-sensitivity').addEventListener('input',e=>{

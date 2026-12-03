@@ -525,7 +525,24 @@ vm.runInContext("while(s.state!=='result')simulate(step);",context);
 assert.equal(vm.runInContext('s.landing',context),'Lądowanie obunóż');
 console.log('Mysz oraz skocznie HS45–250:',Array.from(venues,x=>[x.hs,x.distance]));
 const el=id=>document.getElementById(id);
-vm.runInContext('prepareHill(zakopane);best=0;run(0,true,true)',context);
+vm.runInContext(`
+  prepareHill(zakopane);best=0;init(0);conditions.weather='clear';start();action();
+  while(s.state==='inrun'||s.state==='flight') {
+    if(s.state==='inrun') {
+      steerInrun();
+      if(secondsToLip(s)<=step) action();
+    } else {
+      steerFlight();
+      if(s.landCountdown<=.30&&s.landingTime===null) action();
+    }
+    simulate(step);
+    updateHUD();
+  }
+`,context);
+assert.equal(vm.runInContext('s.state',context),'outrun');
+assert.equal(el('record-notice').hidden,false);
+assert.match(el('record-notice-distance').textContent,/m · Wielka Krokiew/);
+vm.runInContext("while(s.state==='outrun') {simulate(step);updateHUD();}",context);
 const completed=vm.runInContext('s',context);
 assert(completed.takeoffSpeed>20);
 const expectedSpeed=(completed.takeoffSpeed*3.6).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h';
@@ -559,6 +576,24 @@ assert.equal(el('watch-replay').hidden,false);
 assert(vm.runInContext("recordFaces.length>12&&Math.abs(distanceAtX(xAtDistance(best))-best)<.001",context));
 const savedResult=el('distance').textContent;
 const savedRecord=storage.get('podmuch-record-zakopane');
+assert(vm.runInContext(`(() => {
+  const saved=best;
+  const ordinary=run(0,true,true);
+  if(ordinary.distance!==saved||!$('record-notice').hidden) return false;
+  const first=afterJump;
+  const fallen=run(0,true,false,34);
+  const second=afterJump;
+  const venue=resultsVenue(),podium=leaderPodium(venue);
+  const reached=sequence=>{
+    if(!sequence?.trainingPodium) return false;
+    sequence.time=sequence.duration;
+    const actor=exitActor(s,sequence);
+    return actor.onPodium&&!actor.hidden&&actor.x===podium.x&&
+      Math.abs(actor.y-(podium.y+.45*venue.prop))<.001;
+  };
+  return fallen.landing==='Upadek'&&$('record-notice').hidden&&reached(first)&&reached(second);
+})()`,context),'Trening prowadzi na Lidera także bez rekordu i po upadku');
+vm.runInContext('best=0;run(0,true,true)',context);
 assert.equal(el('replay-title').textContent,'Powtórka rekordu');
 assert.equal(el('replay-close').textContent,'Pomiń powtórkę');
 assert(el('replay-phase').textContent.includes(el('speed').textContent));

@@ -110,7 +110,7 @@ const mountainTexture=built.match(/window\.PodmuchMountainDiffuse="data:image\/w
 assert.equal(Buffer.from(mountainTexture,'base64').toString('ascii',8,12),'WEBP');
 const context=vm.createContext({
   document,atob,window:{PodmuchMountainRelief:mountainRelief,addEventListener(){}},requestAnimationFrame(){},devicePixelRatio:1,
-  localStorage:{getItem:()=>null,setItem(){}},console
+  localStorage:{getItem:()=>null,setItem(){}},setTimeout,clearTimeout,console
 });
 const source=fs.readFileSync(new URL('./dist/index.html',import.meta.url),'utf8').match(/<script>([\s\S]+)<\/script>/)[1];
 vm.runInContext(source,context);
