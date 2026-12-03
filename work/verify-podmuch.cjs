@@ -687,19 +687,30 @@ const variants=vm.runInContext(`
     while(s.state==='inrun') {if(secondsToLip(s)<=step) action();simulate(step);}
     while(s.state==='flight') simulate(step);
     Object.assign(s.runout,{turn:sign,sweep:2.25,destination:sign*2.6,brakeSide:sign,brakeRange:29,plow});
-    let spread=0,yaw=0,previousZ=s.z,maxStep=0;
+    let spread=0,yaw=0,previousZ=s.z,maxStep=0,swath=0,glideGap=0,brakeWidth=0;
     while(s.state==='outrun') {
       simulate(step); const pose=jumperPose(s);
+      const dx=s.x-s.previous.x,dz=s.z-s.previous.z,span=Math.hypot(dx,dz);
+      if(span>.01) {
+        const [left,right]=skiContactBands(s,skiPaths(s),-dz/span,dx/span);
+        const gap=right[0]-left[1],width=right[1]-left[0];
+        if(s.brake>.5) {
+          if(gap===0) swath=Math.max(swath,width);
+          brakeWidth=Math.max(brakeWidth,left[1]-left[0],right[1]-right[0]);
+        } else if(!s.brake) glideGap=Math.max(glideGap,gap);
+      }
       spread=Math.min(pose.spread,spread);yaw=Math.max(yaw,Math.abs(s.yaw));
       maxStep=Math.max(maxStep,Math.abs(s.z-previousZ));previousZ=s.z;
     }
-    return {spread,yaw,z:s.z,x:s.x,maxStep};
+    return {spread,yaw,z:s.z,x:s.x,maxStep,swath,glideGap,brakeWidth};
   }
-  [brakeVariant(true,-1),brakeVariant(false,1)]
+  [brakeVariant(true,-1),brakeVariant(false,1),brakeVariant(false,-1)]
 `,context);
 assert(variants[0].spread<-.10&&variants[1].yaw>.60);
 assert(variants[0].z<-2&&variants[1].z>2);
 assert(variants.every(v=>v.maxStep<.05&&v.x===229.75));
+assert(variants.every(v=>v.glideGap>.20),JSON.stringify(variants));
+assert(variants[0].brakeWidth>.25&&variants.slice(1).every(v=>v.swath>1.0),JSON.stringify(variants));
 const coachFlags=vm.runInContext(`
   [...new Set(mesh.filter(face=>face.motion?.fan?.strength===4.2).map(face=>face.motion.flag).filter(Boolean))]
     .map(flag=>flag.pole[0]-baseStart/2)
@@ -854,11 +865,15 @@ const visualTransitions=vm.runInContext(`(()=>{
   const recovery={...hard,tick:.77},braking={...clean,tick:1.3,brake:.85};
   const cleanPose=jumperPose(clean),hardPose=jumperPose(hard);
   const particles=actor=>{const faces=[];snowSpray(actor,faces,skiContact(actor));return faces.length;};
+  const powder=landingPowder(clean,.12,skiContact(clean).impact,2);
+  const heights=powder.map(({x,y})=>y-terrain(x));
   return {spread,lipMatches:atLip.hip.every((value,i)=>Math.abs(value-poses.release.hip[i])<1e-8),
     lateSpread:noPush.spread,stride:cleanPose.stride,hardStride:hardPose.stride,
     cleanHip:cleanPose.hip[1],hardHip:hardPose.hip[1],recoveredHip:jumperPose(recovery).hip[1],
     impacts:[skiContact(clean).impact,skiContact(hard).impact],brake:skiContact(braking).skid,
-    stopped:skiContact({...braking,v:0}).skid,particles:[particles(clean),particles(braking),particles({...braking,v:0})]};
+    stopped:skiContact({...braking,v:0}).skid,particles:[particles(clean),particles(braking),particles({...braking,v:0})],
+    powder:{both:powder.some(p=>p.z<-.20)&&powder.some(p=>p.z>.20),peak:Math.max(...heights),
+      atContact:landingPowder(clean,0,1,2).length,after:landingPowder(clean,.5,1,2).length}};
 })()`,context);
 assert(visualTransitions.lipMatches&&visualTransitions.spread[0]===0&&visualTransitions.spread[1]===0,JSON.stringify(visualTransitions));
 assert(visualTransitions.spread.slice(2).every((value,i)=>value>visualTransitions.spread[i+1]));
@@ -868,6 +883,8 @@ assert(visualTransitions.hardHip+.15<visualTransitions.cleanHip&&visualTransitio
 assert(visualTransitions.impacts[1]>visualTransitions.impacts[0]*1.8);
 assert(visualTransitions.brake>.9&&visualTransitions.stopped===0);
 assert(visualTransitions.particles[0]>0&&visualTransitions.particles[1]>0&&visualTransitions.particles[2]===0);
+assert(visualTransitions.powder.both&&visualTransitions.powder.peak>.06&&visualTransitions.powder.peak<.25&&
+  visualTransitions.powder.atContact===0&&visualTransitions.powder.after===0,JSON.stringify(visualTransitions.powder));
 const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const tap=id=>{
     const button=$(id);

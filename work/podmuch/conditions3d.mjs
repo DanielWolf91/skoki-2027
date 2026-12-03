@@ -266,7 +266,7 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall},skiContacts) {
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall,powder},skiContacts) {
     const braking=skid>.035;
     const down=impact>0;
     const launchAge=actor.tick-actor.flightStart;
@@ -276,11 +276,16 @@ function spray(terrain) {
     const budget=settings.quality===2?145:settings.quality===1?102:61;
     const speed=actor.touchdownSpeed??actor.v;
     const strength=braking?skid:down?impact:1;
-    const max=braking?budget:down?Math.floor(budget*mix(.54,1,clamp(impact-.57,0,1))):29;
+    const max=powder?0:braking?budget:down?Math.floor(budget*mix(.54,1,clamp(impact-.57,0,1))):29;
     const spread=braking?1+skid*.55:fall?2.5:actor.landing==='Telemark'?.55:1.18;
     const yaw=braking?actor.yaw||0:actor.touchdownYaw||0;
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
     let count=0;
+    if(powder) for(const {x,y,z,size,opacity} of powder) {
+      positions.set([x,y,z],count*3);
+      visuals.set([size,opacity],count*2);
+      count++;
+    }
     for(let i=0;i<max;i++) {
       const sample=powderSamples[i],life=(braking?.23:down?(fall?.59:.32):.25)+sample.size*2.8;
       const delay=sample.delay*(down?(fall?1.45:.67):.43);

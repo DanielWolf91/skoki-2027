@@ -2111,6 +2111,7 @@ function startOnlineReplay(room,profile,result,{summary,frames}) {
   const skiState={flightStart:summary.flightStart,outStart:summary.outStart,wind:room.wind,windSide:0,
     lipTime:summary.flightStart,takeoffAngle:summary.takeoffAngle,landing:result.landing,distance:result.distance,
     landingImpact:summary.landingImpact,landingQuality:summary.landingQuality,touchdownAngle:summary.touchdownAngle,
+    touchdownX:contact.x,touchdownZ:contact.z,touchdownYaw:contact.yaw,touchdownSpeed:contact.v,touchdownVZ:lastFlight.vz,
     runout:summary.runout};
   const touchdownPose=airPose({...skiState,...lastFlight,...contact,tick:summary.outStart,landCountdown:0,takeoffSpeed:summary.takeoffSpeed});
   s={...s,...summary,...skiState,state:'result',takeoffSpeed:summary.takeoffSpeed};
@@ -4699,6 +4700,14 @@ const spraySamples=Array.from({length:32},(_,i)=>({
 function snowSpray(actor,geometry,{age,impact,skid,fall}) {
   const braking=skid>.055;
   if(!impact&&!braking) return;
+  if(impact&&!fall&&!braking) {
+    for(const {x,y,z,size,opacity} of landingPowder(actor,age,impact,0)) {
+      const radius=size*Math.sqrt(opacity)*.50;
+      face([[x-radius,y,z-radius],[x+radius,y,z-radius],[x,y+radius,z]],'#edf5f9',geometry);
+      face([[x+radius,y,z-radius],[x,y,z+radius],[x,y+radius,z]],'#d6e2ea',geometry);
+    }
+    return;
+  }
   const strength=braking?skid:impact;
   const spread=braking?1+strength*.60:fall?2.35:actor.landing==='Telemark'?.56:1.22;
   const bladeYaw=braking?actor.yaw||0:actor.touchdownYaw||0;
@@ -4935,9 +4944,55 @@ function skiPaths(frame) {
     const [x,,z]=rotate([binding[0]+.13*Math.cos(turn)+side*pose.stride,.02,side*stance+.13*Math.sin(turn)]);
     const [dx,,dz]=rotate([Math.cos(turn),0,Math.sin(turn)]);
     const inverse=1/Math.max(.01,Math.hypot(dx,dz));
-    const halfWidth=(frame.landing==='Telemark'?.042:.063)+.15*(frame.brake||0);
-    return {x:frame.x+x,z:frame.z+z,dx:dx*inverse*halfWidth,dz:dz*inverse*halfWidth};
+    return {x:frame.x+x,z:frame.z+z,dx:dx*inverse,dz:dz*inverse};
   });
+}
+const landingPowderSamples=Array.from({length:64},(_,i)=>{
+  const sample=offset=>{
+    const value=Math.sin((i*7+offset)*78.233)*43758.5453;
+    return value-Math.floor(value);
+  };
+  return {delay:sample(1),speed:sample(2),side:sample(3),lift:sample(4),size:sample(5),life:sample(6)};
+});
+function landingPowder(actor,age,impact,quality) {
+  const blades=skiPaths({...actor,x:actor.touchdownX??actor.x,z:actor.touchdownZ??actor.z,
+    tick:actor.outStart,yaw:actor.touchdownYaw??actor.yaw,brake:0});
+  const speed=actor.touchdownSpeed??actor.v,lateral=actor.touchdownVZ??0;
+  const telemark=actor.landing==='Telemark',strength=clamp(impact,.35,1.3);
+  const budget=quality===2?64:quality===1?46:28;
+  const powder=[];
+  for(let i=0;i<budget;i++) {
+    const sample=landingPowderSamples[i],blade=i%2,side=blade*2-1;
+    const delay=.014+sample.delay*.083+(telemark&&blade===0?.025:0);
+    const t=age-delay,life=.16+.18*sample.life;
+    if(t<=0||t>=life) continue;
+    const ski=blades[blade],tail=-.16-.62*sample.speed;
+    const eject=side*mix(.18,1.45,sample.side)*(.68+.32*strength);
+    const x=ski.x+tail*ski.dx-side*.047*ski.dz+speed*(delay+t*mix(.61,.86,sample.speed))-t*eject*ski.dz;
+    const z=ski.z+tail*ski.dz+side*.047*ski.dx+lateral*(delay+t*.7)+t*eject*ski.dx;
+    const rise=Math.max(0,t*mix(.65,2.1,sample.lift)*Math.sqrt(strength)-4.9*t*t);
+    const size=mix(.038,.108,sample.size)*(1+t*2);
+    const opacity=smooth(0,.026,t)*(1-smooth(life*.22,life,t))*(.21+.26*strength);
+    powder.push({x,y:terrain(x)+.034+rise,z,size,opacity});
+  }
+  return powder;
+}
+function skiContactBands(frame,paths,nx,nz) {
+  const brake=frame.brake??0;
+  const intervals=paths.map(ski=>{
+    const across=ski.dx*nx+ski.dz*nz;
+    // At an angle to its travel, the weighted part of the blade sweeps across the snow.
+    const edge=(frame.landing==='Telemark'?.044:.062)+.045*brake;
+    const weight=smooth(.03,.46,brake);
+    const rear=-.77*across*weight,front=1.03*across*weight;
+    const offset=(ski.x-frame.x)*nx+(ski.z-frame.z)*nz;
+    return [offset+Math.min(rear,front)-edge,offset+Math.max(rear,front)+edge];
+  }).sort((a,b)=>a[0]-b[0]);
+  const [left,right]=intervals;
+  if(left[1]<right[0]) return intervals;
+  const outer=Math.max(left[1],right[1]);
+  const seam=(left[0]+outer)*.5;
+  return [[left[0],seam],[seam,outer]];
 }
 function drawSkiTraces(actor,into) {
   if(actor.outStart===undefined||!recording) return;
@@ -4961,15 +5016,26 @@ function drawSkiTraces(actor,into) {
       last=sample;
       continue;
     }
+    const dx=last.x-sample.x,dz=last.z-sample.z,span=Math.hypot(dx,dz);
+    const nx=-dz/span,nz=dx/span;
     let next=recordedSkiPaths.get(sample);
     if(!next) {next=skiPaths(sample);recordedSkiPaths.set(sample,next);}
     paths??=skiPaths(last);
-    for(let side=0;side<2;side++) {
-      const a=paths[side],b=next[side];
-      const groove=(sample.brake??0)>.2?'#8ea7b9':'#afc5d3';
-      face([at(a,-.78),at(b,-.78),at(b,.52),at(a,.52)],groove,into);
-      face([at(a,.52),at(b,.52),at(b,1.16),at(a,1.16)],'#e0ebf1',into);
+    const a=skiContactBands(last,paths,nx,nz),b=skiContactBands(sample,next,nx,nz);
+    const point=(frame,offset)=>{
+      const x=frame.x+nx*offset;
+      return [x,terrain(x)+.022,frame.z+nz*offset];
+    };
+    const pressed=a[0][1]===a[1][0]&&b[0][1]===b[1][0];
+    const groove=pressed?'#b3c5d1':(sample.brake??0)>.2?'#aabfcd':'#afc5d3';
+    const stamps=pressed?[[a[0][0],a[1][1],b[0][0],b[1][1]]]:
+      a.map(([lo,hi],i)=>[lo,hi,...b[i]]);
+    for(const [a0,a1,b0,b1] of stamps) {
+      face([point(last,a0),point(sample,b0),point(sample,b1),point(last,a1)],groove,into);
     }
+    const ridge=pressed?.095:.028;
+    face([point(last,a[1][1]),point(sample,b[1][1]),point(sample,b[1][1]+ridge),point(last,a[1][1]+ridge)],'#deeaf1',into);
+    face([point(last,a[0][0]-ridge),point(sample,b[0][0]-ridge),point(sample,b[0][0]),point(last,a[0][0])],'#deeaf1',into);
     last=sample;paths=next;
   }
 }
@@ -5065,6 +5131,9 @@ function render(elapsed,blend=1,visualTime=0) {
   if(!rig) for(const faces of overlays) model.push(...faces);
   const contact=skiContact(actor);
   if(!rig) snowSpray(actor,model,contact);
+  else if(contact.impact&&!contact.fall&&contact.skid<=.055) {
+    contact.powder=landingPowder(actor,contact.age,contact.impact,cameraSettings.quality);
+  }
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
