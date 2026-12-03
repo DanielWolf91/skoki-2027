@@ -218,10 +218,15 @@ assert(vm.runInContext(`(() => {
     &&arc.style.transform.includes(',308px,')&&arc.style.width==='92px';
   renderFlightArc(next,skis.map(([x,y,z])=>[x+20,y,z]),view,step);
   const offscreen=arc.dataset.side===undefined;
+  const approach={...s,state:'inrun',v:12,inrunLean:0};
+  renderFlightArc(approach,null,view,step);
+  const fixed=arc.style.transform===''&&arc.dataset.phase==='inrun'&&+marker.attrs.cx===80;
+  renderFlightArc({...approach,inrunLean:.5},null,{...view,centerX:50,centerY:100},.12);
+  const stable=arc.style.transform===''&&+marker.attrs.cx>80&&+marker.attrs.cx<flightArcX(.75);
   renderFlightArc(next,skis,view,step);
   setPhase('outrun');
   [width,height]=size;
-  return running&&offscreen&&arc.dataset.side===undefined;
+  return running&&offscreen&&fixed&&stable&&arc.dataset.side===undefined;
 })()`,context),'Łuk śledzi narty, wygładza pochylenie i znika po kontakcie');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
@@ -513,7 +518,17 @@ const el=id=>document.getElementById(id);
 vm.runInContext('prepareHill(zakopane);best=0;run(0,true,true)',context);
 const completed=vm.runInContext('s',context);
 assert(completed.takeoffSpeed>20);
-assert.equal(el('speed').textContent,Math.round(completed.takeoffSpeed*3.6)+' km/h');
+const expectedSpeed=(completed.takeoffSpeed*3.6).toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1})+' km/h';
+assert.equal(el('speed').textContent,expectedSpeed);
+assert.equal(el('result-speed').textContent,expectedSpeed);
+assert(vm.runInContext(`(() => {
+  stage.dataset.metrics='compact';
+  showSpeed({v:19});const before=$('speed').textContent==='68 km/h'&&$('speed-label').textContent==='Prędkość';
+  showSpeed({v:31,takeoffSpeed:25});const flight=$('speed').textContent==='90,0 km/h'&&$('speed-cell').dataset.locked==='';
+  showSpeed({v:0,takeoffSpeed:25});const after=$('speed').textContent==='90,0 km/h'&&$('speed-label').textContent==='Prędkość na progu';
+  showSpeed(s);
+  return before&&flight&&after;
+})()`,context));
 assert(vm.runInContext(`
   const a=exitSequence(s,true),b=exitSequence(s,false);
   a.time=a.duration;b.time=b.duration;

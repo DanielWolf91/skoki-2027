@@ -31,7 +31,7 @@ run(`
     action();
     Object.assign(s,{distance,landing:fall?'Upadek':'Telemark',distancePoints:distancePoints(activeHill,distance),
       flightError:.16,flightLength:3.5,landingImpact:4,flightWind:wind*3.5,timing:1,
-      takeoffLead:.015,takeoffTime:4.5,flightStart:4.51,outStart:8});
+      takeoffLead:.015,takeoffTime:4.5,flightStart:4.51,outStart:8,takeoffSpeed:25});
     finish();
   }
 `);
@@ -232,6 +232,9 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
       assert(run('competition.events[competition.index].entry.length>=(isFlyingHill(activeHill)?40:50)'));
       if(mode==='cup'&&index===1) {
         assert.equal(el('panel-title').textContent,'Kwalifikacje');
+        const player=el('competition-rows').children.find(row=>row.className==='player');
+        assert.equal(player.children[3].textContent,'90,0');
+        assert(el('competition-rows').children.some(row=>row.className!== 'player'&&/^\d+,\d$/.test(row.children[3].textContent)));
         click('round-details');
         assert.equal(el('panel').open,false);
         assert.equal(el('result').hidden,false);
