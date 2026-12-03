@@ -187,7 +187,11 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .record-list [data-current]{background:#254d55}
 .record-list dt{overflow-wrap:anywhere}.record-list dd{margin:0;font-weight:800;white-space:nowrap}
 @media(max-width:690px){.mode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.menu-card{padding:14px 15px 0}}
-@media(min-width:540px){.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.menu-options{grid-template-columns:repeat(3,minmax(0,1fr))}.menu-options:has(#menu-hill[hidden]) #menu-records{grid-column:span 2}}
+@media(min-width:540px){.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.menu-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#menu-online{width:100%;margin-top:7px;min-height:46px;color:#edfffc;background:linear-gradient(110deg,#174454,#235c60);border-color:#62a3a0;text-align:center}
+#menu-online:hover{background:linear-gradient(110deg,#20566a,#2c7070)}
+#menu-online:focus-visible{outline:2px solid #a9f3e7;outline-offset:2px}
+#menu-records{grid-column:1/-1;min-height:43px}
 @media(min-width:486px) and (max-width:690px) and (min-height:501px){.menu-card{max-height:calc(100dvh - 221px)}}
 @media(max-width:485px){.menu-card{max-height:calc(100dvh - 130px);bottom:calc(41px + env(safe-area-inset-bottom))}}
 @media(max-height:500px) and (orientation:landscape){.game .menu-card{width:min(530px,calc(100% - 28px));max-height:calc(100dvh - 100px);padding-top:12px}.mode-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -251,7 +255,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
     <button id="menu-career" type="button" hidden>Kariera</button>
-    <button id="menu-online" type="button">Multiplayer · pokój na kod</button>
+    <button id="menu-online" type="button">Multiplayer</button>
     <fieldset class="mode-setup menu-section" id="game-mode"><legend>Szybka gra</legend>
       <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span><button id="menu-hill" type="button">Zmień skocznię</button></div>
       <div class="mode-grid">
@@ -267,11 +271,9 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       </div>
       <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label><p id="mode-details" hidden></p>
     </fieldset>
-    <section class="menu-section" aria-labelledby="menu-profile-title"><h2 id="menu-profile-title">Zawodnik i skocznia</h2><div class="menu-options">
-      <button id="menu-athlete"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
-      <button id="menu-records"><small>Rekordy skoczni</small><b>Wszystkie skocznie</b></button>
-    </div></section>
+    <div class="menu-options"><button class="menu-short" id="menu-records" type="button">Rekordy skoczni</button></div>
     <section class="menu-section" aria-labelledby="menu-settings-title"><h2 id="menu-settings-title">Ustawienia</h2><div class="menu-options">
+      <button id="menu-athlete" type="button"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
       <button id="menu-weather"><small>Pogoda i pora dnia</small><b id="menu-conditions"></b></button>
       <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
       <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>

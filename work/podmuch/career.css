@@ -4,7 +4,7 @@
 .menu-card .menu-section legend,.menu-section h2 {padding:0 4px;color:#c9ebf3;font-size:.76rem;letter-spacing:.05em;font-weight:780}
 .menu-section h2 {margin:0 0 5px}
 .menu-section .menu-options {margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
-.menu-section:has(#menu-athlete) .menu-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+#menu-settings-title + .menu-options {grid-template-columns:repeat(2,minmax(0,1fr))}
 .menu-section .menu-options button {padding:5px 6px;min-height:43px}
 .menu-section .menu-options b {font-size:.77rem}
 .menu-section .menu-options small {font-size:.67rem}
