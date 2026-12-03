@@ -1393,6 +1393,25 @@ const rivalNames=[
   ['ITA',['Luca Riva','Marco Costa','Matteo Serra','Paolo Ricci','Davide Neri','Andrea Gallo','Fabio Greco']],
   ['POL',['Piotr Lis','Adam Leśniak','Jakub Zawada','Kacper Gajda','Oskar Mazur','Marek Sowa']]
 ];
+const careerRivals={
+  // FIS Cup, Einsiedeln, 13 September 2026 (FIS race 7761).
+  fisCup:[
+    ['USA','Henry Loher'],['GER','Yann Kullmann'],['SUI','Yanick Wasser'],['AUT','Johannes Pölz'],['AUT','Jakob Steinberger'],
+    ['JPN','Ryōta Yamamoto'],['SUI','Marius Sieber'],['SLO','Gorazd Završnik'],['AUT','Hannes Landerer'],['CHN','Song Qiwu'],
+    ['POL','Mateusz Mysza'],['AUT','Maximilian Steiner'],['AUT','Janni Reisenauer'],['AUT','Clemens Vinatzer'],['JPN','Atsushi Narita'],
+    ['POL','Marcin Wróbel'],['FRA','Marco Heinis'],['JPN','Ryusei Ikeda'],['SUI','Noah Studer'],['POL','Jan Galica'],
+    ['GER','Jannik Faisst'],['AUT','Fabian Höll'],['GER','Finn Braun'],['POL','Tymoteusz Amilkiewicz'],['SUI','Maurin Schneider']
+  ],
+  // Continental Cup, Stams, 19 September 2026 (FIS race 7911).
+  continentalCup:[
+    ['AUT','Clemens Aigner'],['SUI','Gregor Deschwanden'],['AUT','Lukas Haagen'],['AUT','Raffael Zimmermann'],['GER','Luca Roth'],
+    ['AUT','Markus Müller'],['AUT','Marco Wörgötter'],['NOR','Bendik Jakobsen Heggli'],['SUI','Sandro Hauswirth'],['FIN','Niko Kytösaho'],
+    ['AUT','Johannes Pölz'],['POL','Łukasz Łukaszczyk'],['NOR','Robin Pedersen'],['GER','Ben Bayer'],['AUT','Julijan Smid'],
+    ['GER','Max Unglaube'],['SLO','Domen Prevc'],['USA','Henry Loher'],['JPN','Ryōta Yamamoto'],['GER','Timon-Pascal Kahofer'],
+    ['NOR','Jørgen Oliver Strøm'],['SLO','Žak Mogel'],['FRA','Ari Repellin'],['POL','Szymon Sarniak'],['AUT','Clemens Vinatzer'],
+    ['SLO','Rok Masle'],['GER','Lasse Deimel'],['POL','Aleksander Zniszczoł'],['POL','Tymoteusz Amilkiewicz'],['POL','Jakub Wolny']
+  ]
+};
 // FIS, Lillehammer, men's individual World Cup results, season 2026/27 (race 7797).
 const worldCupRivals=[
   ['NOR','Kristoffer Eriksen Sundal'],['AUT','Raffael Zimmermann'],['NOR','Isak Andreas Langmo'],['NOR','Halvor Egner Granerud'],
@@ -1759,7 +1778,12 @@ function startCareerAttempt(attempt) {
       competition.seed=attempt.seed;
       const roster=format.count;
       const local=competition.roster.filter(row=>row.human||row.country==='POL');
-      if(format.rounds===4||race.medals==='olympic') {
+      const rivals=careerRivals[attempt.rivals];
+      if(rivals) {
+        const {name:playerName,country:playerCountry}=competition.active;
+        const entries=rivals.filter(([country,name])=>country!==playerCountry||name!==playerName).slice(0,roster-1);
+        competition.roster=[competition.active,...entries.map(([country,name],index)=>({country,name,bib:index+1}))];
+      } else if(format.rounds===4||race.medals==='olympic') {
         const quotas=new Map([[attempt.profile.country,1]]);
         competition.roster=[competition.active,...worldCupRivals.flatMap(([country,name],index)=>{
           const used=quotas.get(country)??0;

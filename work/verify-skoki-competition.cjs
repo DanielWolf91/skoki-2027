@@ -367,6 +367,37 @@ for(const stage of ['qual','first','final']) {
 assert.equal(run('competition.history[0].result.filter(row=>row.human).length'),2);
 assert(run('competitionStandings().filter(row=>row.human).every(row=>row.points>0)'));
 click('round-menu');
+for(const [rivals,count,qualify,final,expected] of [
+  ['fisCup',24,18,14,'Mateusz Mysza'],
+  ['continentalCup',26,22,16,'Łukasz Łukaszczyk']
+]) {
+  run(`
+    globalThis.lowerCheckpoint=null;
+    globalThis.lowerResult=null;
+    globalThis.beginLower=(checkpoint=null)=>startCareerAttempt({
+      profile:athlete,hill:zakopane,race:{},rivals:${JSON.stringify(rivals)},level:'easy',
+      format:{count:${count},qualify:${qualify},final:${final},rounds:2},seed:1931,checkpoint,onReturn(){},
+      onResult(_jump,result,round){lowerResult=result;lowerCheckpoint=round;return 'saved';}
+    });
+    beginLower();
+  `);
+  const roster=run('competition.roster');
+  assert.equal(roster.length,count);
+  assert.equal(new Set(roster.map(row=>row.bib)).size,count);
+  assert(roster.some(row=>row.country==='POL'&&row.name===expected));
+  assert(run('competition.roster.slice(1).every(row=>careerRivals[careerAttempt.rivals].some(([country,name])=>row.country===country&&row.name===name))'));
+  run('complete(150)');
+  assert.equal(run('competition.events[0].entry.length'),qualify);
+  run("$('panel').close();returnToMenu();beginLower(lowerCheckpoint)");
+  assert.equal(run('competition.stage'),'first');
+  assert.deepEqual(run('competition.roster.map(row=>row.name).join("|")'),roster.map(row=>row.name).join('|'));
+  run('complete(150)');
+  assert.equal(run('competition.events[0].finalists.length'),final);
+  next();
+  run('complete(150)');
+  assert.equal(run('lowerResult.place'),1);
+  run("$('panel').close();returnToMenu();");
+}
 run(`
   let savedFlying=null;
   function beginFlying(checkpoint=null) {

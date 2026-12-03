@@ -20,10 +20,10 @@ export const chapters=[
   {name:'Junior',goal:'Zajmij przynajmniej raz miejsce w najlepszej ósemce.',top:8,required:1,count:16,final:12,level:'easy',club:true,events:[
     event('ORLEN Cup · Zakopane','career-medium',{source:'pzn'}),event('Ogólnopolska Olimpiada Młodzieży','career-iron',{source:'pzn',edition:'22–28 lutego 2027',incident:'camp'})
   ]},
-  {name:'FIS Cup',goal:'Zdobądź co najmniej jedno miejsce w najlepszej dziesiątce.',top:10,required:1,count:24,qualify:18,final:14,level:'easy',events:[
+  {name:'FIS Cup',rivals:'fisCup',goal:'Zdobądź co najmniej jedno miejsce w najlepszej dziesiątce.',top:10,required:1,count:24,qualify:18,final:14,level:'easy',events:[
     event('Debiut w FIS Cup','career-iron'),event('FIS Cup · wyjazd','career-stams',{incident:'weather'})
   ]},
-  {name:'Puchar Kontynentalny',goal:'Dwa razy ukończ konkurs w najlepszej piętnastce, aby wejść do selekcji kadry.',top:15,required:2,count:26,qualify:22,final:16,level:'easy',events:[
+  {name:'Puchar Kontynentalny',rivals:'continentalCup',goal:'Dwa razy ukończ konkurs w najlepszej piętnastce, aby wejść do selekcji kadry.',top:15,required:2,count:26,qualify:22,final:16,level:'easy',events:[
     event('Puchar Kontynentalny · Stams','career-stams',{source:'fis'}),event('Puchar Kontynentalny · Bischofshofen','bischofshofen',{source:'fis'}),event('Puchar Kontynentalny · Oberstdorf','oberstdorf',{source:'fis',incident:'camp'})
   ]},
   {name:'Puchar Świata',goal:'Dwa wyniki w najlepszej dwudziestce otwierają sezon mistrzowski.',top:20,required:2,count:50,qualify:40,final:30,level:'medium',events:[
@@ -43,6 +43,8 @@ export const chapters=[
 const sources={
   pzn:['Kalendarz PZN 2026/27','https://www.test.pzn.pl/uploaded_files/1794938406_kalendarz-pzn-skn-zima-2026-2027-z-dn-17112026.pdf'],
   fis:['Kalendarz FIS 2026/27','https://www.fis-ski.com/DB/ski-jumping/calendar-results.html?sectorcode=JP&seasoncode=2027'],
+  fisCup:['Wyniki FIS Cup · Einsiedeln, 13.09.2026','https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7761'],
+  continentalCup:['Wyniki Pucharu Kontynentalnego · Stams, 19.09.2026','https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7911'],
   falun:['Program FIS · Falun 2027','https://www.fis-ski.com/DB/general/results.html?raceid=7930&sectorcode=JP'],
   olympicsNormal:['FIS · konkurs olimpijski HS107','https://medias4.fis-ski.com/pdf/2026/JP/3188/2026JP3188RL1.pdf'],
   olympicsLarge:['FIS · konkurs olimpijski HS141','https://medias4.fis-ski.com/pdf/2026/JP/3190/2026JP3190SLR1.pdf'],
@@ -364,6 +366,7 @@ function planView(s) {
     qualify?`Kwalifikacje do ${qualify} · dwie serie`:'Dwie serie konkursowe';
   return `<div class="career-board">
     ${card(`<h3>Cel sezonu</h3><p>${format}</p><p>${chapter.goal}</p>${race.medals?'':promotionCard(s)}
+      ${chapter.rivals?`<p>Źródło składu rywali · ${sourceLink(chapter.rivals)}</p>`:''}
       ${s.incident&&incident?`<p>Wydarzenie rozstrzygnięte · ${s.incident==='yes'?incident.yes:incident.no}</p>`:''}`)}
     ${jumpReport(s)||card(`<span class="career-kicker">Plan przygotowań</span><h3>Bloki do dyspozycji · ${s.remaining}</h3>
       <p>${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
@@ -607,7 +610,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     startAttempt({
       profile:{...state.profile,skis:color,skiModel:pending.kit.skis},
       payout:place=>careerPayout(place,chapterIndex),
-      hill,race,format:raceFormat(chapter,race),club:chapter.club,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
+      hill,race,format:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
       seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse,
       onResult(jump,result,checkpoint,clip) {
         if(raw!==expectedRaw||state?.pending?.id!==id) return 'stale';
