@@ -211,6 +211,8 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #panel[data-kind="online"] #online-link,#panel[data-kind="online"] #online-code{min-width:0}
 #panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(345px,43vw);max-height:calc(100dvh - 24px);overflow:hidden}
 #panel[data-kind="camera"][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#panel[data-kind="camera"]::backdrop{cursor:grab}
+#panel[data-kind="camera"][data-camera-drag]::backdrop{cursor:grabbing}
 #panel[data-kind="camera"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
 #panel[data-kind="camera"] #panel-dismiss{margin:8px 0 0}
 #panel[data-kind="camera"] .settings-row{margin:10px 0}
@@ -271,12 +273,12 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       </div>
       <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label><p id="mode-details" hidden></p>
     </fieldset>
-    <div class="menu-options"><button class="menu-short" id="menu-records" type="button">Rekordy skoczni</button></div>
     <section class="menu-section" aria-labelledby="menu-settings-title"><h2 id="menu-settings-title">Ustawienia</h2><div class="menu-options">
       <button id="menu-athlete" type="button"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
       <button id="menu-weather"><small>Pogoda i pora dnia</small><b id="menu-conditions"></b></button>
       <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
       <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>
+      <button class="menu-short" id="menu-records" type="button">Rekordy skoczni</button>
     </div></section>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
@@ -2485,7 +2487,10 @@ let cameraSettings={...cameraDefaults};
 try {
   const saved=stored('podmuch-camera',null);
   if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,180],['quality',0,2]]) {
-    if(Number.isFinite(saved[key])) cameraSettings[key]=Math.round(clamp(saved[key],min,max));
+    if(Number.isFinite(saved[key])) {
+      const value=clamp(saved[key],min,max);
+      cameraSettings[key]=key==='view'||key==='quality'?Math.round(value):value;
+    }
   }
   if(typeof saved?.adaptive==='boolean') cameraSettings.adaptive=saved.adaptive;
 } catch {}
@@ -5287,14 +5292,37 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('keyup',e=>down.delete(controlKeys[e.code]));
-window.addEventListener('blur',clearHeldControls);
+window.addEventListener('blur',()=>{clearHeldControls();endCameraDrag();});
 document.addEventListener?.('visibilitychange',()=>{
   if(document.hidden) {
     clearHeldControls();
+    endCameraDrag();
     tilt.stamp=-Infinity;
   }
 });
 let cameraDrag=null;
+function beginCameraDrag(e,fromPreview=false) {
+  e.target.setPointerCapture(e.pointerId);
+  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview};
+  if(fromPreview) $('panel').dataset.cameraDrag='';
+}
+function moveCameraDrag(e) {
+  if(cameraDrag?.id!==e.pointerId) return false;
+  rotateCamera((cameraDrag.x-e.clientX)*.48);
+  cameraSettings.height=clamp(cameraSettings.height+(e.clientY-cameraDrag.y)*.055,-6,12);
+  cameraDrag.x=e.clientX;
+  cameraDrag.y=e.clientY;
+  if(cameraDrag.fromPreview) syncCameraSliders();
+  return true;
+}
+function endCameraDrag(e) {
+  if(!cameraDrag||(e&&cameraDrag.id!==e.pointerId)) return;
+  const {id,surface,fromPreview}=cameraDrag;
+  cameraDrag=null;
+  if(surface.hasPointerCapture?.(id)) surface.releasePointerCapture(id);
+  if(fromPreview) delete $('panel').dataset.cameraDrag;
+  saveCamera();
+}
 const gameSurface=element=>element===canvas||element===gpu?.layer;
 stage?.addEventListener('mousedown',e=>{
   if(!gameSurface(e.target)||e.altKey||$('panel').open) return;
@@ -5319,25 +5347,27 @@ stage?.addEventListener('pointerdown',e=>{
   if((e.button!==0&&e.button!==1)||cameraDrag) return;
   if(s.state==='waiting'&&e.button===0&&!e.altKey) return;
   if(controls.mouse&&e.pointerType==='mouse'&&(s.state==='flight'||s.state==='inrun')&&e.button===0&&!e.altKey) return;
-  e.target.setPointerCapture(e.pointerId);
-  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  beginCameraDrag(e);
 });
 stage?.addEventListener('pointermove',e=>{
-  if(cameraDrag?.id!==e.pointerId) {
-    if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&s.state==='flight'&&!$('panel').open) {
-      steerWithMouse(e.movementY||0);
-    }
-    return;
+  if(moveCameraDrag(e)) return;
+  if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&s.state==='flight'&&!$('panel').open) {
+    steerWithMouse(e.movementY||0);
   }
-  rotateCamera((cameraDrag.x-e.clientX)*.48);
-  cameraSettings.height=clamp(cameraSettings.height+(e.clientY-cameraDrag.y)*.055,-6,12);
-  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
 });
-for(const name of ['pointerup','pointercancel','lostpointercapture']) stage?.addEventListener(name,e=>{
-  if(cameraDrag?.id!==e.pointerId) return;
-  cameraDrag=null;
-  saveCamera();
+// An open modal makes the scene inert. Its backdrop re-targets pointer input to the dialog.
+$('panel').addEventListener('pointerdown',e=>{
+  if(!cameraPanelOpen()||e.target!==$('panel')||e.button!==1||cameraDrag) return;
+  const bounds=$('panel').getBoundingClientRect();
+  if(e.clientX>=bounds.left&&e.clientX<=bounds.right&&e.clientY>=bounds.top&&e.clientY<=bounds.bottom) return;
+  e.preventDefault();
+  beginCameraDrag(e,true);
 });
+$('panel').addEventListener('pointermove',e=>{if(cameraDrag?.fromPreview) moveCameraDrag(e);});
+for(const event of ['pointerup','pointercancel','lostpointercapture']) {
+  stage?.addEventListener(event,endCameraDrag);
+  $('panel').addEventListener(event,endCameraDrag);
+}
 for(const [id,key] of [['lower','down'],['raise','up']]) {
   const button=$(id);
   button.addEventListener('pointerdown',e=>{
@@ -5725,12 +5755,22 @@ function athletePanel() {
 }
 $('menu-hill').addEventListener('click',hillPanel);
 $('menu-athlete').addEventListener('click',athletePanel);
+const cameraSliders=[['zoom','Zbliżenie',minZoom,maxZoom,'%'],['height','Wysokość',-6,12,''],['angle','Obrót kamery',-180,180,'°']];
+function cameraSliderValue(id,unit) {
+  return `${Number(cameraSettings[id].toFixed(2))}${unit}`;
+}
+function syncCameraSliders() {
+  for(const [id,,,,unit] of cameraSliders) {
+    $(id).value=String(cameraSettings[id]);
+    $(id+'-value').value=cameraSliderValue(id,unit);
+  }
+}
 function settingsPanel(refresh=false) {
-  const sliders=[['zoom','Zbliżenie',minZoom,maxZoom,'%'],['height','Wysokość',-6,12,''],['angle','Obrót kamery',-180,180,'°']];
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
-    selector('view','Ujęcie',cameraNames)+sliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSettings[id]}${unit}</output></label><input id="${id}" type="range" min="${min}" max="${max}" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
+    '<p class="setting-note desktop-guide">Przytrzymaj rolkę myszy nad podglądem. Przeciągaj w bok, by obrócić kamerę, lub pionowo, by zmienić wysokość.</p>'+
+    selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
     <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
@@ -5770,19 +5810,16 @@ function settingsPanel(refresh=false) {
   $('view').addEventListener('change',e=>{
     useCamera(Number(e.target.value));
     updateFavoriteControls();
-    for(const [id,,,,unit] of sliders) {
-      $(id).value=String(cameraSettings[id]);
-      $(id+'-value').value=String(cameraSettings[id])+unit;
-    }
+    syncCameraSliders();
   });
   function applyGraphics() {
     renderScale.reset();resizeScene();cameraReset=true;saveCamera();
   }
   $('quality').addEventListener('change',e=>{cameraSettings.quality=Number(e.target.value);applyGraphics();});
   $('adaptive-scale').addEventListener('change',e=>{cameraSettings.adaptive=e.target.checked;applyGraphics();});
-  for(const [id,,,,unit] of sliders) $(id).addEventListener('input',e=>{
+  for(const [id,,,,unit] of cameraSliders) $(id).addEventListener('input',e=>{
     cameraSettings[id]=Number(e.target.value);
-    $(`${id}-value`).value=`${cameraSettings[id]}${unit}`;
+    $(`${id}-value`).value=cameraSliderValue(id,unit);
     saveCamera();
   });
   $('camera-defaults').addEventListener('click',()=>{
@@ -5830,6 +5867,7 @@ $('panel').addEventListener('close',()=>{
   if(draftOutfit) {draftOutfit=null;facePreview=false;cameraReset=true;}
   if($('panel').dataset.kind==='career') return;
   if($('panel').dataset.kind==='camera') {
+    endCameraDrag();
     cameraReset=true;
     if(s.state==='waiting') last=0;
     cameraOpener?.focus({preventScroll:true});
