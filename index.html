@@ -6454,18 +6454,23 @@ const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
 const telemarkEarly=.40,telemarkLate=.17;
 const flightArcUnitsPerDegree=.02;
+const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
   const fast=smooth(4,27,actor.v);
   return mix(.35,.25,fast)*(weather==='snow'?.73:1);
 }
 function updateInrunBalance(dt) {
+  const age=s.tick-inrunFocusTime;
+  if(age<=0) return 0;
+  const ready=smooth(0,.40,age);
   const snow=conditions.weather==='snow';
   const steer=Number(heldSteering('right'))-Number(heldSteering('left'));
-  const age=s.tick,phase=clamp(s.baseWindSide,-2,2)*.55;
-  const bumps=.93*Math.sin(age*3.35+.65+phase)+.36*Math.sin(age*(snow?6.6:5.8)+.35);
-  const drift=smooth(0,.35,age)*(snow?1.65:1.28)*bumps;
-  s.inrunLean=clamp(s.inrunLean+(2.2*steer+drift-.8*s.inrunLean)*dt+(steer?0:s.inrunMouse),-1,1);
-  s.inrunMouse=0;
+  const phase=clamp(s.baseWindSide,-2,2)*.55;
+  const bumps=.93*Math.sin(age*3.35+.65+phase)+.23*Math.sin(age*(snow?5.8:5.0)+.35);
+  const drift=(snow?1.65:1.28)*bumps;
+  const mouse=steer?0:s.inrunMouse*-Math.expm1(-dt/.055);
+  s.inrunMouse=steer?0:s.inrunMouse-mouse;
+  s.inrunLean=clamp(s.inrunLean+((2.2*steer+drift)*dt+mouse)*ready-.8*s.inrunLean*dt,-1,1);
   // Loading an edge against the groove adds friction as speed builds.
   const edgeLoad=smooth(inrunBalanceHalf(s),.78,Math.abs(s.inrunLean));
   return (snow?.63:.49)*edgeLoad**.73*smooth(3,14,s.v)/Math.sqrt(hillScale);
@@ -7880,9 +7885,13 @@ function renderFlightArc(actor,skis,view,elapsed) {
   x=clamp(x,span*.5+8,width-span*.5-8);
   const arc=$('flight-arc');
   const reading=inrun?inrunArcReading(actor):flightArcReading(actor);
-  const visual=arc.dataset.phase===actor.state&&flightArcVisual?flightArcVisual:reading;
+  const visual=arc.dataset.phase===actor.state&&flightArcVisual?flightArcVisual:{...reading,x,y};
   const weight=time=>reducedArcMotion?.matches?1:-Math.expm1(-elapsed/time);
-  visual.marker=mix(visual.marker,reading.marker,weight(.034));
+  visual.marker=mix(visual.marker,reading.marker,weight(inrun?.074:.034));
+  if(inrun) {
+    x=visual.x=clamp(mix(visual.x,x,weight(.080)),span*.5+8,width-span*.5-8);
+    y=visual.y=Math.min(mix(visual.y,y,weight(.080)),y);
+  }
   for(const edge of ['left','right']) visual[edge]=mix(visual[edge],reading[edge],weight(.064));
   flightArcVisual=visual;
 
@@ -11045,7 +11054,9 @@ stage?.addEventListener('pointermove',e=>{
   if(moveCameraDrag(e)) return;
   if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&!$('panel').open) {
     if(s.state==='inrun') {
-      s.inrunMouse=clamp(s.inrunMouse+(e.movementX||0)*.006*controls.sensitivity/100,-.5,.5);
+      if(s.tick>=inrunFocusTime) {
+        s.inrunMouse=clamp(s.inrunMouse+(e.movementX||0)*.0038*controls.sensitivity/100,-.26,.26);
+      }
     } else if(s.state==='flight') steerWithMouse(e.movementY||0);
   }
 });

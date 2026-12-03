@@ -75,6 +75,21 @@ assert(scenarios.every(run=>run.finalSpeed===0&&run.finalX<232));
 assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
 assert(storage.size===1);
+assert(vm.runInContext(`(() => {
+  const move=()=>stage.events.pointermove({target:canvas,pointerId:1,pointerType:'mouse',movementX:70});
+  init(0);conditions.weather='snow';start();action();
+  down.add('right');
+  while(s.tick+step<inrunFocusTime) {move();simulate(step);}
+  const centered=inrunArcReading(s).marker===.5&&s.inrunMouse===0&&s.v>0;
+  down.delete('right');
+  while(s.tick<inrunFocusTime+.42) simulate(step);
+  const ready=s.inrunMouse===0;
+  const previous=s.inrunLean;
+  move();simulate(step);
+  const first=s.inrunLean-previous;
+  for(let i=0;i<8;i++) simulate(step);
+  return centered&&ready&&first>0&&first<.055&&s.inrunLean-previous>first*2;
+})()`,context),'Początek rozbiegu jest spokojny, a późniejsza korekta myszą wchodzi płynnie');
 const inrunTrials=vm.runInContext(`(() => {
   function trial(weather,mode) {
     init(0);conditions.weather=weather;start();action();
@@ -926,11 +941,12 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const visibleOnGate=s.state==='waiting'&&!$('touch-flight').hidden;
   tap('action');
   const visibleOnStart=s.state==='inrun'&&!$('touch-balance').hidden&&$('touch-flight').hidden&&!$('action').disabled;
+  while(s.tick<inrunFocusTime+.40) simulate(step);
   const press={button:0,pointerId:3,preventDefault(){}};
   $('balance-right').events.pointerdown(press);
-  const beforeLip=s.pitch;
+  const beforeLip=s.pitch,beforeLean=s.inrunLean;
   simulate(step);
-  const steeredRun=s.pitch===beforeLip&&s.inrunLean>0&&touchHeld.get('right')===3;
+  const steeredRun=s.pitch===beforeLip&&s.inrunLean>beforeLean&&touchHeld.get('right')===3;
   $('balance-right').events.pointercancel(press);
   while(s.state==='inrun'&&secondsToLip(s)>step) {steerInrun();simulate(step);}
   $('balance-right').events.pointerdown(press);
