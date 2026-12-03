@@ -1928,6 +1928,23 @@ function openPodium() {
       competition.mode==='cup'?prizeLabel(podiumPrize(event.result,row.place)):null;
     return {...row,cheque,medal:event.medals?['Złoto','Srebro','Brąz'][row.place-1]:null};
   });
+  showPodiumCeremony(event.hill,medallists,worldCupLeader());
+}
+function openOnlinePodium(hill,rows) {
+  const previousHill=activeHill;
+  const medallists=rows.map(({profile,points,place})=>({
+    ...profile,points,place,appearance:normalizeAthlete(profile),medal:['Złoto','Srebro','Brąz'][place-1]
+  }));
+  useHill(hill,false);
+  Object.assign(conditions,{day:'day',weather:'clear'});
+  updateConditions();
+  $('intro').hidden=true;
+  showPodiumCeremony(hill,medallists,null,()=>{
+    useHill(previousHill,false);
+    roomGame.openRoom();
+  });
+}
+function showPodiumCeremony(hill,medallists,leaderBib,onClose=null) {
   const list=$('podium-results');
   list.textContent='';
   for(const row of medallists) {
@@ -1940,13 +1957,14 @@ function openPodium() {
     if(prize.textContent) item.append(prize);
     list.append(item);
   }
-  $('podium-title').textContent=`Podium · ${event.hill.name}`;
+  $('podium-title').textContent=`Podium · ${hill.name}`;
   $('result').hidden=true;
-  $('show-podium').hidden=false;
+  $('show-podium').hidden=Boolean(onClose);
   $('podium-panel').hidden=false;
+  $('podium-close').textContent=onClose?'Wróć do pokoju':'Wyniki';
   $('cpu-panel').hidden=true;
   const still=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  ceremony={medallists,leaderBib:worldCupLeader(),time:still?1.95:0,still};
+  ceremony={medallists,leaderBib,time:still?1.95:0,still,onClose};
   broadcastMode('podium');cameraReset=true;
 }
 // Individual prize money in section 5.1 of the FIS World Cup rules for 2026/27.
@@ -1962,7 +1980,11 @@ function prizeLabel(amount,currency='EUR') {
 }
 function closePodium() {
   if(!ceremony) return;
-  ceremony=null;$('podium-panel').hidden=true;$('result').hidden=!!cpuShow;
+  const {onClose}=ceremony;
+  ceremony=null;
+  $('podium-panel').hidden=true;
+  if(onClose) {onClose();return;}
+  $('result').hidden=!!cpuShow;
   $('cpu-panel').hidden=!cpuShow||cpuShow.summary;
   broadcastMode(cpuShow?'cpu':'result');cameraReset=true;
   showCompetitionTable();
@@ -1971,7 +1993,7 @@ function podiumActor(row,index) {
   const {x,y,z,prop}=resultsVenue();
   return {state:'ready',ceremony:true,podiumDetail:!ceremony?.still,x:x+(3.2+[0,1.12,-1.12][index])*prop,y:y-.13+[.52,.41,.31][index]*prop,
     z:z+7.12*prop,yaw:-Math.PI*.5,tick:ceremony?.time??0,podiumSpot:index,v:0,wind:0,windSide:0,skiHand:index===2?-1:1,rank:row.place,cheque:row.cheque,
-    appearance:competitionAppearance(row,ceremony?.leaderBib)};
+    appearance:row.appearance??competitionAppearance(row,ceremony?.leaderBib)};
 }
 function recordFrame(tick=s.tick) {
   const last=recording.frames.at(-1);
@@ -5936,6 +5958,7 @@ roomGame=window.PodmuchMultiplayer?.setup({
   hills:()=>[...starterHills,...savedHills],
   activeHill:()=>activeHill.id,
   onReplay:startOnlineReplay,
+  onPodium:openOnlinePodium,
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
     onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill};

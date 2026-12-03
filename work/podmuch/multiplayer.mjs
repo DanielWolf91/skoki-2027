@@ -6,7 +6,24 @@ const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&l
 const decimal=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('');
 
-export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay}) {
+function roomStandings(room) {
+  const rows=room.players.map(player=>{
+    const jumps=room.results.filter(row=>row.player===player.id);
+    const competed=jumps.some(row=>!row.missed);
+    const points=Math.round(jumps.reduce((sum,row)=>sum+(row.points??0),0)*10)/10;
+    return {...player,jumps,points,competed};
+  });
+  if(room.status==='lobby') return rows;
+  rows.sort((a,b)=>Number(b.competed)-Number(a.competed)||b.points-a.points);
+  for(const [index,row] of rows.entries()) {
+    const previous=rows[index-1];
+    const tied=row.competed&&previous?.competed&&row.points===previous.points;
+    row.place=row.competed?(tied?previous.place:index+1):null;
+  }
+  return rows;
+}
+
+export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
   let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
@@ -96,6 +113,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       <p id="online-phase" role="status"></p><p id="online-turn-time" class="setting-note"></p>
       <table class="competition-table"><thead><tr><th>Zawodnik</th><th>1. seria</th><th>2. seria</th><th>Pkt</th></tr></thead><tbody id="online-standings"></tbody></table>
       <div class="settings-buttons"><button type="button" class="primary" id="online-start" hidden>Rozpocznij konkurs</button>
+      <button type="button" class="primary" id="online-podium" hidden>Zobacz podium</button>
       <button type="button" class="primary" id="online-jump" hidden>Na belkę</button><button type="button" id="online-exit">Wróć do wyboru pokoju</button></div>
       <p id="online-message" class="setting-note" role="status"></p>`,'online');
     $('online-copy').addEventListener('click',async ()=>{
@@ -106,6 +124,13 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     $('online-exit').addEventListener('click',()=>entryScreen());
     $('online-start').addEventListener('click',()=>changeRoom('start',{}));
     $('online-jump').addEventListener('click',takeTurn);
+    $('online-podium').addEventListener('click',()=>{
+      if(room.status!=='finished'||busy) return;
+      const medallists=roomStandings(room).filter(row=>row.competed).slice(0,3);
+      if(!medallists.length) return;
+      panel.close();
+      onPodium(room.hill,medallists);
+    });
     $('online-standings').addEventListener('click',event=>{
       const button=event.target.closest('button[data-replay-turn]');
       if(button) void watchJump(Number(button.dataset.replayTurn));
@@ -162,12 +187,8 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
   }
   function paintRoom() {
     if(!isOpen()||!$('online-standings')) return;
-    const rows=room.players.map(player=>{
-      const jumps=room.results.filter(row=>row.player===player.id);
-      const points=jumps.reduce((sum,row)=>sum+(row.points??0),0);
-      return {...player,jumps,points};
-    });
-    if(room.status!=='lobby') rows.sort((a,b)=>b.points-a.points);
+    const rows=roomStandings(room);
+    $('online-podium').hidden=room.status!=='finished'||!rows.some(row=>row.competed);
     const renderJump=(rows,round,name)=>{
       const jump=rows.find(row=>row.round===round);
       if(!jump||jump.missed) return jump?'DNS':'—';
