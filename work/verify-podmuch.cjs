@@ -31,10 +31,15 @@ function steerFlight() {
   if(error>.4) down.add('down');
   if(error<-.4) down.add('up');
 }
+function steerInrun() {
+  down.delete('left');down.delete('right');
+  if(Math.abs(s.inrunLean)>.10) down.add(s.inrunLean<0?'right':'left');
+}
 function run(wind,timed,land,pitch,delay,landingCountdown=.30) {
-  down.clear();init(wind);start();action();
+  down.clear();init(wind);conditions.weather='clear';start();action();
   let pressed=false;
   for(let i=0;i<3500 && s.state!=='result';i++) {
+    if(s.state==='inrun') steerInrun();
     if(timed && s.state==='inrun' && secondsToLip(s)<=step && s.takeoffX===undefined) action();
     if(s.state==='flight') {
       if(delay!==undefined&&!pressed&&s.tick-s.lipTime>=delay) {
@@ -70,6 +75,31 @@ assert(scenarios.every(run=>run.finalSpeed===0&&run.finalX<232));
 assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
 assert(storage.size===1);
+const inrunTrials=vm.runInContext(`(() => {
+  function trial(weather,mode) {
+    init(0);conditions.weather=weather;start();action();
+    const zone=inrunArcReading(s);
+    let outside=0,peak=0;
+    while(s.state==='inrun') {
+      if(mode==='correct') steerInrun();
+      if(mode==='hold') down.add('right');
+      if(Math.abs(s.inrunLean)>inrunBalanceHalf(s)) outside++;
+      peak=Math.max(peak,Math.abs(s.inrunLean));
+      if(secondsToLip(s)<=step) action();
+      simulate(step);
+    }
+    return {speed:s.takeoffSpeed*3.6,outside,peak,zone,timing:s.timing};
+  }
+  const [clear,snow]=['clear','snow'].map(weather=>
+    Object.fromEntries(['idle','correct','hold'].map(mode=>[mode,trial(weather,mode)])));
+  return {clear,snow};
+})()`,context);
+const {clear:clearRun,snow:snowRun}=inrunTrials;
+assert(clearRun.correct.speed>clearRun.idle.speed+.15&&snowRun.correct.speed>snowRun.idle.speed+.55,JSON.stringify(inrunTrials));
+assert(clearRun.hold.speed<clearRun.idle.speed-2&&snowRun.hold.speed<clearRun.hold.speed,JSON.stringify(inrunTrials));
+assert(snowRun.idle.outside>clearRun.idle.outside&&snowRun.idle.peak>clearRun.idle.peak);
+assert(snowRun.correct.zone.right<clearRun.correct.zone.right&&snowRun.correct.zone.marker===.5);
+assert([clearRun,snowRun].every(group=>Object.values(group).every(trial=>trial.timing===1)));
 const landingResults=vm.runInContext(`(() => {
   const jump=(input,countdown)=>{
     run(0,true,input,undefined,undefined,countdown);
@@ -895,17 +925,20 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
   init(0);start();
   const visibleOnGate=s.state==='waiting'&&!$('touch-flight').hidden;
   tap('action');
-  const visibleOnStart=s.state==='inrun'&&!$('touch-flight').hidden&&!$('action').disabled;
+  const visibleOnStart=s.state==='inrun'&&!$('touch-balance').hidden&&$('touch-flight').hidden&&!$('action').disabled;
   const press={button:0,pointerId:3,preventDefault(){}};
-  $('lower').events.pointerdown(press);
+  $('balance-right').events.pointerdown(press);
   const beforeLip=s.pitch;
   simulate(step);
-  const runUnchanged=s.pitch===beforeLip&&touchHeld.get('down')===3;
-  while(s.state==='inrun'&&secondsToLip(s)>step) simulate(step);
+  const steeredRun=s.pitch===beforeLip&&s.inrunLean>0&&touchHeld.get('right')===3;
+  $('balance-right').events.pointercancel(press);
+  while(s.state==='inrun'&&secondsToLip(s)>step) {steerInrun();simulate(step);}
+  $('balance-right').events.pointerdown(press);
   tap('action');
   while(s.state==='inrun') simulate(step);
   const pitch=s.pitch;
-  const heldAcrossLip=touchHeld.get('down')===3&&!$('touch-flight').hidden;
+  const changedAtLip=!touchHeld.has('right')&&$('touch-balance').hidden&&!$('touch-flight').hidden;
+  $('lower').events.pointerdown(press);
   simulate(step);
   const lowered=s.pitch<pitch;
   $('lower').events.pointercancel(press);
@@ -921,9 +954,9 @@ const touches=vm.runInContext(`['telemark','both'].map(style=>{
     &&!$('action').disabled&&!$('land-both').disabled;
   tap(style==='both'?'land-both':'action');
   updateHUD();
-  return {style,visibleOnGate,visibleOnStart,runUnchanged,heldAcrossLip,lowered,sensitiveRelease,availableInFlight,noCue,confirmed:$('action').disabled,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
+  return {style,visibleOnGate,visibleOnStart,steeredRun,changedAtLip,lowered,sensitiveRelease,availableInFlight,noCue,confirmed:$('action').disabled,timing:s.timing,landingTime:s.landingTime,landingStyle:s.landingStyle,state:s.state};
 })`,context);
-assert(touches.every(t=>t.visibleOnGate&&t.visibleOnStart&&t.runUnchanged&&t.heldAcrossLip&&t.lowered&&t.sensitiveRelease&&t.availableInFlight&&t.noCue&&t.confirmed&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
+assert(touches.every(t=>t.visibleOnGate&&t.visibleOnStart&&t.steeredRun&&t.changedAtLip&&t.lowered&&t.sensitiveRelease&&t.availableInFlight&&t.noCue&&t.confirmed&&t.timing===1&&t.landingTime!==null&&t.landingStyle===t.style),
   JSON.stringify(touches));
 assert(vm.runInContext(`(() => {
   const early=crowdReaction({state:'flight',tick:2,flightStart:1,x:xAtDistance(activeHill.k*.4)});

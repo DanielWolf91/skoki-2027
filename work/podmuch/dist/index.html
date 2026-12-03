@@ -33,6 +33,7 @@ dialog[data-kind="athlete"] .settings-row{margin-block:10px}
 #hud[data-cue="glide"] .phase{color:#b3ffda}
 .flight-arc{position:absolute;left:0;top:0;z-index:1;pointer-events:none;opacity:0;transition:opacity 140ms ease-out}
 .flight-arc[data-side]{opacity:1}.flight-arc svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 4px #071722a8)}
+@media(max-width:680px){.keys{flex-wrap:wrap}}
 .flight-arc path{fill:none;stroke-width:7;stroke-linecap:round}
 .flight-arc-base{stroke:#172e3de8}.flight-arc-zone{stroke:#71edbb}
 .flight-arc-end{stroke:#ffc684;opacity:0;transition:opacity 135ms ease-out}
@@ -319,6 +320,10 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <button id="podium-close">Wyniki</button>
   </section>
   <div class="touch" id="touch" aria-label="Sterowanie dotykowe" hidden>
+    <div class="touch-group" id="touch-balance" role="group" aria-label="Balans na rozbiegu" hidden>
+      <button type="button" id="balance-left">← Lewo</button>
+      <button type="button" id="balance-right">Prawo →</button>
+    </div>
     <div class="touch-group" id="touch-flight" role="group" aria-label="Pochylenie skoczka" hidden>
       <button type="button" id="lower">Pochyl ↓</button>
       <button type="button" id="raise">Unieś ↑</button>
@@ -328,7 +333,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <button type="button" id="land-both" aria-label="Ląduj obunóż" hidden>Obunóż</button>
     </div>
   </div>
-  <footer class="bottom"><div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span><span><kbd>↑</kbd><kbd>↓</kbd> pozycja w locie</span><span><kbd>R</kbd> od nowa</span></div><div class="records">Rekord <strong id="best">—</strong></div></footer>
+  <footer class="bottom"><div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span><span><kbd>←</kbd><kbd>→</kbd> balans na rozbiegu</span><span><kbd>↑</kbd><kbd>↓</kbd> pozycja w locie</span><span><kbd>R</kbd> od nowa</span></div><div class="records">Rekord <strong id="best">—</strong></div></footer>
 </main>
 <dialog id="panel" aria-labelledby="panel-title"><h2 id="panel-title"></h2><div id="panel-body"></div><form id="panel-dismiss" method="dialog"><button id="panel-close">Zamknij</button></form></dialog>
 <!-- PODMUCH_RENDERER -->
@@ -699,7 +704,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
     wind=Math.cos(heading)*speed;windSide=Math.sin(heading)*speed;
   }
   s={state:'ready',x:initialX,y:ramp(initialX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
-    landingStyle:'telemark',mousePitch:0,maxClearance:0,camReset:true};
+    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunMouse:0,maxClearance:0,camReset:true};
   recording=replay=null;
   afterJump=null;
   cpuShow=ceremony=null;
@@ -749,6 +754,7 @@ function simWind(age) {
 }
 const showsTouchSteering=state=>state==='waiting'||state==='inrun'||state==='flight';
 function setPhase(state) {
+  const previous=s.state;
   s.state=state;
   broadcastMode(state==='waiting'?'start':null);
   $('hud').hidden=state==='inrun'||state==='outrun';
@@ -758,14 +764,15 @@ function setPhase(state) {
   $('phase').textContent=({waiting:'Na belce',inrun:'Rozbieg',flight:'Lot'})[state]||'';
   $('touch').dataset.phase=state;
   const touchSteering=showsTouchSteering(state);
-  $('touch-flight').hidden=!touchSteering;
+  $('touch-balance').hidden=state!=='inrun';
+  $('touch-flight').hidden=!touchSteering||state==='inrun';
   if(state==='outrun') $('touch').hidden=true;
-  if(!touchSteering) clearTouchButtons();
+  if(!touchSteering||state==='inrun'||previous==='inrun') clearTouchButtons();
   updateTouchActions();
-  if(state!=='flight') hideFlightArc();
+  if(state!=='flight'&&state!=='inrun') hideFlightArc();
   $('instruction').textContent=({
     waiting:'Obserwuj wiatr. Kliknij scenę lub naciśnij spację, żeby ruszyć.',
-    inrun:'Wybij się na końcu progu.',
+    inrun:'Utrzymuj balans w torach i wybij się na końcu progu.',
     flight:'Koryguj pochylenie w locie. Przy zeskoku przygotuj telemark.'
   })[state]||'';
   if(state==='inrun') {
@@ -895,6 +902,22 @@ const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
 const telemarkEarly=.40,telemarkLate=.17;
 const flightArcUnitsPerDegree=.02;
+function inrunBalanceHalf(actor,weather=conditions.weather) {
+  const fast=smooth(4,27,actor.v);
+  return mix(.35,.25,fast)*(weather==='snow'?.73:1);
+}
+function updateInrunBalance(dt) {
+  const snow=conditions.weather==='snow';
+  const steer=Number(heldSteering('right'))-Number(heldSteering('left'));
+  const age=s.tick,phase=clamp(s.baseWindSide,-2,2)*.55;
+  const bumps=.93*Math.sin(age*3.35+.65+phase)+.36*Math.sin(age*(snow?6.6:5.8)+.35);
+  const drift=smooth(0,.35,age)*(snow?1.65:1.28)*bumps;
+  s.inrunLean=clamp(s.inrunLean+(2.2*steer+drift-.8*s.inrunLean)*dt+(steer?0:s.inrunMouse),-1,1);
+  s.inrunMouse=0;
+  // Loading an edge against the groove adds friction as speed builds.
+  const edgeLoad=smooth(inrunBalanceHalf(s),.78,Math.abs(s.inrunLean));
+  return (snow?.63:.49)*edgeLoad**.73*smooth(3,14,s.v)/Math.sqrt(hillScale);
+}
 function flightBalance(actor) {
   const age=Math.max(0,actor.tick-actor.flightStart)||0;
   const airspeed=Math.hypot((actor.vx??0)+(actor.wind??0),actor.vy??0,(actor.vz??0)-(actor.windSide??0));
@@ -980,12 +1003,13 @@ function simulate(stepSize) {
     return;
   }
   s.previous={x:s.x,y:s.y,z:s.z,yaw:s.yaw,tick:s.tick,pitch:s.pitch,skiPitch:s.skiPitch,armFold:s.armFold||0,
-    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide};
+    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide,inrunLean:s.inrunLean};
   s.tick+=dt;
   simWind(s.tick+(s.waited||0));
   if(s.state==='inrun') {
     const gradient=slope(ramp,s.x);
-    s.v+=inrunAcceleration(gradient,s.v*s.v,inrunDrive)*dt;
+    const friction=updateInrunBalance(dt);
+    s.v=Math.max(0,s.v+(inrunAcceleration(gradient,s.v*s.v,inrunDrive)-friction)*dt);
     const nextX=s.x+s.v/Math.hypot(1,gradient)*dt;
     s.x=Math.min(0,nextX);
     s.y=ramp(s.x);
@@ -1018,7 +1042,7 @@ function simulate(stepSize) {
       addTakeoffImpulse(playerTakeoffImpulse*extra*(careerAttempt?.impulse??1));
       s.appliedTiming+=extra;
     } else if(s.takeoffX===undefined&&s.tick-s.lipTime>=lateTakeoffWindow&&$('takeoff-result').hidden) showTakeoff();
-    const up=down.has('up')||touchHeld.has('up'),lower=down.has('down')||touchHeld.has('down');
+    const up=heldSteering('up'),lower=heldSteering('down');
     const manual=up||lower;
     const control=manual?Number(up)-Number(lower):0;
     const age=s.tick-s.flightStart;
@@ -2024,7 +2048,7 @@ function captureCareerClip(jump) {
   const {previous,...summary}=s;
   return {jump,summary,recording:{...recording,frames:compact}};
 }
-const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown'];
+const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown','inrunLean'];
 function replayFrame(time) {
   const frames=recording.frames;
   let low=0,high=frames.length-1;
@@ -2259,6 +2283,10 @@ function flightArcReading(actor) {
   const position=pitch=>clamp(.5+(pitch-idealFlightPitch)*flightArcUnitsPerDegree,0,1);
   return {marker:position(actor.pitch),left:position(center-half),right:position(center+half)};
 }
+function inrunArcReading(actor) {
+  const half=inrunBalanceHalf(actor)*.5;
+  return {marker:.5+actor.inrunLean*.5,left:.5-half,right:.5+half};
+}
 const flightArcX=t=>7+146*t;
 const flightArcY=t=>6+56*t*(1-t);
 let flightArcVisual=null;
@@ -2267,34 +2295,40 @@ function hideFlightArc() {
   if(!flightArcVisual) return;
   flightArcVisual=null;
   delete $('flight-arc').dataset.side;
+  delete $('flight-arc').dataset.phase;
 }
 function renderFlightArc(actor,skis,view,elapsed) {
   if(!skis?.length) {hideFlightArc();return;}
+  const inrun=actor.state==='inrun';
   const {eye,right,up,forward,focal,centerX,centerY}=view;
   let left=Infinity,rightmost=-Infinity,top=Infinity,bottom=-Infinity;
   for(const point of skis) {
     const relative=subtract(point,eye);
     const depth=dot(relative,forward);
-    if(depth<.35) {hideFlightArc();return;}
+    if(depth<.35) {left=Infinity;break;}
     const x=centerX+focal*dot(relative,right)/depth;
     const y=centerY-focal*dot(relative,up)/depth;
     left=Math.min(left,x);rightmost=Math.max(rightmost,x);
     top=Math.min(top,y);bottom=Math.max(bottom,y);
   }
   const span=clamp(width*.18,92,144);
-  const y=bottom+clamp(width*.016,8,15);
+  let y=bottom+clamp(width*.016,8,15);
   const arcBottom=y+span*28/160;
   const touch=stage.dataset.touchControls!==undefined;
   const nearControls=arcBottom>height-(touch?150:84);
   // Read the controls' actual position only when the arc approaches the bottom.
-  const overlapsControls=nearControls&&arcBottom>Math.min($('hud').offsetTop,touch?$('touch').offsetTop:height)-4;
-  if(rightmost<0||left>width||bottom<0||top>height||arcBottom>height||overlapsControls) {
-    hideFlightArc();
-    return;
+  const overlapsControls=nearControls&&arcBottom>Math.min($('hud').hidden?height:$('hud').offsetTop,
+    touch?$('touch').offsetTop:height-44)-4;
+  let x=(left+rightmost)*.5;
+  if(!Number.isFinite(left)||rightmost<0||left>width||bottom<0||top>height||arcBottom>height||overlapsControls) {
+    if(!inrun) {hideFlightArc();return;}
+    x=width*.5;
+    y=Math.min(height, touch?$('touch').offsetTop:height-44)-span*28/160-12;
   }
-  const x=clamp((left+rightmost)*.5,span*.5+8,width-span*.5-8);
-  const reading=flightArcReading(actor);
-  const visual=flightArcVisual??reading;
+  x=clamp(x,span*.5+8,width-span*.5-8);
+  const arc=$('flight-arc');
+  const reading=inrun?inrunArcReading(actor):flightArcReading(actor);
+  const visual=arc.dataset.phase===actor.state&&flightArcVisual?flightArcVisual:reading;
   const weight=time=>reducedArcMotion?.matches?1:-Math.expm1(-elapsed/time);
   visual.marker=mix(visual.marker,reading.marker,weight(.034));
   for(const edge of ['left','right']) visual[edge]=mix(visual[edge],reading[edge],weight(.064));
@@ -2307,7 +2341,7 @@ function renderFlightArc(actor,skis,view,elapsed) {
   const marker=$('flight-arc-marker');
   marker.setAttribute('cx',flightArcX(visual.marker));
   marker.setAttribute('cy',flightArcY(visual.marker));
-  const arc=$('flight-arc');
+  arc.dataset.phase=actor.state;
   arc.style.width=`${span}px`;
   arc.style.transform=`translate3d(${x-span*.5}px,${y}px,0)`;
   const side=visual.marker<start?'left':visual.marker>end?'right':'center';
@@ -4375,7 +4409,12 @@ function jumperPose(actor) {
   const age=actor.state==='ready'?0:actor.tick;
   const gate=blendPose(poses.seat,poses.push,smooth(0,.27,age));
   const tuck=blendPose(gate,poses.tuck,smooth(.18,.64,age));
-  return {...takeoffPose(actor,tuck,-secondsToLip(actor)),angle:Math.atan(slope(ramp,actor.x))};
+  const lipAge=-secondsToLip(actor);
+  const pose=takeoffPose(actor,tuck,lipAge);
+  const lean=actor.state==='inrun'?(actor.inrunLean??0)*(1-smooth(-.30,-.10,lipAge)):0;
+  return {...pose,hip:[pose.hip[0],pose.hip[1],pose.hip[2]+lean*.055],
+    shoulder:[pose.shoulder[0],pose.shoulder[1],pose.shoulder[2]+lean*.094],
+    head:[pose.head[0],pose.head[1],pose.head[2]+lean*.094],angle:Math.atan(slope(ramp,actor.x))};
 }
 function podiumEquipment(actor,grip,draw,geometry,world,textured) {
   const sections=equipmentSections(actor.appearance.skiModel);
@@ -5051,7 +5090,7 @@ function render(elapsed,blend=1,visualTime=0) {
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
     vx:mix(s.previous.vx,s.vx,blend),vy:mix(s.previous.vy,s.vy,blend),
     wind:mix(s.previous.wind,s.wind,blend),windSide:mix(s.previous.windSide,s.windSide,blend),
-    pitch:mix(s.previous.pitch,s.pitch,blend),
+    pitch:mix(s.previous.pitch,s.pitch,blend),inrunLean:mix(s.previous.inrunLean??0,s.inrunLean??0,blend),
     skiPitch:s.skiPitch===undefined?undefined:mix(s.previous.skiPitch??s.takeoffAngle,s.skiPitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s);
   const panorama=menuPanorama();
@@ -5112,7 +5151,7 @@ function render(elapsed,blend=1,visualTime=0) {
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
   const rig=gpu?.usesRig?{}:null;
-  const skiTips=actor.state==='flight'&&!replay&&!cpuShow&&!ceremony&&!$('panel').open?[]:null;
+  const skiTips=(actor.state==='inrun'||actor.state==='flight')&&!replay&&!cpuShow&&!ceremony&&!$('panel').open?[]:null;
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   renderFlightArc(actor,skiTips,viewFrame,elapsed);
@@ -5252,7 +5291,9 @@ function resize() {
   resizeScene();
 }
 
-const controlKeys={ArrowUp:'up',ArrowDown:'down',KeyW:'up',KeyS:'down'};
+const controlKeys={ArrowUp:'up',ArrowDown:'down',KeyW:'up',KeyS:'down',ArrowLeft:'left',ArrowRight:'right'};
+const touchSteeringButtons=[['lower','down'],['raise','up'],['balance-left','left'],['balance-right','right']];
+const heldSteering=key=>down.has(key)||touchHeld.has(key);
 const tilt={enabled:false,pending:false,status:'off',screenAngle:null,neutral:null,sample:null,stamp:-Infinity,rate:0};
 const screenAngle=()=>((window.screen?.orientation?.angle??window.orientation??0)%360+360)%360;
 const angleDelta=(from,to)=>((to-from+540)%360)-180;
@@ -5341,13 +5382,18 @@ async function toggleTilt() {
   }
 }
 function clearTouchButtons() {
-  for(const id of ['lower','raise']) delete $(id).dataset.held;
+  for(const [id,key] of touchSteeringButtons) {
+    const button=$(id),pointer=touchHeld.get(key);
+    if(pointer!==undefined&&button.hasPointerCapture?.(pointer)) button.releasePointerCapture(pointer);
+    delete button.dataset.held;
+  }
   touchHeld.clear();
 }
 function clearHeldControls() {
   down.clear();
   clearTouchButtons();
   tilt.rate=0;
+  if(s) s.inrunMouse=0;
 }
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.ctrlKey||e.metaKey) return;
@@ -5445,8 +5491,10 @@ stage?.addEventListener('pointerdown',e=>{
 });
 stage?.addEventListener('pointermove',e=>{
   if(moveCameraDrag(e)) return;
-  if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&s.state==='flight'&&!$('panel').open) {
-    steerWithMouse(e.movementY||0);
+  if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&!$('panel').open) {
+    if(s.state==='inrun') {
+      s.inrunMouse=clamp(s.inrunMouse+(e.movementX||0)*.006*controls.sensitivity/100,-.5,.5);
+    } else if(s.state==='flight') steerWithMouse(e.movementY||0);
   }
 });
 // An open modal makes the scene inert. Its backdrop re-targets pointer input to the dialog.
@@ -5468,10 +5516,11 @@ for(const event of ['pointerup','pointercancel','lostpointercapture']) {
   stage?.addEventListener(event,endCameraDrag);
   $('panel').addEventListener(event,endCameraDrag);
 }
-for(const [id,key] of [['lower','down'],['raise','up']]) {
+for(const [id,key] of touchSteeringButtons) {
   const button=$(id);
   button.addEventListener('pointerdown',e=>{
-    if(e.button!==0||touchHeld.has(key)||!showsTouchSteering(s.state)) return;
+    const lateral=key==='left'||key==='right';
+    if(e.button!==0||touchHeld.has(key)||(lateral?s.state!=='inrun':s.state!=='flight')) return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     touchHeld.set(key,e.pointerId);
@@ -5612,12 +5661,13 @@ function controlsPanel() {
     <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk skoku i trybun</label></div>
     <details class="control-guide"><summary>Jak grać?</summary>
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
+    <li>Na rozbiegu koryguj balans strzałkami <kbd>←</kbd> <kbd>→</kbd> lub poruszaj myszą w bok. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
     <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
     <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>↓</kbd> pogłębia pochylenie, a <kbd>↑</kbd> unosi sylwetkę. Możesz też korygować pozycję myszą. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
     <li>Obserwuj narty i zeskok. Tuż przed kontaktem naciśnij <kbd>Spacja</kbd> lub jeden przycisk myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
     <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok.</p>
     <div class="mobile-guide">
-      <ol><li>Dotknij „Start”, a na końcu progu dotknij „Wybij”.</li>
+      <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie i zachować prędkość. W śniegu strefa jest węższa. Na końcu progu dotknij „Wybij”.</li>
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
       <li>Obserwuj narty i zeskok. Tuż przed kontaktem dotknij „Telemark” lub „Obunóż”.</li></ol>
     </div></details>
