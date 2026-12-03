@@ -10498,9 +10498,10 @@ function viewGoal(actor=s,settings=cameraSettings) {
   const gate=gateCameraBlend(actor);
   let plannedEye,plannedAim,focal;
   if(actor.onPodium&&actor.trainingPodium&&(view===0||view===6)) {
-    plannedEye=[actor.x-1.6,actor.y+1.57,actor.z-3.45];
-    plannedAim=[actor.x,actor.y+1.05,actor.z+.12];
-    focal=.71;
+    const z=fixedView(view)?actor.z:0;
+    plannedEye=[actor.x-1.75,actor.y+1.84,z-1.82];
+    plannedAim=[actor.x+.27,actor.y+.85,z+.12];
+    focal=.59;
   } else if(actor.onPodium&&(view===0||view===6)) {
     const z=view===6?actor.z:0;
     plannedEye=[actor.x-1.95,actor.y+2.31,z-5.45];
