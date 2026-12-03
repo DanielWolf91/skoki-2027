@@ -8034,11 +8034,16 @@ function updateConditions() {
     stage.dataset.renderer=gpu?.usesRig?'full':'fallback';
   }
 }
-const cameraDefaults={view:0,zoom:100,height:0,angle:0,quality:1,adaptive:false};
+const frameLimit=25;
+const cameraPoseLimits=[['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,180]];
+const cameraFrameLimits=[['frameX',-frameLimit,frameLimit],['frameY',-frameLimit,frameLimit]];
+const cameraPresetLimits=[...cameraPoseLimits,...cameraFrameLimits];
+const cameraPresetFields=cameraPresetLimits.map(([key])=>key);
+const cameraDefaults={view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:false};
 let cameraSettings={...cameraDefaults};
 try {
   const saved=stored('podmuch-camera',null);
-  if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,180],['quality',0,2]]) {
+  if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],...cameraPresetLimits,['quality',0,2]]) {
     if(Number.isFinite(saved[key])) {
       const value=clamp(saved[key],min,max);
       cameraSettings[key]=key==='view'||key==='quality'?Math.round(value):value;
@@ -8046,11 +8051,11 @@ try {
   }
   if(typeof saved?.adaptive==='boolean') cameraSettings.adaptive=saved.adaptive;
 } catch {}
-const cameraPresetFields=['zoom','height','angle'];
 const favoriteCameraKey='podmuch-camera-favorite';
 function cameraPreset(value) {
-  if(!value||!cameraPresetFields.every(key=>Number.isFinite(value[key]))) return null;
-  return {zoom:clamp(value.zoom,minZoom,maxZoom),height:clamp(value.height,-6,12),angle:clamp(value.angle,-180,180)};
+  if(!value||!cameraPoseLimits.every(([key])=>Number.isFinite(value[key]))) return null;
+  return Object.fromEntries(cameraPresetLimits.map(([key,min,max])=>
+    [key,Number.isFinite(value[key])?clamp(value[key],min,max):cameraDefaults[key]]));
 }
 function favoriteCamera() {
   const saved=stored(favoriteCameraKey,null);
@@ -10278,12 +10283,16 @@ function cameraPanelOpen() {
 function menuPanorama() {
   return !$('intro').hidden&&!draftOutfit&&!cameraPanelOpen();
 }
-function previewCameraFrame(actor,view,eye,forward,right,up,focal) {
+function cameraPreviewArea() {
   const panel=$('panel').getBoundingClientRect();
   const portrait=height>=width;
   const left=portrait?14:panel.right+14,top=14;
-  const freeWidth=width-left-14,freeHeight=(portrait?panel.top:height)-top-14;
-  const x=left+freeWidth/2,y=top+freeHeight/2;
+  const freeWidth=Math.max(1,width-left-14),freeHeight=Math.max(1,(portrait?panel.top:height)-top-14);
+  return {left,top,freeWidth,freeHeight};
+}
+function previewCameraFrame(actor,view,eye,forward,right,up,focal) {
+  const {left,top,freeWidth,freeHeight}=cameraPreviewArea();
+  const x=left+freeWidth*(.5+framing.frameX/100),y=top+freeHeight*(.5+framing.frameY/100);
   if(fixedView(view)||actor.ceremony) return {x,y,focal:focal*Math.min(freeWidth/width,freeHeight/height)};
   // Fit the skier and skis inside the part of the viewport left by the dialog.
   const bounds=[Infinity,Infinity,-Infinity,-Infinity];
@@ -10297,14 +10306,16 @@ function previewCameraFrame(actor,view,eye,forward,right,up,focal) {
   }
   if(!Number.isFinite(bounds[0])) return {x,y,focal};
   const [minX,minY,maxX,maxY]=bounds;
-  const fit=Math.min(focal,.88*freeWidth/Math.max(.01,maxX-minX),.88*freeHeight/Math.max(.01,maxY-minY));
+  const zoom=framing.zoom/100;
+  const fit=zoom*Math.min(focal/zoom,.88*freeWidth/Math.max(.01,maxX-minX),.88*freeHeight/Math.max(.01,maxY-minY));
   return {x:x-(minX+maxX)*fit/2,y:y-(minY+maxY)*fit/2,focal:fit};
 }
 function cameraInMotion() {
   if(menuPanorama()) return panoramaRemaining>0||cameraSettling>0||framing.view!==2;
   return cameraSettling>0||framing.view!==cameraSettings.view||
     Math.abs(wrapAngle(cameraSettings.angle-framing.angle))>.015||
-    Math.abs(cameraSettings.height-framing.height)>.007||Math.abs(cameraSettings.zoom-framing.zoom)>.035;
+    Math.abs(cameraSettings.height-framing.height)>.007||Math.abs(cameraSettings.zoom-framing.zoom)>.035||
+    Math.abs(cameraSettings.frameX-framing.frameX)>.01||Math.abs(cameraSettings.frameY-framing.frameY)>.01;
 }
 function gateCameraBlend(actor) {
   return 1-smooth(0,1.22,actor.tick);
@@ -10540,6 +10551,8 @@ function render(elapsed,blend=1,visualTime=0) {
   framing.zoom=mix(framing.zoom,cameraSettings.zoom,animation);
   framing.height=mix(framing.height,cameraSettings.height,animation);
   framing.angle=wrapAngle(framing.angle+wrapAngle(cameraSettings.angle-framing.angle)*animation);
+  framing.frameX=mix(framing.frameX,cameraSettings.frameX,animation);
+  framing.frameY=mix(framing.frameY,cameraSettings.frameY,animation);
   const preview=panorama?{view,zoom:100,height:0,angle:-22*smooth(.2,1.15,panoramaRemaining)}:null;
   panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
   const {plannedEye,plannedAim,focal:scale}=recordReplay?recordReplayView(actor,replay.landingShot):
@@ -10580,8 +10593,9 @@ function render(elapsed,blend=1,visualTime=0) {
     .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
   const centerGoalY=cameraPreview?cameraPreview.y/height:outfitPreview?(sidePreview?.47:.22):actor.ceremony?(height<500&&width>height?.34:.38):
     recordReplay?.37:panorama?.39:view===0?.43:.46;
-  shownCenterX=mix(shownCenterX,centerGoalX,k);
-  shownCenterY=mix(shownCenterY,centerGoalY,k);
+  const playerFraming=!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
+  shownCenterX=mix(shownCenterX,centerGoalX+(playerFraming?framing.frameX/100:0),k);
+  shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
   const rig=gpu?.usesRig?{}:null;
   const skiTips=actor.state==='flight'&&!replay&&!cpuShow&&!ceremony&&!$('panel').open?[]:null;
@@ -10855,13 +10869,20 @@ document.addEventListener?.('visibilitychange',()=>{
 let cameraDrag=null;
 function beginCameraDrag(e,fromPreview=false) {
   e.target.setPointerCapture(e.pointerId);
-  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview};
+  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview,pan:fromPreview&&e.button===0};
   if(fromPreview) $('panel').dataset.cameraDrag='';
 }
 function moveCameraDrag(e) {
   if(cameraDrag?.id!==e.pointerId) return false;
-  rotateCamera((cameraDrag.x-e.clientX)*.48);
-  cameraSettings.height=clamp(cameraSettings.height+(e.clientY-cameraDrag.y)*.055,-6,12);
+  const dx=e.clientX-cameraDrag.x,dy=e.clientY-cameraDrag.y;
+  if(cameraDrag.pan) {
+    const {freeWidth,freeHeight}=cameraPreviewArea();
+    cameraSettings.frameX=clamp(cameraSettings.frameX+100*dx/freeWidth,-frameLimit,frameLimit);
+    cameraSettings.frameY=clamp(cameraSettings.frameY+100*dy/freeHeight,-frameLimit,frameLimit);
+  } else {
+    rotateCamera(-dx*.48);
+    cameraSettings.height=clamp(cameraSettings.height+dy*.055,-6,12);
+  }
   cameraDrag.x=e.clientX;
   cameraDrag.y=e.clientY;
   if(cameraDrag.fromPreview) syncCameraSliders();
@@ -10883,13 +10904,17 @@ stage?.addEventListener('mousedown',e=>{
   const both=(e.buttons&3)===3;
   if(s.state==='inrun'||s.state==='flight') action(both?'both':'telemark',e.timeStamp,'mouse');
 });
-stage?.addEventListener('wheel',e=>{
-  if(!gameSurface(e.target)||$('panel').open||e.ctrlKey||e.metaKey||!e.deltaY) return;
+function zoomCameraWithWheel(e,fromPreview=false) {
+  if(e.ctrlKey||e.metaKey||!e.deltaY) return;
   e.preventDefault();
   const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
   const next=clamp(cameraSettings.zoom*Math.exp(-clamp(pixels,-180,180)*.0018),minZoom,maxZoom);
   cameraSettings.zoom=Math.round(next*10)/10;
+  if(fromPreview) syncCameraSliders();
   saveCamera();
+}
+stage?.addEventListener('wheel',e=>{
+  if(gameSurface(e.target)&&!$('panel').open) zoomCameraWithWheel(e);
 },{passive:false});
 stage?.addEventListener('contextmenu',e=>{
   if(controls.mouse&&gameSurface(e.target)&&(s.state==='inrun'||s.state==='flight')) e.preventDefault();
@@ -10908,10 +10933,16 @@ stage?.addEventListener('pointermove',e=>{
   }
 });
 // An open modal makes the scene inert. Its backdrop re-targets pointer input to the dialog.
-$('panel').addEventListener('pointerdown',e=>{
-  if(!cameraPanelOpen()||e.target!==$('panel')||e.button!==1||cameraDrag) return;
+function isCameraPreviewEvent(e) {
+  if(!cameraPanelOpen()||e.target!==$('panel')) return false;
   const bounds=$('panel').getBoundingClientRect();
-  if(e.clientX>=bounds.left&&e.clientX<=bounds.right&&e.clientY>=bounds.top&&e.clientY<=bounds.bottom) return;
+  return e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom;
+}
+$('panel').addEventListener('wheel',e=>{
+  if(isCameraPreviewEvent(e)) zoomCameraWithWheel(e,true);
+},{passive:false});
+$('panel').addEventListener('pointerdown',e=>{
+  if(cameraDrag||e.pointerType==='touch'||(e.button!==0&&e.button!==1)||!isCameraPreviewEvent(e)) return;
   e.preventDefault();
   beginCameraDrag(e,true);
 });
@@ -11307,7 +11338,12 @@ function athletePanel() {
 }
 $('menu-hill').addEventListener('click',hillPanel);
 $('menu-athlete').addEventListener('click',athletePanel);
-const cameraSliders=[['zoom','Zbliżenie',minZoom,maxZoom,'%'],['height','Wysokość',-6,12,''],['angle','Obrót kamery',-180,180,'°']];
+const cameraSliderLabels={zoom:['Zbliżenie','%'],height:['Wysokość',''],angle:['Obrót kamery','°'],
+  frameX:['Kadr w poziomie','%'],frameY:['Kadr w pionie','%']};
+const cameraSliders=cameraPresetLimits.map(([id,min,max])=>{
+  const [label,unit]=cameraSliderLabels[id];
+  return [id,label,min,max,unit];
+});
 function cameraSliderValue(id,unit) {
   return `${Number(cameraSettings[id].toFixed(2))}${unit}`;
 }
@@ -11321,7 +11357,7 @@ function settingsPanel(refresh=false) {
   const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
-    '<p class="setting-note desktop-guide">Przytrzymaj rolkę myszy nad podglądem. Przeciągaj w bok, by obrócić kamerę, lub pionowo, by zmienić wysokość.</p>'+
+    '<p class="setting-note desktop-guide">Nad podglądem przewijaj rolką, by zmienić zbliżenie. Przeciągaj lewym przyciskiem, by przesunąć skoczka w kadrze. Przytrzymaj rolkę i przeciągaj, by obrócić lub unieść kamerę.</p>'+
     selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
