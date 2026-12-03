@@ -2,12 +2,69 @@ import assert from 'node:assert/strict';
 import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,storageKey,tourStanding} from './career.mjs';
 import {loadout,simulateKit} from './career-workshop.mjs';
 import {nextSkill,recordSkillJump} from './career-skills.mjs';
+import {careerStories} from './career-stories.mjs';
+import {currentStory} from './career-story-state.mjs';
+import {sponsorTerms} from './career-sponsors.mjs';
 import {mergeReview,practiceFor} from './career-video.mjs';
 
 const profile={name:'Hanna & <Góral>',country:'FIN',suit:'#aa0044'};
 const jump={distance:43.5,timing:.96,lead:12,landing:'Telemark',flight:.08,landingMs:247};
 const report={place:1,points:292,unfinished:false};
 const make=()=>newCareer(profile,'podhale','technique','test-career');
+assert.equal(careerStories.length,100);
+assert.equal(new Set(careerStories.map(scene=>scene.id)).size,100);
+assert.equal(new Set(careerStories.map(scene=>scene.title)).size,100);
+assert.equal(new Set(careerStories.map(scene=>scene.theme)).size,10);
+assert(careerStories.every(scene=>scene.options.length>=2&&new Set(scene.options.map(([label])=>label)).size===scene.options.length));
+
+const firstStory=make(),clubRace=chapters[0].events[0];
+assert.equal(currentStory(firstStory,clubRace).id,'first-session');
+assert(preparation(firstStory,'story','first-session/0'));
+assert.equal(firstStory.readiness,83);
+assert.equal(firstStory.xp,1);
+assert(!preparation(firstStory,'story','first-session/1'));
+assert.equal(currentStory(loadCareer(JSON.stringify(firstStory)),clubRace),null);
+const previousSave=make();
+delete previousSave.story;
+assert.deepEqual(loadCareer(JSON.stringify(previousSave)).story,{entries:[],nextBlocks:0});
+
+for(const place of [8,12]) {
+  const press=make();
+  assert(beginAttempt(press,'contest',25,'press-podium'));
+  assert(finishAttempt(press,'press-podium',jump,report));
+  assert.equal(currentStory(press,clubRace).id,'first-press-podium');
+  assert(preparation(press,'story','first-press-podium/0'));
+  assert(nextWeek(press));
+  const restored=loadCareer(JSON.stringify(press));
+  assert(beginAttempt(restored,'contest',26,'press-next'));
+  assert(finishAttempt(restored,'press-next',jump,{...report,place}));
+  assert.equal(restored.story.entries[0].result.met,place===8);
+  assert.equal(restored.story.entries[0].result.changes.media,place===8?7:-3);
+  assert.equal(currentStory(restored,chapters[0].events[1]).id,'press-followup');
+}
+
+for(const amend of [false,true]) {
+  const storySponsor=make();
+  storySponsor.chapter=3;
+  storySponsor.staffAccepted.push('b');
+  assert(preparation(storySponsor,'sponsor','karpaty'));
+  assert(beginAttempt(storySponsor,'contest',31,'sponsor-miss'));
+  assert(finishAttempt(storySponsor,'sponsor-miss',jump,{...report,place:16}));
+  assert.equal(currentStory(storySponsor,chapters[3].events[0]).id,'score-renegotiation');
+  assert(preparation(storySponsor,'story','score-renegotiation/'+Number(amend)));
+  assert.equal(sponsorTerms(storySponsor.contract).goal,amend?1:2);
+  assert(nextWeek(storySponsor));
+  const restored=loadCareer(JSON.stringify(storySponsor));
+  assert(beginAttempt(restored,'contest',32,'sponsor-success'));
+  assert(finishAttempt(restored,'sponsor-success',jump,{...report,place:10}));
+  if(amend) assert.equal(currentStory(restored,chapters[3].events[1]).id,'contract-return');
+  assert(nextWeek(restored));
+  assert(preparation(restored,'incident','no'));
+  assert(beginAttempt(restored,'contest',33,'sponsor-end'));
+  assert(finishAttempt(restored,'sponsor-end',jump,{...report,place:16}));
+  assert.equal(restored.report.sponsor.bonus,amend?1000:0);
+  assert.equal(restored.contract,null);
+}
 let career=make();
 assert.equal(escapeHTML(career.profile.name),'Hanna &amp; &lt;Góral&gt;');
 assert.equal(career.profile.country,'POL');

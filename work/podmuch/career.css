@@ -105,3 +105,14 @@
   .career-sections{grid-template-columns:repeat(3,minmax(0,1fr))}
   .career-sections [data-value="sponsors"]{grid-column:span 2}
 }
+.career-story-teaser{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  border-top:1px solid #ffffff24;padding-top:9px}
+.career-story-teaser b{display:block;color:#edfaff;font-size:.95rem}
+.career-story-layout{display:grid;gap:12px}
+.career-story-quote{margin:0;padding:12px 14px;border-left:3px solid #80d7e8;border-radius:4px 9px 9px 4px;background:#102633}
+.career-story-quote p{color:#eef8fc}
+.career-story-quote cite{display:block;margin-top:8px;color:#a8d1df;font-size:.83rem;font-style:normal}
+.career-story-choices li{display:grid;justify-items:start;gap:4px}
+.career-story-choices button{text-align:left;white-space:normal;min-height:44px}
+.career-story-layout summary{cursor:pointer;font-weight:700}
+.career-story-log{margin-top:10px}

@@ -39,16 +39,22 @@ export function settleMedia(state,entry,race) {
   return {gain:state.media-before,labels:moments.map(([label])=>label)};
 }
 
+export function sponsorTerms(contract) {
+  const {hits,top,bonus}=sponsors[contract.id];
+  const goal=Math.min(hits,contract.starts);
+  return {top,goal:contract.amended?Math.max(1,goal-1):goal,bonus:contract.amended?Math.floor(bonus/2):bonus};
+}
+
 export function settleSponsor(state,entry) {
   if(!state.contract) return null;
   const contract=state.contract,offer=sponsors[contract.id];
   contract.done++;
-  if(entry.place&&entry.place<=offer.top) contract.hits++;
+  const terms=sponsorTerms(contract);
+  if(entry.place&&entry.place<=terms.top) contract.hits++;
   book(state,offer.base,'Sponsor · '+offer.name+' · start');
   const ended=contract.done>=contract.starts;
-  const goal=Math.min(offer.hits,contract.starts);
-  const bonus=ended&&contract.hits>=goal?offer.bonus:0;
+  const bonus=ended&&contract.hits>=terms.goal?terms.bonus:0;
   if(bonus) book(state,bonus,'Sponsor · '+offer.name+' · premia za wyniki');
   if(ended) state.contract=null;
-  return {name:offer.name,base:offer.base,bonus,ended,hits:contract.hits,goal};
+  return {name:offer.name,base:offer.base,bonus,ended,hits:contract.hits,goal:terms.goal};
 }

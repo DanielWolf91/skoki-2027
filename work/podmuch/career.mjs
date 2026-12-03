@@ -1,7 +1,8 @@
 import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearUnlocked,purchasedPrice,gearChange,expireLoans,simulateKit} from './career-workshop.mjs';
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
-import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance} from './career-sponsors.mjs';
+import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
+import {newStoryState,storyById,currentStory,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
 export {careerPayout} from './career-finance.mjs';
 import {careerVideoLibrary,practiceFor} from './career-video.mjs';
 export {alignedTime} from './career-video.mjs';
@@ -95,7 +96,7 @@ export function newCareer(profile,club,coach,id) {
   if(!has(clubs,club)||!has(coaches,coach)||!cleanName(profile.name)) return null;
   const career={version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,
     chapter:0,week:0,season:1,chapterStart:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
-    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,...newWorkshop()};
+    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,story:newStoryState(),...newWorkshop()};
   openLedger(career,'Budżet na start');
   book(career,-coaches[coach].fee,'Zatrudnienie · '+coaches[coach].name);
   return career;
@@ -137,6 +138,11 @@ export function loadCareer(serialized) {
     }
     if(s.contract&&(!has(sponsors,s.contract.id)||!isInteger(s.contract.starts,1,12)||
       !isInteger(s.contract.done,0,s.contract.starts-1)||!isInteger(s.contract.hits,0,s.contract.done))) return null;
+    s.story??=newStoryState();
+    if(!Array.isArray(s.story.entries)||!isInteger(s.story.nextBlocks,0,1)||
+      !s.story.entries.every(entry=>has(storyById,entry.id)&&isInteger(entry.choice,-1,storyById[entry.id].options.length-1)&&
+        isInteger(entry.start,0,s.history.length)&&isInteger(entry.season,1,1e6)&&isInteger(entry.week,0,12)&&
+        typeof entry.date==='string'&&entry.changes)) return null;
     if(legacyLedger||!Array.isArray(s.finance)) openLedger(s,'Saldo przeniesione z zapisu');
     return s;
   } catch {return null;}
@@ -147,6 +153,7 @@ const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||!newStaff(s)&&i
 const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&item.place<=chapters[s.chapter].top).length;
 export function preparation(s,command,id) {
   if(s.pending) return false;
+  if(command==='story') return chooseStory(s,current(s),id);
   if(command==='staff'&&newStaff(s)) {
     s.staffAccepted.push(staffId(s));
     s.remaining=Math.min(3,s.remaining+1);
@@ -243,11 +250,12 @@ export function finishAttempt(s,id,jump,contest) {
     book(s,report.reward,careerPrizeType(s.chapter)+' · '+race.title);
     report.media=settleMedia(s,entry,race);
     report.sponsor=settleSponsor(s,entry);
-    report.balance=s.budget;
     entry.reward=report.reward;
     report.earned=place?2:1;
     s.xp+=report.earned;
     s.readiness=nextReadiness(s.readiness,-22+(jump.landing==='Telemark'?(s.skills.balans??0):0));
+    settleStories(s,entry);
+    report.balance=s.budget;
   } else {
     const met=matchesPractice(kind,jump);
     if(bench!==1) recordSkillJump(s,jump,kind);
@@ -297,7 +305,8 @@ export function nextWeek(s) {
     transition='Zakończono sezon mistrzowski. Rozpoczynasz kolejny sezon Pucharu Świata.';
   }
   s.report=null;
-  s.remaining=2;
+  s.remaining=2+s.story.nextBlocks;
+  s.story.nextBlocks=0;
   s.incident=null;
   s.campAvailable=false;
   expireLoans(s);
@@ -310,8 +319,8 @@ const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const eventFor=entry=>chapters[entry.chapter]?.events[entry.week];
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',sponsors:'Media i sponsorzy',cabinet:'Trofea',save:'Zapis kariery'};
-const careerSections={Plan:['plan','video'],Rozwój:['skills','coach'],Sprzęt:['gear','finance'],'Media i sponsorzy':['sponsors'],Sezon:['calendar','history','cabinet','save']};
+const pageNames={plan:'Plan',stories:'Dziennik',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',sponsors:'Media i sponsorzy',cabinet:'Trofea',save:'Zapis kariery'};
+const careerSections={Plan:['plan','stories','video'],Rozwój:['skills','coach'],Sprzęt:['gear','finance'],'Media i sponsorzy':['sponsors'],Sezon:['calendar','history','cabinet','save']};
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
 const sourceLink=id=>id?`<a href="${sources[id][1]}" target="_blank" rel="noopener">${sources[id][0]}</a>`:'';
@@ -365,7 +374,7 @@ function nextRaceView(s,hillName) {
   const report=s.report?.contest;
   const pending=s.pending;
   const waiting=incident&&s.incident===null&&!report&&pending?.kind!=='contest';
-  const staffPending=newStaff(s);
+  const staffPending=newStaff(s),story=currentStory(s,race);
   const weekAction=pending?action('Wznów '+(pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
     report?action('Następny tydzień','next','',{primary:true}):
     staffPending?action('Odbierz powołanie','tab','coach',{primary:true}):
@@ -374,6 +383,8 @@ function nextRaceView(s,hillName) {
     <div><span class="career-kicker">${report?'Rozegrany konkurs':'Następny start'}</span>
       <strong>${race.title}</strong><span>${hillName(race.hill)} · Gotowość ${s.readiness}%</span></div>
     <div class="career-actions">${weekAction}</div>
+    ${story?`<div class="career-story-teaser"><div><span class="career-kicker">${story.theme}</span><b>${story.title}</b></div>
+      ${action('Otwórz dziennik','tab','stories')}</div>`:''}
     ${waiting&&!staffPending?`<div class="career-incident"><strong>${incident.name}</strong><p>${incident.description}</p><div class="career-actions">
       ${action(incident.yes,'incident','yes',{disabled:s.budget<incident.fee,primary:true})}${action(incident.no,'incident','no')}
     </div></div>`:''}</div>`;
@@ -396,6 +407,52 @@ function planView(s) {
       ${!pending&&s.remaining?`<div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div>`:''}`)}
     ${s.report&&!report&&!pending&&s.remaining?`<div class="career-card"><h3>Przygotowania</h3><p>Pozostałe bloki: ${s.remaining}</p><div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div></div>`:''}
   </div>`;
+}
+const storyEffectLabels={cash:'budżet',ready:'gotowość',blocks:'bloki treningowe',
+  blocksNext:'blok w następnym tygodniu',media:'medialność',xp:'pkt umiejętności'};
+function storyEffects(changes={}) {
+  return Object.entries(changes).filter(([,delta])=>delta).map(([key,delta])=>{
+    if(key==='amend') return 'o jeden wynik mniej do celu · połowa premii';
+    if(!has(storyEffectLabels,key)) return '';
+    const amount=key==='cash'?money(Math.abs(delta)):key==='ready'?Math.abs(delta)+' pkt proc.':Math.abs(delta);
+    return `${delta>0?'+':'−'}${amount} · ${storyEffectLabels[key]}`;
+  }).filter(Boolean).join(' / ');
+}
+const storyGoal=goal=>goal.finish?'Zostań sklasyfikowany w następnym konkursie':`Zajmij miejsce w TOP ${goal.top} w następnym konkursie`;
+
+function storyView(s) {
+  const active=currentStory(s,current(s));
+  const history=s.story.entries.filter(entry=>entry.choice>=0).slice().reverse();
+  const promises=history.filter(entry=>!entry.result&&storyById[entry.id].options[entry.choice][1].goal);
+  const live=active?card(`<span class="career-kicker">${active.theme} · ${active.gate.post?'Po konkursie':'Przed konkursem'}</span>
+    <h3>${active.title}</h3>
+    <blockquote class="career-story-quote"><p>${active.line}</p><cite>${active.speaker}</cite></blockquote>
+    <ol class="career-list career-story-choices">${active.options.map(([label,effects],index)=>{
+      const change=storyEffects(storyChanges(s,effects,Boolean(active.gate.post)));
+      const shortage=s.budget+(effects.cash??0)<0?'Brakuje środków':s.remaining+(effects.blocks??0)<0?'Brakuje bloku treningowego':'';
+      const goal=effects.goal;
+      return `<li>${action(label,'story',active.id+'/'+index,{disabled:!!shortage})}
+        ${change?`<p>${change}</p>`:''}
+        ${goal?`<p>${storyGoal(goal)}. Nagroda ${storyEffects(goal.success)}.
+          ${storyEffects(goal.fail)?`Przy niepowodzeniu ${storyEffects(goal.fail)}.`:''}</p>`:''}
+        ${shortage?`<p>${shortage}</p>`:''}</li>`;
+    }).join('')}</ol>
+    <div class="career-actions">${action('Pomiń wydarzenie','story',active.id+'/-1')}</div>`):
+    card(`<h3>Wydarzenia</h3><p>${s.pending?'Dokończ rozpoczętą próbę, aby wrócić do wydarzeń.':
+      'Kolejne rozmowy pojawiają się przy następnych startach i po wynikach konkursów.'}</p>`);
+  const log=history.length?`<details class="career-card"><summary>Podjęte decyzje · ${history.length}</summary>
+    <ol class="career-list career-story-log">${history.map(entry=>{
+      const scene=storyById[entry.id],[choice]=scene.options[entry.choice];
+      return `<li><strong>${scene.title}</strong><p>Sezon ${entry.season} · tydzień ${entry.week+1} · ${choice}</p>
+        ${storyEffects(entry.changes)?`<p>${storyEffects(entry.changes)}</p>`:''}
+        ${entry.result?`<p${entry.result.met?' data-good':''}>${entry.result.met?'Cel osiągnięty':'Cel nieosiągnięty'}
+          ${storyEffects(entry.result.changes)?' · '+storyEffects(entry.result.changes):''}</p>`:''}</li>`;
+    }).join('')}</ol></details>`:'';
+  return `<h3 class="career-section">Dziennik kariery</h3><div class="career-story-layout">${live}
+    ${promises.length?card(`<h4>Rozstrzygnie następny start</h4><ol class="career-list">${promises.map(entry=>{
+      const scene=storyById[entry.id];
+      return `<li><strong>${scene.title}</strong><p>${storyGoal(scene.options[entry.choice][1].goal)}</p></li>`;
+    }).join('')}</ol>`):''}${log}</div>`;
 }
 function promotionCard(s) {
   const chapter=chapters[s.chapter],next=chapters[s.chapter+1];
@@ -432,7 +489,7 @@ function skillView(s) {
     }).join('')}</ol>`)).join('')}</div>`;
 }
 function sponsorView(s) {
-  const contract=s.contract,active=contract&&sponsors[contract.id];
+  const contract=s.contract,active=contract&&sponsors[contract.id],terms=contract&&sponsorTerms(contract);
   const mark=offer=>`<span class="career-sponsor-mark" style="--sponsor-color:${offer.color}">${offer.mark}</span>`;
   const goal=(offer,starts)=>`${Math.min(offer.hits,starts)} × TOP ${offer.top}`;
   return `<div class="career-split career-media-summary">
@@ -441,8 +498,8 @@ function sponsorView(s) {
       <p>Debiuty, rekordy kariery, podia i dobre występy w Polsce podnoszą medialność.</p>
       ${s.report?.media?.gain?`<p>Ostatni konkurs · +${s.report.media.gain} · ${s.report.media.labels.join(' · ')}</p>`:''}`)}
     ${card(active?`<h3>Aktywny kontrakt</h3>${mark(active)}<p>${active.name} · logo na nartach</p>
-      <p>Starty ${contract.done}/${contract.starts} · cel ${contract.hits}/${Math.min(active.hits,contract.starts)} · TOP ${active.top}</p>
-      <p>${money(active.base)} za start · ${money(active.bonus)} premii po zakończeniu umowy.</p>`:
+      <p>Starty ${contract.done}/${contract.starts} · cel ${contract.hits}/${terms.goal} · TOP ${terms.top}</p>
+      <p>${money(active.base)} za start · ${money(terms.bonus)} premii po zakończeniu umowy.</p>`:
       '<h3>Aktywny kontrakt</h3><p>Brak podpisanej umowy.</p>')}
     </div><h3 class="career-section">Oferty sponsorskie</h3><div class="career-split">${offersFor(s.chapter).map(([id,offer])=>{
       const starts=offer.season?chapters[s.chapter].events.length-s.week:offer.starts;
@@ -609,7 +666,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        ${active.length>1?`<nav class="career-tabs career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
-       ${({plan:()=>planView(state),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
+       ${({plan:()=>planView(state),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
          gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Zapis kariery</h3>
            <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}`:setupView();
