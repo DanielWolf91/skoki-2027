@@ -520,7 +520,8 @@ function gearView(s,hillName,activeSlot) {
     <p>B · ${Object.keys(slots).map(slot=>gear[bench.b[slot]].name).join(' / ')} · ${tuning[bench.b.tune].name}</p>
     <ol class="career-list">${bench.runs.map((jump,i)=>`<li>${i===0?'A':'B'} · ${number(jump.distance)} m · wybicie ${number(jump.timing*100,0)}% · błąd lotu ${number(jump.flight,2)} · ${escapeHTML(jump.landing)}</li>`).join('')}</ol>
     ${between?action('Skocz na zestawie B','bench',bench.item,{primary:true,disabled:pending||!!s.report?.contest}):''}`):'';
-  return `<h3 class="career-section">Warsztat · ${money(s.budget)}</h3>${between?`<div class="career-after">${compare}</div>`:''}<div class="career-board">
+  return `<h3 class="career-section">Warsztat · ${money(s.budget)}</h3><div class="career-actions career-after">${action('Kreator skoczka','edit-athlete','',{disabled:pending||between})}</div>
+    ${between?`<div class="career-after">${compare}</div>`:''}<div class="career-board">
     ${card(`<h4>Założone wyposażenie</h4><p>${Object.keys(slots).map(slot=>gear[kit[slot]].name).join(' · ')}</p><p>Wypożyczenia wygasają po tym tygodniu. Dane producentów są podane przy modelach.</p>`)}
     ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><p>Ustawienie warsztatu zmienia reakcję zestawu w symulacji.</p><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
       action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
@@ -608,7 +609,7 @@ function historyView(s) {
     }).join('')}</ol>`:'<p>Tu pojawią się wyniki rozegranych konkursów.</p>'}`)}`;
 }
 
-export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,button,panel,body,focusMenu}) {
+export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,button,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
   let activeSlot='skis',review;
   let confirmReset=false;
@@ -722,7 +723,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     closePanel();
     const sponsor=state.contract?sponsors[state.contract.id]:null;
     startAttempt({
-      profile:{...state.profile,skis:color,skiModel:pending.kit.skis,
+      profile:{...state.profile,skis:state.profile.customSkiPaint?state.profile.skis:color,skiModel:pending.kit.skis,
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
       hill,race,format:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
@@ -792,6 +793,18 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(page==='video') loadVideo();
     } else if(command==='slot') {
       activeSlot=value;
+    } else if(command==='edit-athlete'&&editProfile&&!state.pending&&state.bench?.runs.length!==1) {
+      const {id,profile}=state;
+      editProfile({
+        profile:{...profile,skis:profile.customSkiPaint?profile.skis:gear[state.equipment].color},
+        onSave:update=>store(next=>{
+          if(next.id!==id||next.pending) return false;
+          next.profile={...update,country:next.profile.country};
+          return 'Zapisano profil zawodnika.';
+        }),
+        onClose:()=>open('gear')
+      });
+      return;
     } else if(command==='video'&&review) {
       const data=review;
       closePanel();

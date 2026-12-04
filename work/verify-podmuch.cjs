@@ -873,8 +873,27 @@ el('menu-athlete').events.click();
 el('athlete-name').value='Ada Nowak';
 el('athlete-country').value='SLO';
 el('color-helmet').events.input({target:{value:'#daf035'}});
+el('athlete-tab-inrun').events.click();
+el('athlete-preset-inrun-1').events.click();
+el('athlete-tab-flight').events.click();
+el('athlete-preset-flight-2').events.click();
+el('color-boots').events.input({target:{value:'#97624b'}});
+el('color-goggles').events.input({target:{value:'#537ae6'}});
+el('color-bindings').events.input({target:{value:'#a80f35'}});
 el('athlete-form').events.submit({preventDefault(){}});
-assert.equal(JSON.parse(storage.get('podmuch-athlete-v1')).helmet,'#daf035');
+const customAthlete=JSON.parse(storage.get('podmuch-athlete-v1'));
+assert.equal(customAthlete.helmet,'#daf035');
+assert.equal(customAthlete.boots,'#97624b');
+assert.equal(customAthlete.goggles,'#537ae6');
+assert.equal(customAthlete.bindings,'#a80f35');
+assert.deepEqual(customAthlete.technique,{tuckHeight:-6,tuckTorso:-5,tuckHands:-3,flightTorso:3,flightV:8,flightArms:2});
+assert(vm.runInContext(`(() => {
+  const tuck=jumperPose({outfitPreview:true,previewPhase:'inrun'},athlete.technique);
+  const flight={outfitPreview:true,previewPhase:'flight',x:0};
+  const neutral=jumperPose(flight),styled=jumperPose(flight,athlete.technique);
+  return tuck.hip[1]<poses.tuck.hip[1]&&styled.spread>neutral.spread&&styled.hand[2]>neutral.hand[2]&&
+    normalizeAthlete({technique:{tuckHeight:-100,flightV:99,tuckTorso:'abc'}}).technique.tuckHeight===-8;
+})()`,context));
 assert.equal(el('menu-athlete-name').textContent,'Ada Nowak');
 el('menu-athlete').events.click();
 el('athlete-roster').value='falcon';

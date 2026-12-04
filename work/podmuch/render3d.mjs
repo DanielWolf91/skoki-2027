@@ -23,9 +23,9 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
 }
 
 const restCoordinates=`varying vec3 podmuchRest;
-  uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex;
+  uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens;
   uniform vec2 podmuchBib;
-  uniform float podmuchTeamLivery;
+  uniform float podmuchTeamLivery,podmuchBootTint;
   float inkBox(vec2 p,vec2 center,vec2 extent,float roundness) {
     vec2 q=abs(p-center)-extent+roundness;
     float sd=length(max(q,0.0))+min(max(q.x,q.y),0.0)-roundness;
@@ -110,19 +110,27 @@ const finishCode={
     float low=min(paint.r,min(paint.g,paint.b));
     float saturation=(peak-low)/max(peak,.001);
     float neutral=(1.0-smoothstep(.15,.43,saturation))*smoothstep(.15,.44,peak);
-    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-vec3(.723,.807,.745))*.72);
+    vec3 stock=vec3(.723,.807,.745);
+    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-stock)*.72);
+    float customPaint=smoothstep(.025,.12,length(podmuchHelmet-stock));
+    float pigment=smoothstep(.24,.62,saturation)*smoothstep(.06,.22,peak);
+    diffuseColor.rgb=mix(diffuseColor.rgb,podmuchHelmet*(.25+.80*sqrt(peak)),pigment*customPaint*.92);
     float lining=(1.0-smoothstep(1.636,1.682,podmuchRest.y))*
       smoothstep(.032,.071,podmuchRest.x)*(1.0-smoothstep(.10,.30,peak));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.049,.058),lining*.55);
     podmuchRoughness=mix(roughness,.75,lining);`,
   lens:`
     float value=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-    diffuseColor.rgb=mix(diffuseColor.rgb,value*vec3(.49,.69,.93),.78);`
+    diffuseColor.rgb=mix(diffuseColor.rgb,value*podmuchLens,.78);`,
+  boots:`
+    float luminance=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+    float skin=mix(.14,.92,sqrt(clamp(luminance,0.0,1.0)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,podmuchBoots*skin,podmuchBootTint*.78);`
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
   const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
-    name==='RomanSol · szyba'?'lens':null;
+    name==='RomanSol · szyba'?'lens':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
     material.envMapIntensity=.92;
@@ -132,6 +140,9 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchSuit={value:outfit.suit};
     shader.uniforms.podmuchLegs={value:outfit.legs};
     shader.uniforms.podmuchHelmet={value:outfit.helmet};
+    shader.uniforms.podmuchBoots={value:outfit.boots};
+    shader.uniforms.podmuchLens={value:outfit.goggles};
+    shader.uniforms.podmuchBootTint=outfit.bootTint;
     shader.uniforms.podmuchFlex={value:outfit.flex};
     shader.uniforms.podmuchBib={value:outfit.bib};
     shader.uniforms.podmuchTeamLivery=outfit.team;
@@ -217,7 +228,9 @@ function rigAthlete(model,ownMaterials=false) {
   const a=new Vector3(),b=new Vector3(),right=new Vector3(),axis=new Vector3(),across=new Vector3();
   const matrix=new Matrix4(),stretch=new Matrix4();
   const prepared=new Set();
-  const outfit={suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
+  const outfit={suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
+    boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
+    flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
   const worn={};
   model.traverse(object=>{
     if(object.isMesh) {
@@ -246,10 +259,14 @@ function rigAthlete(model,ownMaterials=false) {
     const {origin,roll,angle,joints,yaw=0}=rig;
     model.position.fromArray(origin);
     model.rotation.set(roll,-yaw,angle,'YZX');
-    if(style) for(const key of ['suit','legs','helmet']) {
-      if(style[key]===worn[key]) continue;
-      outfit[key].set(style[key]);worn[key]=style[key];
+    for(const [key,fallback] of [['suit','#365b69'],['legs','#1e2e39'],['helmet','#dde8e0'],['boots','#353e48'],['goggles','#bad9f7']]) {
+      const paint=style?.[key]??fallback;
+      if(paint===worn[key]) continue;
+      if(key==='goggles'&&paint===fallback) outfit.goggles.setRGB(.49,.69,.93);
+      else outfit[key].set(paint);
+      worn[key]=paint;
     }
+    outfit.bootTint.value=Number(worn.boots!=='#353e48');
     outfit.team.value=style?.livery==='team27'?1:0;
     outfit.bib.set(style?.bibNumber??(outfit.team.value?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;

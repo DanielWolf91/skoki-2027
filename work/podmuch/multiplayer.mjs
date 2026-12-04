@@ -90,7 +90,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
         await loadEndpoint();
         const key=!create&&session?.code===code?session.token:token();
         room=await request(create?'':`/${code}/join`,key,{profile,...(create?{hill}:{})});
-        storeSession(session?.code===room.code?session:{code:room.code,token:key});
+        storeSession(session?.code===room.code?session:{code:room.code,token:key,appearance:profile});
         if(isOpen()) roomScreen();
       } catch(error) {showMessage(error.message);}
       finally {busy=false;}
@@ -295,7 +295,9 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
         clearTimeout(timer);
         clearInterval(clock);
         if(panel.open) panel.close();
-        onJump(room,room.players.find(row=>row.id===room.you).profile);
+        const profile=room.players.find(row=>row.id===room.you).profile;
+        const appearance=session.appearance;
+        onJump(room,appearance?.name===profile.name&&appearance.country===profile.country?{...appearance,...profile}:profile);
       } else {
         if(action==='settings') {editingSettings=false;showMessage('Zapisano ustawienia.');}
         if(action==='next') shownEvent=null;
