@@ -1135,3 +1135,20 @@ assert(vm.runInContext(`(()=>{
   const balance=flightBalance(s);
   return tap>0&&tap<.45&&held>tap*12&&glideError(s.pitch,balance)>0;
 })()`,context),'Krótkie naciśnięcie daje małą korektę, przytrzymanie pozwala wyjść poza strefę');
+assert(vm.runInContext(`(() => {
+  init(0);athletePanel();
+  $('athlete-tab-inrun').events.click();
+  frame(1000000);
+  frame(1000100);
+  const idle=lastDraw===1000000;
+  $('athlete-pose-tuckHeight').events.input({target:{value:'-8'}});
+  frame(1000200);
+  const updated=lastDraw===1000200&&draftOutfit.technique.tuckHeight===-8;
+  frame(1000300);
+  const settled=lastDraw===1000200;
+  $('athlete-tab-equipment').events.click();
+  frame(1000400);
+  $('color-bindings').events.input({target:{value:'#fb5a15'}});
+  frame(1000500);
+  return idle&&updated&&settled&&lastDraw===1000500&&draftOutfit.bindings==='#fb5a15';
+})()`,context),'Podgląd kreatora odświeża się po edycji i odpoczywa między zmianami');

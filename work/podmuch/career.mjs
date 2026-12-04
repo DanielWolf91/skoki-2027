@@ -795,8 +795,10 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       activeSlot=value;
     } else if(command==='edit-athlete'&&editProfile&&!state.pending&&state.bench?.runs.length!==1) {
       const {id,profile}=state;
+      const stockSkis=gear[state.equipment].color;
       editProfile({
-        profile:{...profile,skis:profile.customSkiPaint?profile.skis:gear[state.equipment].color},
+        profile,
+        stockSkis,
         onSave:update=>store(next=>{
           if(next.id!==id||next.pending) return false;
           next.profile={...update,country:next.profile.country};

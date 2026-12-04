@@ -5319,6 +5319,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const outfitPreview=draftOutfit&&s.state==='ready';
   const previewX=runoutEnd-21*hillScale;
   const actor=outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
+    appearance:athletePreview.stockSkis&&!draftOutfit.customSkiPaint?{...draftOutfit,skis:athletePreview.stockSkis}:draftOutfit,
     x:previewX,y:terrain(previewX)+(athletePreview.phase==='flight'?.86:0),z:0,yaw:0}:
     ceremony?podiumActor(ceremony.medallists[0],0):cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
     ...s,x:mix(s.previous.x,s.x,blend),y:mix(s.previous.y,s.y,blend),z:mix(s.previous.z,s.z,blend),
@@ -6074,9 +6075,9 @@ function hillEditor() {
     savedHills=list;useHill(hill);$('panel').close();
   });
 }
-function athletePanel({profile:careerProfile,onSave,onClose}={}) {
+function athletePanel({profile:careerProfile,stockSkis,onSave,onClose}={}) {
   facePreview=false;
-  athletePreview={phase:'standing',angle:55,zoom:100};
+  athletePreview={phase:'standing',angle:55,zoom:100,stockSkis};
   returnFromAthleteEditor=onClose??null;
   const isPreview=s.state==='ready';
   const sections=[['profile','Profil'],['equipment','Sprzęt'],['inrun','Najazd'],['flight','Lot']];
@@ -6109,7 +6110,7 @@ function athletePanel({profile:careerProfile,onSave,onClose}={}) {
       ${athletePoseControls[phase].map(([id,label,min,max,unit])=>range('athlete-pose-'+id,label,min,max,unit)).join('')}
       <p class="setting-note">Ustawienia zmieniają wygląd sylwetki. Wynik skoku zależy od sterowania i warunków.</p>
     </section>`).join('')}
-    ${isPreview?`<details class="athlete-preview-tools"><summary>Kamera podglądu</summary>
+    ${isPreview?`<details class="athlete-preview-tools" id="athlete-preview-tools"><summary>Kamera podglądu</summary>
       ${range('athlete-orbit','Obrót',0,359,'°')}${range('athlete-zoom','Zbliżenie',70,130,'%')}
       <button type="button" id="athlete-face-preview" aria-pressed="false" ${gpu?.usesRig?'':'hidden'}>Zbliżenie twarzy</button>
     </details>`:''}
@@ -6154,18 +6155,22 @@ function athletePanel({profile:careerProfile,onSave,onClose}={}) {
     for(const [id] of sliders) $('athlete-pose-'+id).addEventListener('input',event=>{
       draftOutfit.technique[id]=Number(event.target.value);
       showTechnique(phase);
+      athletePreview.dirty=true;
     });
     athletePosePresets[phase].forEach(([,values],i)=>$('athlete-preset-'+phase+'-'+i).addEventListener('click',()=>{
       sliders.forEach(([id],index)=>{draftOutfit.technique[id]=values[index];});
       showTechnique(phase);
+      athletePreview.dirty=true;
     }));
   }
   if(isPreview) {
+    $('athlete-preview-tools').addEventListener('toggle',()=>{cameraReset=true;});
     for(const [field,id,unit] of [['angle','athlete-orbit','°'],['zoom','athlete-zoom','%']]) {
       const fieldInput=$(id);
       const update=()=>{
         athletePreview[field]=Number(fieldInput.value);
         $(id+'-value').textContent=formatRange(athletePreview[field],unit,false);
+        cameraReset=true;
       };
       fieldInput.value=String(athletePreview[field]);
       update();
@@ -6201,15 +6206,24 @@ function athletePanel({profile:careerProfile,onSave,onClose}={}) {
     });
   }
   showDraft(careerProfile??athlete);
+  if(careerProfile) $('athlete-own-skis').addEventListener('change',event=>{
+    draftOutfit.customSkiPaint=event.target.checked;
+    athletePreview.dirty=true;
+  });
   for(const [id] of athleteColors) $('color-'+id).addEventListener('input',event=>{
     draftOutfit[id]=event.target.value;
     if(id==='skis'&&careerProfile) $('athlete-own-skis').checked=true;
     if(id==='skis') draftOutfit.customSkiPaint=true;
+    athletePreview.dirty=true;
   });
   $('outfit-reset').addEventListener('click',()=>{
-    for(const [id] of athleteColors) $('color-'+id).value=draftOutfit[id]=(careerProfile&&id==='suit'?careerProfile.suit:defaultAthlete[id]);
+    for(const [id] of athleteColors) {
+      const color=id==='suit'?careerProfile?.suit:id==='skis'?stockSkis:null;
+      $('color-'+id).value=draftOutfit[id]=color??defaultAthlete[id];
+    }
     if(careerProfile) $('athlete-own-skis').checked=false;
     draftOutfit.customSkiPaint=false;
+    athletePreview.dirty=true;
   });
   $('athlete-form').addEventListener('submit',event=>{
     event.preventDefault();
@@ -6467,7 +6481,9 @@ function frame(time) {
     }
   } else renderScale.pause();
   const backgroundMotion=!replay&&gpu?.usesRig&&(s.x>135*hillScale||cameraSettings.view===2);
-  if(cameraReset||s.camReset||((ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
+  const outfitChanged=draftOutfit&&s.state==='ready'&&athletePreview.dirty;
+  if(outfitChanged||cameraReset||s.camReset||((ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
+    athletePreview.dirty=false;
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
     render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,replay?.actor.tick??time*.001);
