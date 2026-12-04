@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,storageKey,tourStanding} from './career.mjs';
+import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,eventFor,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,scheduleFor,storageKey,tourStanding} from './career.mjs';
 import {loadout,simulateKit} from './career-workshop.mjs';
 import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {careerStories} from './career-stories.mjs';
@@ -14,7 +14,8 @@ const jump={distance:43.5,timing:.96,lead:12,landing:'Telemark',flight:.08,landi
 const report={place:1,points:292,unfinished:false};
 const make=()=>newCareer(profile,'podhale','technique','test-career');
 const selection=make();
-selection.chapter=3;selection.week=1;
+selection.chapter=3;selection.week=scheduleFor(selection).findIndex(race=>race.date==='2027-01-17');
+assert(selection.week>12);
 selection.staffAccepted.push('b');
 selection.history.push({chapter:3,season:1,week:0,place:5,
   rivals:[['POL','Łukasz Łukaszczyk',2],['POL','Szymon Sarniak',9],['AUT','Clemens Aigner',1]],
@@ -36,11 +37,15 @@ const demotion=make();
 demotion.chapter=4;demotion.week=2;
 demotion.history.push({chapter:4,season:1,week:0,place:31},{chapter:4,season:1,week:1,place:null});
 demotion.report={contest:demotion.history.at(-1)};
+assert.equal(nextWeek(demotion),true);
+assert.equal(demotion.chapter,4);
+demotion.week=scheduleFor(demotion).length-1;
+demotion.report={contest:demotion.history.at(-1)};
 assert.match(nextWeek(demotion),/Rotacja kadry/);
 assert.equal(demotion.chapter,3);
 
 const staffPlan=make();
-staffPlan.chapter=4;staffPlan.week=5;
+staffPlan.chapter=4;staffPlan.week=scheduleFor(staffPlan).findIndex(race=>race.hill==='zakopane');
 staffPlan.staffAccepted.push('a');
 for(let week=0;week<3;week++) staffPlan.history.push({chapter:4,season:1,week,place:15,technique:{...jump,lead:58,timing:.70}});
 assert.equal(coachSuggestion(staffPlan.history).metric,'takeoff');
@@ -104,12 +109,25 @@ for(const amend of [false,true]) {
   assert(finishAttempt(restored,'sponsor-success',jump,{...report,place:10}));
   if(amend) assert.equal(currentStory(restored,chapters[3].events[1]).id,'contract-return');
   assert(nextWeek(restored));
-  assert(preparation(restored,'incident','no'));
   assert(beginAttempt(restored,'contest',33,'sponsor-end'));
   assert(finishAttempt(restored,'sponsor-end',jump,{...report,place:16}));
   assert.equal(restored.report.sponsor.bonus,amend?1000:0);
   assert.equal(restored.contract,null);
 }
+const legacy=make();
+delete legacy.calendarVersion;
+delete legacy.championship;
+legacy.week=1;
+assert.equal(scheduleFor(legacy).length,2);
+assert(beginAttempt(legacy,'contest',41,'legacy-in-progress'));
+const restoredLegacy=loadCareer(JSON.stringify(legacy));
+assert.equal(restoredLegacy.pending.id,'legacy-in-progress');
+assert.equal(scheduleFor(restoredLegacy)[1].title,'ORLEN Cup · Zakopane');
+assert(finishAttempt(restoredLegacy,'legacy-in-progress',jump,report));
+assert(nextWeek(restoredLegacy));
+assert.equal(scheduleFor(restoredLegacy).length,5);
+assert.equal(eventFor(restoredLegacy.history[0]).title,'ORLEN Cup · Zakopane');
+
 let career=make();
 assert.equal(escapeHTML(career.profile.name),'Hanna &amp; &lt;Góral&gt;');
 assert.equal(career.profile.country,'POL');
@@ -248,14 +266,23 @@ const out={place:null,points:0,unfinished:true};
 contest(1,career,out);
 assert(!beginAttempt(career,'contest',11,'already-played'));
 assert(nextWeek(career));
-contest(2,career,out);
+const failedStarts=scheduleFor(career).length;
+for(let start=2;start<=failedStarts;start++) {
+  contest(start,career,out);
+  if(start<failedStarts) assert.equal(nextWeek(career),true);
+}
 assert.match(nextWeek(career),/Brak powołania/);
 assert.equal(career.chapter,0);
-assert.equal(career.chapterStart,2);
+assert.equal(career.chapterStart,failedStarts);
 assert.equal(career.season,2);
-assert.equal(career.budget,280);
+assert.equal(career.budget,150+65*failedStarts);
 
-let attempts=2;
+const seasonContract=make();
+seasonContract.chapter=4;
+assert(preparation(seasonContract,'sponsor','alpin'));
+assert.equal(loadCareer(JSON.stringify(seasonContract)).contract.starts,27);
+
+let attempts=failedStarts;
 for(const [index,chapter] of chapters.entries()) {
   assert.equal(career.chapter,index);
   if([1,3,4].includes(index)) {
@@ -264,7 +291,7 @@ for(const [index,chapter] of chapters.entries()) {
     assert(!preparation(career,'staff'));
     assert.equal(career.remaining,3);
   }
-  for(const event of chapter.events) {
+  for(const event of scheduleFor(career)) {
     if(event.incident) {
       assert(!beginAttempt(career,'contest',9,'incident-unresolved'));
       assert(preparation(career,'incident','yes'));
@@ -288,11 +315,14 @@ for(const [index,chapter] of chapters.entries()) {
 }
 assert.equal(career.chapter,4);
 assert(career.history.some(row=>row.chapter===5&&row.place===1));
-assert.deepEqual(chapters.at(-1).events.map(race=>race.medals),['world','olympic','olympic','flying']);
-assert.deepEqual(chapters.at(-1).events.map(race=>raceFormat(chapters.at(-1),race).rounds),[2,2,2,4]);
-assert.equal(career.history.filter(row=>row.chapter===5).length,4);
-assert.equal(career.history.filter(row=>chapters[row.chapter].events[row.week].tour).length,4);
-assert.deepEqual(tourStanding(career.history),{season:6,rounds:4,points:1168,place:1});
+assert.deepEqual(chapters.map(chapter=>chapter.events.length),[4,5,28,33,27,29]);
+assert.deepEqual(chapters.at(-1).events.filter(race=>race.medals).map(race=>race.medals),['world','world']);
+assert.equal(raceFormat(chapters[5],scheduleFor({...career,chapter:5}).find(race=>race.medals==='flying')).rounds,4);
+assert.equal(scheduleFor({...career,chapter:5,championship:2}).filter(race=>race.medals==='olympic').length,2);
+assert.equal(career.history.filter(row=>row.chapter===5).length,29);
+assert.equal(career.championship,1);
+assert.equal(career.history.filter(row=>eventFor(row)?.tour).length,8);
+assert.deepEqual(tourStanding(career.history),{season:7,rounds:4,points:1168,place:1});
 assert.equal(tourStanding([{season:1,tourScores:[[1,90]]}]).place,null);
 console.log('Kariera: zakup, trening, umiejętności, przygotowanie, ponowienie sezonu, powołania, TCS i mistrzostwa świata.');
 

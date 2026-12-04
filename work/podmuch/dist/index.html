@@ -1907,6 +1907,7 @@ function startCareerAttempt(attempt) {
       competition.difficulty=level;
       competition.live=false;
       const event=competition.events[0];
+      event.date=attempt.date;
       event.team=Boolean(race.team);
       event.rounds=format.rounds;
       event.medals=race.medals;
