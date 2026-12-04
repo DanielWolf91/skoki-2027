@@ -1152,3 +1152,16 @@ assert(vm.runInContext(`(() => {
   frame(1000500);
   return idle&&updated&&settled&&lastDraw===1000500&&draftOutfit.bindings==='#fb5a15';
 })()`,context),'Podgląd kreatora odświeża się po edycji i odpoczywa między zmianami');
+assert(vm.runInContext(`(() => {
+  $('panel').close();
+  init(0);
+  stage.dataset.touchControls='';
+  stage.clientWidth=320;stage.clientHeight=680;
+  resizeViewport();
+  start();action();simulate(step);
+  const tick=s.tick;
+  touchHeld.set('left',1);
+  stage.clientWidth=690;stage.clientHeight=300;
+  resizeViewport();
+  return width===690&&height===300&&cameraReset&&s.state==='inrun'&&s.tick===tick&&touchHeld.size===0;
+})()`,context),'Obrót telefonu dostosowuje kadr i zachowuje trwający skok');
