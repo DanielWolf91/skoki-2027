@@ -438,6 +438,30 @@ assert.equal(run('competition.next'),'end');
 assert.equal(run('competition.events[0].result.find(row=>row.human).jumps.length'),2);
 assert.equal(run('competition.events[0].result[0].jumps.length'),4);
 next();
+run(`
+  let teamCheckpoint=null,teamResult=null;
+  function beginTeam(checkpoint=null) {
+    startCareerAttempt({profile:athlete,hill:zakopane,race:{team:true},level:'medium',
+      format:{count:1,qualify:0,final:8,rounds:2},seed:1938,checkpoint,onReturn(){},
+      onResult(_jump,result,round){teamCheckpoint=round;teamResult=result;return 'saved';}});
+  }
+  beginTeam();
+`);
+assert.match(el('start-hill').textContent,/Polska po 3 skokach.*finału/);
+run('complete(165)');
+assert.equal(run('teamCheckpoint.events[0].teamFirst.length'),9);
+assert.equal(run('teamCheckpoint.events[0].teamFirst.find(row=>row.human).jumps.length'),4);
+assert.equal(run('teamCheckpoint.next'),'final');
+run("$('panel').close();returnToMenu();beginTeam(teamCheckpoint);");
+assert.equal(run('competition.stage'),'final');
+assert.match(el('start-hill').textContent,/Polska po 3 skokach/);
+run('complete(160)');
+assert.equal(run('teamResult.team.length'),9);
+assert.equal(run("teamResult.points===teamResult.team.find(row=>row.country==='POL').points"),true);
+next();
+run('beginTeam();complete(1,true)');
+assert(run('teamResult?.team?.length===9&&teamResult.place===9'));
+next();
 const walkCheck=run(`
   (() => {
     const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:0,yaw:0,tick:15};

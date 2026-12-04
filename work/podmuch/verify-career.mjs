@@ -5,12 +5,57 @@ import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {careerStories} from './career-stories.mjs';
 import {currentStory} from './career-story-state.mjs';
 import {sponsorTerms} from './career-sponsors.mjs';
+import {seasonTable,nationalSelection,canTeamStart} from './career-selection.mjs';
+import {coachSuggestion} from './career-coach.mjs';
 import {mergeReview,practiceFor} from './career-video.mjs';
 
 const profile={name:'Hanna & <Góral>',country:'FIN',suit:'#aa0044'};
 const jump={distance:43.5,timing:.96,lead:12,landing:'Telemark',flight:.08,landingMs:247};
 const report={place:1,points:292,unfinished:false};
 const make=()=>newCareer(profile,'podhale','technique','test-career');
+const selection=make();
+selection.chapter=3;selection.week=1;
+selection.staffAccepted.push('b');
+selection.history.push({chapter:3,season:1,week:0,place:5,
+  rivals:[['POL','Łukasz Łukaszczyk',2],['POL','Szymon Sarniak',9],['AUT','Clemens Aigner',1]],
+  technique:{...jump,lead:55,timing:.71}});
+assert.equal(nationalSelection(selection).rows.find(row=>row.player).rank,2);
+assert.equal(seasonTable(selection.history,3,1,selection.profile).rows[0].name,'Clemens Aigner');
+assert(preparation(selection,'guest','accept'));
+assert(loadCareer(JSON.stringify(selection)).guest);
+assert(beginAttempt(selection,'contest',42,'guest-cup'));
+assert(finishAttempt(selection,'guest-cup',jump,{...report,place:19}));
+assert.equal(selection.history.at(-1).cycle,4);
+assert.equal(seasonTable(selection.history,3,1,selection.profile).events,1);
+assert.equal(selection.history.at(-1).reward,careerPayout(19,4));
+assert(nextWeek(selection));
+assert(!selection.guest);
+assert(!preparation(selection,'guest','accept'));
+
+const demotion=make();
+demotion.chapter=4;demotion.week=2;
+demotion.history.push({chapter:4,season:1,week:0,place:31},{chapter:4,season:1,week:1,place:null});
+demotion.report={contest:demotion.history.at(-1)};
+assert.match(nextWeek(demotion),/Rotacja kadry/);
+assert.equal(demotion.chapter,3);
+
+const staffPlan=make();
+staffPlan.chapter=4;staffPlan.week=5;
+staffPlan.staffAccepted.push('a');
+for(let week=0;week<3;week++) staffPlan.history.push({chapter:4,season:1,week,place:15,technique:{...jump,lead:58,timing:.70}});
+assert.equal(coachSuggestion(staffPlan.history).metric,'takeoff');
+assert(beginAttempt(staffPlan,'takeoff',1,'coach',staffPlan.equipment,{guided:true,coached:true}));
+assert(finishAttempt(staffPlan,'coach',jump));
+assert(canTeamStart(staffPlan));
+assert(beginAttempt(staffPlan,'team',2,'national-team'));
+assert(finishAttempt(staffPlan,'national-team',jump,{place:2,points:910,team:[{country:'POL',place:2,points:910}]}));
+assert.equal(staffPlan.history.length,3);
+assert(!canTeamStart(staffPlan));
+assert.equal(staffPlan.coachPlan.metric,'takeoff');
+assert(beginAttempt(staffPlan,'contest',3,'after-coach'));
+assert(finishAttempt(staffPlan,'after-coach',jump,report));
+assert.equal(staffPlan.coachReview.result,96);
+assert.equal(staffPlan.coachPlan,null);
 assert.equal(careerStories.length,100);
 assert.equal(new Set(careerStories.map(scene=>scene.id)).size,100);
 assert.equal(new Set(careerStories.map(scene=>scene.title)).size,100);

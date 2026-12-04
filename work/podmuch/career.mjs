@@ -3,6 +3,8 @@ import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continen
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
 import {newStoryState,storyById,currentStory,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
+import {seasonTable,nationalSelection,canGuestStart,losesWorldCupPlace,canTeamStart} from './career-selection.mjs';
+import {coachSuggestion,coachMetric,evaluateCoachPlan} from './career-coach.mjs';
 export {careerPayout} from './career-finance.mjs';
 import {careerVideoLibrary,practiceFor} from './career-video.mjs';
 export {alignedTime} from './career-video.mjs';
@@ -30,7 +32,7 @@ export const chapters=[
   {name:'Puchar Kontynentalny',rivals:'continentalCup',goal:'Dwa razy ukończ konkurs w najlepszej piętnastce, aby wejść do selekcji kadry.',top:15,required:2,count:26,qualify:22,final:16,level:'easy',events:[
     event('Puchar Kontynentalny · Stams','career-stams',{source:'fis'}),event('Puchar Kontynentalny · Bischofshofen','bischofshofen',{source:'fis'}),event('Puchar Kontynentalny · Oberstdorf','oberstdorf',{source:'fis',incident:'camp'})
   ]},
-  {name:'Puchar Świata',goal:'Dwa wyniki w najlepszej dwudziestce otwierają sezon mistrzowski.',top:20,required:2,count:50,qualify:40,final:30,level:'medium',events:[
+  {name:'Puchar Świata',rivals:'worldCup',goal:'Dwa wyniki w najlepszej dwudziestce otwierają sezon mistrzowski.',top:20,required:2,count:50,qualify:40,final:30,level:'medium',events:[
     event('Puchar Świata · Lillehammer','lillehammer',{source:'fis',incident:'support'}),
     ...['oberstdorf','garmisch','innsbruck','bischofshofen'].map((hill,index)=>event('Turniej Czterech Skoczni',hill,{
       source:'fis',ko:true,tour:index+1,edition:['29 grudnia 2026','1 stycznia 2027','3 stycznia 2027','6 stycznia 2027'][index]
@@ -49,6 +51,7 @@ const sources={
   fis:['Kalendarz FIS 2026/27','https://www.fis-ski.com/DB/ski-jumping/calendar-results.html?sectorcode=JP&seasoncode=2027'],
   fisCup:['Wyniki FIS Cup · Einsiedeln, 13.09.2026','https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7761'],
   continentalCup:['Wyniki Pucharu Kontynentalnego · Stams, 19.09.2026','https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7911'],
+  worldCup:['Wyniki Pucharu Świata · Lillehammer','https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7797'],
   falun:['Program FIS · Falun 2027','https://www.fis-ski.com/DB/general/results.html?raceid=7930&sectorcode=JP'],
   olympicsNormal:['FIS · konkurs olimpijski HS107','https://medias4.fis-ski.com/pdf/2026/JP/3188/2026JP3188RL1.pdf'],
   olympicsLarge:['FIS · konkurs olimpijski HS141','https://medias4.fis-ski.com/pdf/2026/JP/3190/2026JP3190SLR1.pdf'],
@@ -83,11 +86,13 @@ export const storageKey='podmuch-career-v1';
 const version=4;
 const clone=value=>JSON.parse(JSON.stringify(value));
 const has=(obj,key)=>Object.hasOwn(obj,key);
-const current=state=>chapters[state.chapter].events[state.week];
+const guestRace=event('Puchar Świata · gościnny start w Zakopanem','zakopane',{source:'fis'});
+const teamRace=event('Konkurs drużynowy · Zakopane','zakopane',{team:true});
+const current=state=>state.guest?guestRace:chapters[state.chapter].events[state.week];
 export const raceFormat=(chapter,race)=>({count:race.ko?51:race.count??chapter.count,
   qualify:race.qualify??chapter.qualify??0,final:chapter.final,rounds:race.rounds??2});
 const isInteger=(v,low,high)=>Number.isInteger(v)&&v>=low&&v<=high;
-const kinds=['contest',...Object.keys(drills)];
+const kinds=['contest','team',...Object.keys(drills)];
 const emptyStats=()=>Object.fromEntries(Object.keys(drills).map(id=>[id,0]));
 const cleanName=value=>typeof value==='string'?value.trim().slice(0,28):'';
 const newWorkshop=()=>({fittings:{boots:starterKit.boots,bindings:starterKit.bindings},tune:'neutral',loans:{},bench:null,
@@ -96,7 +101,7 @@ export function newCareer(profile,club,coach,id) {
   if(!has(clubs,club)||!has(coaches,coach)||!cleanName(profile.name)) return null;
   const career={version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,
     chapter:0,week:0,season:1,chapterStart:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
-    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,story:newStoryState(),...newWorkshop()};
+    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),...newWorkshop()};
   openLedger(career,'Budżet na start');
   book(career,-coaches[coach].fee,'Zatrudnienie · '+coaches[coach].name);
   return career;
@@ -138,6 +143,12 @@ export function loadCareer(serialized) {
     }
     if(s.contract&&(!has(sponsors,s.contract.id)||!isInteger(s.contract.starts,1,12)||
       !isInteger(s.contract.done,0,s.contract.starts-1)||!isInteger(s.contract.hits,0,s.contract.done))) return null;
+    s.guest??=false;
+    s.teamHistory??=[];
+    s.coachPlan??=null;
+    s.coachReview??=null;
+    if(typeof s.guest!=='boolean'||(s.guest&&s.chapter!==3)||!Array.isArray(s.teamHistory)||
+      (s.coachPlan&&!coachMetric(s.coachPlan.metric))||(s.coachReview&&!coachMetric(s.coachReview.metric))) return null;
     s.story??=newStoryState();
     if(!Array.isArray(s.story.entries)||!isInteger(s.story.nextBlocks,0,1)||
       !s.story.entries.every(entry=>has(storyById,entry.id)&&isInteger(entry.choice,-1,storyById[entry.id].options.length-1)&&
@@ -150,10 +161,16 @@ export function loadCareer(serialized) {
 const nextReadiness=(value,delta)=>Math.max(0,Math.min(100,value+delta));
 const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||!newStaff(s)&&id===staffFor(s)?.drill||
   Boolean(s.skills[({takeoff:'rytm',flight:'analiza',landing:'telemark'})[id]]);
-const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&item.place<=chapters[s.chapter].top).length;
+const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&
+  item.place<=(item.guest?20:chapters[s.chapter].top)).length;
 export function preparation(s,command,id) {
   if(s.pending) return false;
   if(command==='story') return chooseStory(s,current(s),id);
+  if(command==='guest') {
+    if(!['accept','decline'].includes(id)||!canGuestStart(s,chapters[s.chapter].events.length)) return false;
+    s.guest=id==='accept';
+    return s.guest?'Przyjęto powołanie na gościnny start Pucharu Świata.':'Wybrano start w Pucharze Kontynentalnym.';
+  }
   if(command==='staff'&&newStaff(s)) {
     s.staffAccepted.push(staffId(s));
     s.remaining=Math.min(3,s.remaining+1);
@@ -204,11 +221,13 @@ export function preparation(s,command,id) {
   }
   return false;
 }
-export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench=false}={}) {
+export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench=false,coached=false}={}) {
   if(s.pending) return false;
   const secondTest=bench&&s.bench?.runs.length===1;
   const camp=kind==='test'&&!guided&&!bench&&!!s.campAvailable;
-  if(kind==='contest') {
+  if(kind==='team') {
+    if(!canTeamStart(s)||newStaff(s)) return false;
+  } else if(kind==='contest') {
     if(s.campAvailable||s.report?.contest||newStaff(s)||current(s).incident&&s.incident===null) return false;
   } else if(!has(drills,kind)||!guided&&!hasDrill(s,kind)||!secondTest&&s.remaining<1&&!camp||s.report?.contest&&!guided) {
     return false;
@@ -227,27 +246,51 @@ export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench
     s.pending={kind,seed,id,item,kit,checkpoint:null,bench:1};
     return true;
   }
-  s.pending={kind,seed,id,item,kit:{...kit,[gear[item].slot]:item},checkpoint:null,guided,camp};
+  if(coached) {
+    const plan=coachSuggestion(s.history);
+    if(!plan||s.coachPlan||plan.metric!==kind) return false;
+    s.coachPlan=plan;
+  }
+  s.pending={kind,seed,id,item,kit:{...kit,[gear[item].slot]:item},checkpoint:null,guided,camp,coached};
   if(kind==='contest') s.pending.bestAtStart=s.mediaBests[current(s).hill]??0;
   return true;
 }
 export function finishAttempt(s,id,jump,contest) {
   if(s.pending?.id!==id) return false;
   const {kind,item,bench,guided,camp}=s.pending;
-  if(kind==='contest'&&!contest) return false;
+  if((kind==='contest'||kind==='team')&&!contest) return false;
   const previous=s.report?.jump;
   const report={jump,kind,item,previousFlight:previous?.flight??null};
-  if(kind==='contest') {
+  if(kind==='team') {
+    if(!contest.team) return false;
+    const entry={season:s.season,week:s.week,place:contest.place,points:contest.points,rows:contest.team};
+    s.teamHistory.push(entry);
+    report.team=entry;
+    s.readiness=nextReadiness(s.readiness,-14);
+    report.earned=contest.place<=3?3:1;
+    s.xp+=report.earned;
+    const previousMedia=s.media;
+    s.media=Math.min(100,s.media+(contest.place<=3?7:2));
+    report.media={gain:s.media-previousMedia,labels:['Start w reprezentacji']};
+    recordSkillJump(s,jump,'contest');
+  } else if(kind==='contest') {
     recordSkillJump(s,jump,kind);
     const race=current(s);
     trackCareerDistance(s,race.hill,jump);
     const {place,points,unfinished,scores,tied}=contest;
-    const entry={chapter:s.chapter,season:s.season,week:s.week,place,points,unfinished};
+    const entry={chapter:s.chapter,season:s.season,week:s.week,place,points,unfinished,technique:jump};
+    if(s.guest) {entry.guest=true;entry.cycle=4;}
+    if(Array.isArray(contest.rivals)) entry.rivals=contest.rivals;
     if(current(s).tour&&Array.isArray(scores)) entry.tourScores=scores;
     s.history.push(entry);
     report.contest=entry;
-    report.reward=careerPayout(place,s.chapter,tied,race.medals);
-    book(s,report.reward,careerPrizeType(s.chapter)+' · '+race.title);
+    const cycle=entry.cycle??s.chapter;
+    report.reward=careerPayout(place,cycle,tied,race.medals);
+    book(s,report.reward,careerPrizeType(cycle)+' · '+race.title);
+    if(s.coachPlan) {
+      s.coachReview=evaluateCoachPlan(s.coachPlan,jump);
+      s.coachPlan=null;
+    }
     report.media=settleMedia(s,entry,race);
     report.sponsor=settleSponsor(s,entry);
     entry.reward=report.reward;
@@ -279,13 +322,21 @@ export function finishAttempt(s,id,jump,contest) {
   s.pending=null;
   return true;
 }
+const hasGuestResult=s=>s.chapter===3&&s.history.slice(s.chapterStart).some(entry=>entry.guest&&entry.place>0&&entry.place<=20);
 export function nextWeek(s) {
   if(!s.report?.contest||s.pending) return false;
   const chapter=chapters[s.chapter];
   const last=s.week===chapter.events.length-1;
-  const qualifies=chapterHits(s)>=chapter.required;
+  const selection=[2,3].includes(s.chapter)?nationalSelection(s):null;
+  const qualifies=chapterHits(s)>=chapter.required&&(!selection||selection.eligible||hasGuestResult(s));
   let transition='';
-  if(!last) {
+  if(losesWorldCupPlace(s)) {
+    s.chapter=3;
+    s.season++;
+    s.week=0;
+    s.chapterStart=s.history.length;
+    transition='Rotacja kadry · dwa wyniki poza TOP 30. Odbuduj formę w Pucharze Kontynentalnym.';
+  } else if(!last) {
     s.week++;
   } else if(s.chapter<chapters.length-1) {
     if(qualifies) {
@@ -305,6 +356,7 @@ export function nextWeek(s) {
     transition='Zakończono sezon mistrzowski. Rozpoczynasz kolejny sezon Pucharu Świata.';
   }
   s.report=null;
+  s.guest=false;
   s.remaining=2+s.story.nextBlocks;
   s.story.nextBlocks=0;
   s.incident=null;
@@ -317,10 +369,10 @@ export function nextWeek(s) {
 export const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
-const eventFor=entry=>chapters[entry.chapter]?.events[entry.week];
+const eventFor=entry=>entry.guest?guestRace:chapters[entry.chapter]?.events[entry.week];
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan',stories:'Dziennik',calendar:'Kalendarz',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',sponsors:'Media i sponsorzy',cabinet:'Trofea',save:'Zapis kariery'};
-const careerSections={Plan:['plan','stories','video'],Rozwój:['skills','coach'],Sprzęt:['gear','finance'],'Media i sponsorzy':['sponsors'],Sezon:['calendar','history','cabinet','save']};
+const pageNames={plan:'Plan',stories:'Dziennik',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Rozwój',gear:'Warsztat',coach:'Sztab',video:'Odprawa',history:'Historia',finance:'Budżet',sponsors:'Media i sponsorzy',cabinet:'Trofea',save:'Zapis kariery'};
+const careerSections={Plan:['plan','stories','video'],Rozwój:['skills','coach','selection'],Sprzęt:['gear','finance'],'Media i sponsorzy':['sponsors'],Sezon:['calendar','standings','history','cabinet','save']};
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
 const sourceLink=id=>id?`<a href="${sources[id][1]}" target="_blank" rel="noopener">${sources[id][0]}</a>`:'';
@@ -339,7 +391,7 @@ export function tourStanding(history) {
 function jumpReport(s) {
   if(!s.report) return '';
   const {jump,contest,kind,reward,earned,met,previousFlight}=s.report;
-  const label=contest?(contest.place?`${contest.place}. miejsce`:contest.unfinished?'Brak awansu':'Bez miejsca'):met?'Cel ćwiczenia osiągnięty':'Cel ćwiczenia do powtórzenia';
+  const label=s.report.team?`Polska · ${s.report.team.place}. miejsce · ${number(s.report.team.points)} pkt`:contest?(contest.place?`${contest.place}. miejsce`:contest.unfinished?'Brak awansu':'Bez miejsca'):met?'Cel ćwiczenia osiągnięty':'Cel ćwiczenia do powtórzenia';
   const takeoffLevel=s.skills.rytm??0,flightLevel=s.skills.analiza??0,landingLevel=s.skills.telemark??0;
   const timed=(value,step)=>Math.round(value/step)*step;
   const early=takeoffLevel&&jump.lead!==null?
@@ -357,7 +409,7 @@ function jumpReport(s) {
   const advice=jump.lead===null?'Spróbuj wybić się przy końcu progu.':jump.timing<.82?
     (jump.lead<0?`Wybicie ${-jump.lead} ms po krawędzi. Naciśnij przycisk wcześniej.`:'Przesuń ruch bliżej krawędzi progu.') :
     jump.landing==='Upadek'?'Otwórz sylwetkę przed kontaktem z zeskokiem.':jump.flight>.14?'Utrzymuj sylwetkę bliżej środka wskaźnika lotu.':'Powtórz rytm z tej próby przy kolejnej zmianie warunków.';
-  return card(`<span class="career-kicker">Odprawa · ${contest?'Konkurs':drills[kind]}</span><h4>${label}</h4>
+  return card(`<span class="career-kicker">Odprawa · ${s.report.team?'Drużynówka':contest?'Konkurs':drills[kind]}</span><h4>${label}</h4>
     <p><strong class="career-metric">${number(jump.distance)} m</strong> · ${escapeHTML(jump.landing)}${landing} · wybicie ${number(jump.timing*100,0)}%${early}</p>
     ${contest?.place?`<p>${number(contest.points)} pkt w konkursie</p>`:''}
     ${flightLevel?`<p>Średni błąd lotu ${number(jump.flight,precision)}${comparison}${delta}${flightGoal}</p>`:''}
@@ -375,14 +427,15 @@ function nextRaceView(s,hillName) {
   const pending=s.pending;
   const waiting=incident&&s.incident===null&&!report&&pending?.kind!=='contest';
   const staffPending=newStaff(s),story=currentStory(s,race);
-  const weekAction=pending?action('Wznów '+(pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
+  const selectionPrompt=s.guest||canGuestStart(s,chapters[s.chapter].events.length)||canTeamStart(s);
+  const weekAction=pending?action('Wznów '+(pending.kind==='team'?'drużynówkę':pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
     report?action('Następny tydzień','next','',{primary:true}):
     staffPending?action('Odbierz powołanie','tab','coach',{primary:true}):
     waiting?'':s.campAvailable?action('Skok na skoczni zawodów','jump','test',{primary:true}):action('Na belkę konkursu','jump','contest',{primary:true});
   return `<div class="career-next">
     <div><span class="career-kicker">${report?'Rozegrany konkurs':'Następny start'}</span>
-      <strong>${race.title}</strong><span>${hillName(race.hill)} · Gotowość ${s.readiness}%</span></div>
-    <div class="career-actions">${weekAction}</div>
+      <strong>${pending?.kind==='team'?teamRace.title:race.title}</strong><span>${hillName(pending?.kind==='team'?teamRace.hill:race.hill)} · Gotowość ${s.readiness}%</span></div>
+    <div class="career-actions">${weekAction}${selectionPrompt?action('Zobacz skład i powołania','tab','selection'):''}</div>
     ${story?`<div class="career-story-teaser"><div><span class="career-kicker">${story.theme}</span><b>${story.title}</b></div>
       ${action('Otwórz dziennik','tab','stories')}</div>`:''}
     ${waiting&&!staffPending?`<div class="career-incident"><strong>${incident.name}</strong><p>${incident.description}</p><div class="career-actions">
@@ -393,7 +446,7 @@ function planView(s) {
   const chapter=chapters[s.chapter],race=current(s),incident=incidents[race.incident];
   const report=s.report?.contest,pending=s.pending,staffPending=newStaff(s);
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
-  const {qualify,rounds}=raceFormat(chapter,race);
+  const {qualify,rounds}=raceFormat(s.guest?chapters[4]:chapter,race);
   const format=race.ko?'Kwalifikacje do 50 · 1. seria w parach KO':
     rounds===4?'Kwalifikacje do 40 · cztery serie · najlepszych 30 po dwóch skokach':
     qualify?`Kwalifikacje do ${qualify} · dwie serie`:'Dwie serie konkursowe';
@@ -458,18 +511,80 @@ function promotionCard(s) {
   const chapter=chapters[s.chapter],next=chapters[s.chapter+1];
   const hits=Math.min(chapterHits(s),chapter.required);
   const startsLeft=chapter.events.length-s.week-(s.report?.contest?1:0);
+  const selection=[2,3].includes(s.chapter)?nationalSelection(s):null;
+  const status=chapter.required-hits>startsLeft?'Kolejna szansa w następnym sezonie.':
+    hits<chapter.required?'Decyzja o powołaniu po zakończeniu sezonu.':
+    selection&&!selection.eligible&&!hasGuestResult(s)?`Cel wynikowy spełniony. Potrzebujesz jeszcze miejsca w TOP ${selection.quota} selekcji.`:
+    'Warunki awansu spełnione. Dokończ sezon.';
   return `<div class="career-promotion"><strong>Droga do etapu ${next.name}</strong>
     <progress max="${chapter.required}" value="${hits}" aria-label="Postęp do powołania"></progress>
     <p>Wyniki w TOP ${chapter.top} · ${hits}/${chapter.required}. Pozostałe starty · ${startsLeft}.</p>
-    <p>${hits===chapter.required?'Warunek spełniony. Dokończ sezon.':
-      chapter.required-hits>startsLeft?'Kolejna szansa w następnym sezonie.':'Powołanie po zakończeniu sezonu.'}</p></div>`;
+    <p>${status}</p></div>`;
 }
 function calendarView(s,hillName) {
   const chapter=chapters[s.chapter];
   return `<h3 class="career-section">Sezon ${s.season} · ${chapter.name}</h3><div class="career-board">
-    ${card(`<h4>Plan startów</h4><ol class="career-list">${chapter.events.map((e,i)=>`<li${i===s.week?' data-good':''}><strong>${e.title}</strong>${e.tour?` · etap ${e.tour}/4`:''}<br>${hillName(e.hill)} · ${i<s.week?'Rozegrano':i===s.week?'Obecny tydzień':'Nadchodzący'}${e.source?` · ${sourceLink(e.source)}`:''}${e.edition?`<br>Edycja źródłowa · ${e.edition}`:''}</li>`).join('')}</ol>`)}
+    ${card(`<h4>Plan startów</h4><ol class="career-list">${chapter.events.map((regular,i)=>{
+      const e=(s.guest&&i===s.week)||s.history.some(entry=>entry.season===s.season&&entry.week===i&&entry.guest)?guestRace:regular;
+      return `<li${i===s.week?' data-good':''}><strong>${e.title}</strong>${e.tour?` · etap ${e.tour}/4`:''}<br>${hillName(e.hill)} · ${i<s.week?'Rozegrano':i===s.week?'Obecny tydzień':'Nadchodzący'}${e.source?` · ${sourceLink(e.source)}`:''}${e.edition?`<br>Edycja źródłowa · ${e.edition}`:''}</li>`;
+    }).join('')}</ol>`)}
     ${card(`<h4>Szczeble kariery</h4><ol class="career-list">${chapters.map((c,i)=>`<li${i===s.chapter?' data-good':''}>${c.name} · ${i===s.chapter?'Obecny etap':i<s.chapter||s.history.some(entry=>entry.chapter===i)?'Osiągnięty':'Do zdobycia'}</li>`).join('')}</ol>`)}
   </div><p class="career-sources">Skrócona kariera mężczyzn. Sezon mistrzowski łączy konkursy z różnych lat. Selekcja i limity startowe są dostosowane do gry.</p>`;
+}
+function standingsView(s,selected) {
+  const options=[];
+  for(const cycle of [2,3]) {
+    const seasons=[...new Set(s.history.filter(entry=>(entry.cycle??entry.chapter)===cycle).map(entry=>entry.season))];
+    if(s.chapter===cycle&&!seasons.includes(s.season)) seasons.push(s.season);
+    if(!seasons.length) seasons.push(s.season);
+    for(const season of seasons.reverse()) options.push({cycle,season,key:`${cycle}/${season}`});
+  }
+  const picked=options.find(option=>option.key===selected)??options.find(option=>option.cycle===s.chapter)??options[0];
+  const {events,rows}=seasonTable(s.history,picked.cycle,picked.season,s.profile);
+  return `<h3 class="career-section">Klasyfikacje sezonu</h3>${card(`
+    <label class="settings-row">Cykl i sezon<select id="career-standings-season">${options.map(({cycle,season,key})=>
+      `<option value="${key}"${key===picked.key?' selected':''}>${chapters[cycle].name} · sezon ${season}</option>`).join('')}</select></label>
+    <p>Konkursy w klasyfikacji · ${events}. Punkty cyklu są przyznawane za miejsce w konkursie.</p>
+    ${rows.length?`<div class="competition-scroll" tabindex="0" role="region" aria-label="Klasyfikacja cyklu">
+    <table class="competition-table"><thead><tr><th>M.</th><th>Zawodnik</th><th>Kraj</th><th>Starty</th><th>Pkt</th></tr></thead><tbody>
+      ${rows.map(row=>`<tr${row.player?' class="player"':''}><td>${row.place??'—'}</td><td>${escapeHTML(row.name)}</td>
+        <td>${escapeHTML(row.country)}</td><td>${row.starts}</td><td>${row.points}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p>Klasyfikacja pojawi się po pierwszym konkursie.</p>'}`)}`;
+}
+function selectionView(s) {
+  const board=nationalSelection(s),chapter=chapters[s.chapter],guest=canGuestStart(s,chapter.events.length);
+  const callup=canTeamStart(s),lastTeam=s.teamHistory.at(-1),staffPending=Boolean(newStaff(s));
+  return `<h3 class="career-section">Kadra narodowa</h3><div class="career-board">
+    ${card(`<h4>Selekcja indywidualna</h4>
+      ${s.chapter>=2?`<p>Forma z ostatnich ${board.events.length}/3 startów w bieżącym cyklu. Sztab porównuje punkty zdobyte przez Polaków w tych konkursach.</p>
+        <table class="competition-table"><thead><tr><th>M.</th><th>Zawodnik</th><th>Pkt selekcji</th></tr></thead><tbody>
+        ${board.rows.map(row=>`<tr${row.player?' class="player"':''}><td>${row.rank}.</td><td>${escapeHTML(row.name)}</td><td>${row.total}</td></tr>`).join('')}
+        </tbody></table>
+        ${[2,3].includes(s.chapter)?`<p>Do stałego awansu potrzebujesz celu sezonu i miejsca w TOP ${board.quota} selekcji.${s.chapter===3?' Dobry start gościnny w PŚ może potwierdzić miejsce.':''}</p>`:''}
+        ${s.chapter===4?'<p>Dwa wyniki poza TOP 30 w ostatnich trzech startach sezonu kierują cię z powrotem do Pucharu Kontynentalnego.</p>':''}
+        ${losesWorldCupPlace(s)?'<p><strong>Decyzja sztabu · po tym tygodniu wracasz do Pucharu Kontynentalnego.</strong></p>':''}`:
+        '<p>Selekcja międzynarodowa rozpoczyna się w FIS Cupie.</p>'}
+      ${guest?`<p>${s.guest?'Przyjęte powołanie · gościnny start PŚ w Zakopanem.':'TOP 10 i miejsce w selekcji dają ci gościnny start PŚ w Zakopanem zamiast najbliższego konkursu PK.'}</p>
+        <div class="career-actions">${s.guest?action('Wróć do konkursu PK','guest','decline'):action('Przyjmij gościnny start PŚ','guest','accept',{primary:true})}</div>`:''}`)}
+    ${card(`<h4>Konkurs drużynowy</h4>
+      <p>Dwa wyniki w TOP 30 w ostatnich trzech startach PŚ dają szansę na powołanie do Polski. W grze skaczesz w czwartej grupie, a wyniki trzech kolegów są symulowane.</p>
+      ${callup?`<p>Powołanie · Zakopane. Dziewięć reprezentacji, osiem w finale.</p>${action('Wystartuj dla Polski','jump','team',{primary:true,disabled:staffPending})}`:''}
+      ${lastTeam?`<p>Ostatni wynik · sezon ${lastTeam.season} · Polska ${lastTeam.place}. · ${number(lastTeam.points)} pkt</p>
+        <details><summary>Wyniki reprezentacji</summary><ol class="career-list">${lastTeam.rows.map(row=>
+          `<li>${row.place}. · ${escapeHTML(row.country)} · ${number(row.points)} pkt</li>`).join('')}</ol></details>`:''}`)}
+  </div>`;
+}
+function coachPlanView(s) {
+  const plan=s.coachPlan??coachSuggestion(s.history),review=s.coachReview;
+  const score=(value,id)=>number(value,id==='flight'?2:0)+coachMetric(id).unit;
+  return card(`<h4>Indywidualny plan trenera</h4>
+    ${plan?`<p><strong>${drills[plan.metric]}</strong> · ${plan.note}</p>
+      <p>Punkt odniesienia z trzech konkursów · ${score(plan.baseline,plan.metric)}.</p>
+      ${s.coachPlan?'<p>Trener sprawdzi efekt po następnym konkursie indywidualnym.</p>':
+        action('Wykonaj zalecone ćwiczenie','coach-practice',plan.metric,{disabled:!!s.pending||!s.remaining})}`:
+      '<p>Trener zaproponuje plan po trzech konkursach z zapisanymi pomiarami.</p>'}
+    ${review?`<p><strong>Ostatnia weryfikacja · ${coachMetric(review.metric).name}</strong></p>
+      <p>Przed treningiem ${score(review.baseline,review.metric)} · w kolejnym konkursie ${score(review.result,review.metric)}.</p>`:''}`);
 }
 function skillView(s) {
   const groups={};
@@ -546,6 +661,7 @@ function gearView(s,hillName,activeSlot) {
 function coachView(s) {
   const staff=staffFor(s);
   return `<h3 class="career-section">Sztab szkoleniowy</h3>
+    <div class="career-after">${coachPlanView(s)}</div>
     ${staff?card(`<span class="career-kicker">${staff.role} · 2026/27</span><h4>${staff.name}</h4><p>${staff.briefing}</p>
       <p>Plan sztabu w grze · ${drills[staff.drill]}. Pierwsze powołanie daje dodatkowy blok przygotowań.</p>
       <p>${sourceLink('staff')}</p>
@@ -656,6 +772,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       ${raw?'<label><input type="checkbox" name="replace" required> Zastąp nieczytelny lub nieobsługiwany zapis</label>':''}
       <button data-primary>Rozpocznij karierę</button></form>`;
   }
+  let standingsSeason='';
   function render() {
     const chapter=state&&chapters[state.chapter];
     const sections=Object.entries(careerSections);
@@ -667,7 +784,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        ${active.length>1?`<nav class="career-tabs career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
-       ${({plan:()=>planView(state),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),skills:()=>skillView(state),
+       ${({plan:()=>planView(state),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state),
          gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Zapis kariery</h3>
            <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}`:setupView();
@@ -712,11 +829,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     render();
   }
   function launch() {
-    const {pending}=state,chapter=chapters[state.chapter],race=current(state),id=pending.id,career=state.id;
+    const {pending}=state,id=pending.id,career=state.id;
+    const team=pending.kind==='team',chapterIndex=state.guest&&!team?4:state.chapter;
+    const chapter=chapters[chapterIndex],race=team?teamRace:current(state);
     if(!validKit(pending.kit)) {notice='Zapis próby zawiera nieznany zestaw.';render();return;}
-    const chapterIndex=state.chapter;
     let expectedRaw=raw;
-    const hill=hillFor(race.hill),training=pending.kind!=='contest';
+    const hill=hillFor(race.hill),training=pending.kind!=='contest'&&!team;
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
     const {color,gustScale,impulse}=simulateKit(pending.kit,pending.bench?state.bench.skills:state.skills,pending.kind==='test'?70:state.readiness);
     inAttempt=true;
@@ -726,7 +844,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       profile:{...state.profile,skis:state.profile.customSkiPaint?state.profile.skis:color,skiModel:pending.kit.skis,
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
-      hill,race,format:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
+      hill,race,format:team?{count:1,qualify:0,rounds:2,final:8}:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
       seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse,
       onResult(jump,result,checkpoint,clip) {
         if(raw!==expectedRaw||state?.pending?.id!==id) return 'stale';
@@ -735,7 +853,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           if(clip) next.reviewHill=hill.id;
           if(training||result) return finishAttempt(next,id,jump,result);
           recordSkillJump(next,jump,'contest');
-          trackCareerDistance(next,race.hill,jump);
+          if(!team) trackCareerDistance(next,race.hill,jump);
           next.pending.checkpoint=checkpoint;
           return true;
         })) {
@@ -747,7 +865,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
         if(clip) library.add(career,hill.id,clip);
         return 'saved';
       },
-      onReturn:()=>{inAttempt=false;open(pending.bench?'gear':pending.guided?'video':'plan');}
+      onReturn:()=>{inAttempt=false;open(pending.bench?'gear':pending.coached?'coach':pending.guided?'video':'plan');}
     });
   }
   body.addEventListener('submit',event=>{
@@ -760,6 +878,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const id=globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     if(store(()=>newCareer({...readProfile(),name},form.get('club'),form.get('coach'),id))) page='plan';
     render();
+  });
+  body.addEventListener('change',event=>{
+    if(event.target.id!=='career-standings-season'||panel.dataset.kind!=='career') return;
+    standingsSeason=event.target.value;
+    render();
+    body.querySelector('#career-standings-season')?.focus();
   });
   body.addEventListener('click',event=>{
     if(panel.dataset.kind!=='career') return;
@@ -815,11 +939,11 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     } else if(command==='resume'&&state.pending) {
       launch();
       return;
-    } else if(['jump','bench','guided'].includes(command)) {
+    } else if(['jump','bench','guided','coach-practice'].includes(command)) {
       const seed=Math.floor(Math.random()*0x7fffffff);
       const id=state.id+'-'+state.season+'-'+state.week+'-'+seed;
-      const bench=command==='bench',guided=command==='guided';
-      if(store(next=>beginAttempt(next,bench?'test':value,seed,id,bench?value:next.equipment,{bench,guided}))) {
+      const bench=command==='bench',coached=command==='coach-practice',guided=command==='guided'||coached;
+      if(store(next=>beginAttempt(next,bench?'test':value,seed,id,bench?value:next.equipment,{bench,guided,coached}))) {
         launch();
         return;
       }

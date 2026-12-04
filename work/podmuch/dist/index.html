@@ -888,6 +888,8 @@ function start(stamp=null) {
     `${date?date+' · ':''}${activeHill.name} · ${eventRoundName()}${competition.active.startNumber?' · Nr '+competition.active.startNumber:''}`:activeHill.name;
   if(onlineJump) $('start-hill').textContent+=onlineJump.round===0?' · Online · trening':` · Online · seria ${onlineJump.round}/2`;
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
+  const event=competition?.events[competition.index];
+  if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
   $('start-record').textContent=best?`${num(best)} m`:'—';
   updateWind();
   updateHUD();
@@ -1578,6 +1580,8 @@ function simulateFlyingFinish(event) {
   finishContest(event,roundResults(event.finalists,'final'));
 }
 function resolveCompetitionJump(actor) {
+  const teamEvent=competition.events[competition.index];
+  if(teamEvent.team) return settleCareerTeam(teamEvent,actor);
   const {stage}=competition;
   const {active,queue,jumps}=competition,bib=active.bib;
   jumps.set(bib,{...active,distance:actor.distance,fall:actor.landing==='Upadek',windPoints:actor.windPoints,
@@ -1706,6 +1710,7 @@ function nextRoundLabel() {
 const isFlyingHill=hill=>hill.k>=185;
 function eventRoundName(stage=competition.stage) {
   const event=competition.events[competition.index];
+  if(event.team) return stage==='final'?'Drużynówka · finał':'Drużynówka · 1. seria';
   if(stage==='final'&&event.rounds===4) return '4. seria';
   return stage==='qual'&&competition.live&&!event.ko&&!isFlyingHill(event.hill)&&competition.roster.length<=50?
     'Prolog':roundNames[stage];
@@ -1814,6 +1819,60 @@ function returnToMenu() {
   useHill(hill,false);
   attempt?.onReturn();
 }
+const careerNationalTeams={
+  POL:['Kacper Tomasiak','Klemens Joniak','Maciej Kot','Aleksander Zniszczoł'],
+  AUT:['Jan Hörl','Daniel Tschofenig','Stefan Kraft','Stephan Embacher'],
+  NOR:['Halvor Egner Granerud','Kristoffer Eriksen Sundal','Marius Lindvik','Isak Andreas Langmo'],
+  SLO:['Anže Lanišek','Domen Prevc','Timi Zajc','Rok Oblak'],
+  GER:['Philipp Raimund','Andreas Wellinger','Pius Paschke','Felix Hoffmann'],
+  JPN:['Ryōyū Kobayashi','Ren Nikaidō','Naoki Nakamura','Yukiya Satō'],
+  SUI:['Gregor Deschwanden','Sandro Hauswirth','Killian Peier','Remo Imhof'],
+  USA:['Tate Frantz','Jason Colby','Kevin Bickner','Henry Loher'],
+  FIN:['Antti Aalto','Niko Kytösaho','Kasperi Valto','Jarkko Määttä']
+};
+function careerTeamScores(event) {
+  const final=competition.stage==='final';
+  return Object.entries(careerNationalTeams).filter(([country])=>!final||event.teamFirst.some(row=>row.country===country&&row.advanced))
+    .map(([country,members])=>{
+      const bib=Object.keys(careerNationalTeams).indexOf(country)+1;
+      const human=country==='POL';
+      const starters=human?members.filter(name=>name!==competition.active.name).slice(0,3):members;
+      const jumps=starters.map((name,index)=>simulatedJump({name,country,bib:bib*10+index},competition.stage,event.hill));
+      const previous=final?event.teamFirst.find(row=>row.country===country).points:0;
+      return {country,bib,human,name:countries[country],points:tenth(previous+jumps.reduce((sum,jump)=>sum+jump.points,0)),jumps};
+    });
+}
+function careerTeamTarget(event) {
+  const rows=careerTeamScores(event);
+  const poland=rows.find(row=>row.human);
+  const final=competition.stage==='final';
+  const target=rankScores(rows.filter(row=>!row.human))[final?2:7]?.points??0;
+  const required=tenth(Math.max(0,target-poland.points+.1));
+  return `Polska po 3 skokach w serii · ${num(poland.points)} pkt łącznie · ${required?
+    `${num(required)} pkt do ${final?'podium':'finału'}`:final?'Podium zapewnione':'Awans zapewniony'}`;
+}
+function settleCareerTeam(event,actor) {
+  const rows=careerTeamScores(event);
+  const poland=rows.find(row=>row.human);
+  poland.points=tenth(poland.points+actor.points);
+  poland.jumps.push({name:competition.active.name,points:actor.points,distance:actor.distance});
+  const ranked=rankScores(rows);
+  const result=ranked.find(row=>row.human);
+  if(competition.stage==='first') {
+    event.teamFirst=ranked.map(row=>({...row,advanced:row.place<=8}));
+    if(result.place<=8) {
+      event.finalists=event.entry;
+      competition.next='final';
+      return `Polska · ${result.place}. miejsce · awans do finału`;
+    }
+    event.result=event.teamFirst;
+  } else {
+    event.result=[...ranked,...event.teamFirst.filter(row=>!row.advanced)];
+  }
+  competition.history.push(event);
+  competition.next='end';
+  return `Polska · ${result.place}. miejsce · ${num(result.points)} pkt`;
+}
 function startCareerAttempt(attempt) {
   careerAttempt=attempt;
   menuHill=activeHill;
@@ -1829,7 +1888,7 @@ function startCareerAttempt(attempt) {
       competition.seed=attempt.seed;
       const roster=format.count;
       const local=competition.roster.filter(row=>row.human||row.country==='POL');
-      const rivals=careerRivals[attempt.rivals];
+      const rivals=attempt.rivals==='worldCup'?worldCupRivals:careerRivals[attempt.rivals];
       if(rivals) {
         const {name:playerName,country:playerCountry}=competition.active;
         const entries=rivals.filter(([country,name])=>country!==playerCountry||name!==playerName).slice(0,roster-1);
@@ -1848,6 +1907,7 @@ function startCareerAttempt(attempt) {
       competition.difficulty=level;
       competition.live=false;
       const event=competition.events[0];
+      event.team=Boolean(race.team);
       event.rounds=format.rounds;
       event.medals=race.medals;
       event.ko=!!race.ko;
@@ -1867,14 +1927,16 @@ function startCareerAttempt(attempt) {
 function settleCareerAttempt() {
   const jump={distance:s.distance,timing:s.timing,lead:s.takeoffLead===undefined?null:Math.round(s.takeoffLead*1000),
     landing:s.landing,flight:s.flightError/Math.max(.01,s.flightLength),
-    landingMs:s.landingLead===null?null:Math.max(0,Math.round(s.landingLead*1000))};
+    landingMs:s.landingLead==null?null:Math.max(0,Math.round(s.landingLead*1000)),crosswind:Math.abs(s.windSide)};
   let result=null,checkpoint=null;
   if(competition?.next==='end') {
-    const {result:rows,ko}=competition.events[0];
+    const {result:rows,ko,team}=competition.events[0];
     const row=rows.find(entry=>entry.human);
     result={place:row?.place??null,points:row?.points??0,unfinished:!row,
       tied:row?rows.filter(entry=>entry.place===row.place).length:1};
     if(ko) result.scores=rows.map(entry=>[entry.bib,entry.points]);
+    if(team) result.team=rows.map(({country,place,points})=>({country,place,points}));
+    else result.rivals=rows.filter(entry=>!entry.human).map(({country,name,place})=>[country,name,place]);
   } else if(competition) {
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
   }
@@ -1899,6 +1961,7 @@ function competitionRoundComplete() {
 function showCompetitionTable() {
   if(!competition) return;
   const event=competition.events[competition.index];
+  if(event.team) {showCareerTeamTable(event);return;}
   const {stage}=competition;
   const complete=competitionRoundComplete();
   const entries=stage==='qual'?competition.roster:stage==='first'?event.entry:event.finalists;
@@ -1967,6 +2030,27 @@ function showCompetitionTable() {
     if(event.result) $('round-podium').addEventListener('click',()=>{$('panel').close();openPodium();});
     $('competition-scroll').focus();
   }
+}
+function showCareerTeamTable(event) {
+  const rows=event.result??event.teamFirst;
+  const current=rows.find(row=>row.human);
+  const title=event.result?'Wyniki konkursu drużynowego':'Konkurs drużynowy · po 1. serii';
+  const teammates=current.jumps.map(jump=>`${jump.name} · ${num(jump.points)} pkt`).join(' / ');
+  showPanel(title,`
+    <p class="setting-note" id="team-round-summary"></p>
+    <p class="setting-note" id="team-round-jumps"></p>
+    ${careerAttempt.saveFailed?'<p class="setting-note" id="round-career-save-status" role="status"></p>':''}
+    <div class="competition-scroll" id="competition-scroll" role="region" aria-label="Wyniki reprezentacji" tabindex="0">
+    <table class="competition-table"><thead><tr><th>Miejsce</th><th>Reprezentacja</th><th>Punkty</th></tr></thead><tbody>
+      ${rows.map(row=>`<tr${row.human?' class="player"':''}><td>${row.place}.</td><td>${row.name}
+        ${!event.result&&row.advanced?' · awans':''}</td><td>${num(row.points)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="round-results-actions"><button class="primary" id="round-continue">${nextRoundLabel()}</button></div>`,'round-results');
+  $('team-round-summary').textContent=event.hill.name+' · '+$('competition-note').textContent;
+  $('team-round-jumps').textContent='Skoki Polski w tej serii · '+teammates;
+  if(careerAttempt.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
+  $('round-continue').addEventListener('click',e=>{$('panel').close();advanceCompetition(e?.timeStamp??null);});
+  $('competition-scroll').focus();
 }
 const cpuSuitColors=['#c63143','#146287','#24344f','#20826d','#9a4625','#514482'];
 function worldCupLeader() {
@@ -2069,7 +2153,7 @@ function cpuActor() {
 }
 function openPodium() {
   const event=competition?.events[competition.index];
-  if(!event?.result?.length||replay||(cpuShow&&!cpuShow.summary)) return;
+  if(event?.team||!event?.result?.length||replay||(cpuShow&&!cpuShow.summary)) return;
   const medallists=event.result.slice(0,3).map(row=>{
     const careerReward=careerAttempt?(row.human&&careerAttempt.saveFailed?null:
       careerAttempt.payout?.(row.place,event.result.filter(entry=>entry.place===row.place).length)??null):null;
