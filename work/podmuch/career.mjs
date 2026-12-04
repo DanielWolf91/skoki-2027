@@ -760,10 +760,10 @@ function historyView(s) {
     }).join('')}</ol>`:'<p>Tu pojawią się wyniki rozegranych konkursów.</p>'}`)}`;
 }
 
-export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,button,panel,body,focusMenu}) {
+export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,button,resetButton,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
   let activeSlot='skis',review;
-  let confirmReset=false;
+  let resetOrigin=null,menuControl=button;
   const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??calendarHills[id]??findHill(id);
   const hillName=id=>escapeHTML(hillFor(id).name)+' · HS'+hillFor(id).hs;
@@ -772,6 +772,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     catch {raw=null;notice='Zapis w przeglądarce jest obecnie niedostępny.';}
     state=loadCareer(raw);
     button.textContent=state?'Wznów karierę':'Kariera';
+    if(resetButton) resetButton.hidden=!state;
   };
   const store=(update)=>{
     const next=state?clone(state):null;
@@ -793,6 +794,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       return false;
     }
     button.textContent='Wznów karierę';
+    if(resetButton) resetButton.hidden=false;
     if(typeof result==='string') notice=result;
     return true;
   };
@@ -808,11 +810,16 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       <button data-primary>Rozpocznij karierę</button></form>`;
   }
   let standingsSeason='';
-  function render() {
+  function render(focusCommand) {
     const chapter=state&&chapters[state.chapter];
+    const resetView=resetOrigin&&state?card(`<h3>Zresetować karierę?</h3>
+      <p><strong>${escapeHTML(state.profile.name)}</strong> · sezon ${state.season} · ${chapter.name}</p>
+      <p>Trwale usuniesz postęp kariery, w tym wyniki, budżet, sprzęt i powtórki. Po resecie możesz rozpocząć nową karierę.</p>
+      <div class="career-actions">${action('Zachowaj karierę','cancel-reset','',{primary:true})}
+      ${action('Usuń zapis kariery','delete-career')}</div>`):null;
     const sections=Object.entries(careerSections);
     const active=sections.find(([,pages])=>pages.includes(page))?.[1]??careerSections.Plan;
-    const content=state?`<div class="career-cover"><span class="career-kicker">Sezon ${state.season} · ${chapter.name}${titleEarned(state,'olympic')?' · Mistrz olimpijski':titleEarned(state,'world')?' · Mistrz świata':titleEarned(state,'flying')?' · Mistrz świata w lotach':''}</span>
+    const content=resetView??(state?`<div class="career-cover"><span class="career-kicker">Sezon ${state.season} · ${chapter.name}${titleEarned(state,'olympic')?' · Mistrz olimpijski':titleEarned(state,'world')?' · Mistrz świata':titleEarned(state,'flying')?' · Mistrz świata w lotach':''}</span>
        <h3>${escapeHTML(state.profile.name)}</h3><div class="career-meta"><span>${clubs[state.club].name}</span><span>${money(state.budget)}</span><span>${state.xp} pkt umiejętności</span><span>Medialność ${state.media}/100</span></div></div>
        ${page==='plan'?nextRaceView(state,hillName):''}
        <nav class="career-tabs career-sections" aria-label="Sekcje kariery">${sections.map(([label,pages])=>
@@ -822,13 +829,9 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
        ${({plan:()=>planView(state),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state),
          gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Zapis kariery</h3>
-           <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}`:setupView();
-    const resetView=confirmReset&&state?card(`<h3>Zresetować karierę?</h3>
-      <p>Usuniesz zapis zawodnika ${escapeHTML(state.profile.name)}, jego wyniki, budżet, sprzęt i powtórki.</p>
-      <div class="career-actions">${action('Zachowaj karierę','cancel-reset','',{primary:true})}
-      ${action('Usuń zapis kariery','delete-career')}</div>`):null;
+           <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}`:setupView());
     const html=`<div class="career-shell"><header class="career-top"><strong>KARIERA SKOCZKA</strong>${action('Menu gry','close')}</header>
-      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${resetView??content}</div>`;
+      <p class="career-notice" role="status">${escapeHTML(notice)}</p>${content}</div>`;
     const focus=document.activeElement?.dataset;
     const top=['tab','section'].includes(focus?.command)?0:panel.scrollTop;
     if(panel.open&&panel.dataset.kind==='career') {
@@ -836,7 +839,8 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       panel.scrollTop=top;
       const choices=[...body.querySelectorAll('[data-command]')];
       const preferred=choices.find(element=>element.dataset.command===focus?.command&&element.dataset.value===focus?.value&&!element.disabled);
-      const next=preferred??choices.find(element=>element.dataset.command==='tab'&&element.dataset.value===page)??body.querySelector('[data-primary], input');
+      const next=(focusCommand?choices.find(element=>element.dataset.command===focusCommand):null)??
+        preferred??choices.find(element=>element.dataset.command==='tab'&&element.dataset.value===page)??body.querySelector('[data-primary], input');
       if(resetView) panel.scrollTop=0;
       next?.focus({preventScroll:true});
     } else {
@@ -856,12 +860,19 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       }
     });
   }
-  function open(tab='plan') {
+  function open(tab='plan',reset=null) {
     refresh();
-    confirmReset=false;
+    resetOrigin=reset;
     page=tab;
     if(page==='video') loadVideo();
     render();
+  }
+  function cancelReset() {
+    const origin=resetOrigin;
+    resetOrigin=null;
+    notice='';
+    if(origin==='menu') closePanel();
+    else render('ask-reset');
   }
   function launch() {
     const {pending}=state,id=pending.id,career=state.id;
@@ -926,27 +937,35 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const control=event.target.closest('button[data-command]');
     if(!control||control.disabled) return;
     const {command,value}=control.dataset;
-    if(command==='close') {closePanel();focusMenu();return;}
+    if(command==='close') {closePanel();return;}
     if(!state) return;
     notice='';
     if(command==='ask-reset') {
-      confirmReset=true;
-    } else if(command==='cancel-reset') {
-      confirmReset=false;
-    } else if(command==='delete-career'&&confirmReset) {
+      resetOrigin='save';
+      render('cancel-reset');
+      return;
+    } else if(command==='cancel-reset'&&resetOrigin) {
+      cancelReset();
+      return;
+    } else if(command==='delete-career'&&resetOrigin) {
+      const id=state.id;
       try {
         if(localStorage.getItem(storageKey)===raw) {
           localStorage.removeItem(storageKey);
-          library.remove(state.id);
+          void library.remove(id);
           review=undefined;
+          standingsSeason='';
           activeSlot='skis';
           page='plan';
           notice='Zapis kariery usunięty. Możesz utworzyć nowego zawodnika.';
         } else notice='Zapis zmienił się w innej karcie. Sprawdź go przed ponownym resetem.';
-        confirmReset=false;
+        resetOrigin=null;
         refresh();
+        panel.scrollTop=0;
       } catch {
         notice='Nie udało się usunąć zapisu. Spróbuj ponownie.';
+        render('cancel-reset');
+        return;
       }
     } else if(command==='tab'||command==='section') {
       page=value;
@@ -999,16 +1018,25 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
   globalThis.addEventListener('storage',event=>{
     if(event.key!==storageKey) return;
     if(panel.open&&panel.dataset.kind==='career') {
-      confirmReset=false;
+      resetOrigin=null;
       refresh();
       notice='Wczytano zapis z innej karty.';
       if(page==='video') loadVideo();
       render();
     } else if(!inAttempt) refresh();
   });
-  panel.addEventListener('close',()=>{
-    if(panel.dataset.kind==='career') focusMenu();
+  panel.addEventListener('cancel',event=>{
+    if(panel.dataset.kind!=='career'||!resetOrigin) return;
+    event.preventDefault();
+    cancelReset();
   });
-  button.addEventListener('click',()=>{notice='';open();});
+  panel.addEventListener('close',()=>{
+    if(panel.dataset.kind==='career') {
+      resetOrigin=null;
+      focusMenu(menuControl);
+    }
+  });
+  button.addEventListener('click',()=>{menuControl=button;notice='';open();});
+  resetButton?.addEventListener('click',()=>{menuControl=resetButton;notice='';open('save','menu');});
   refresh();
 }

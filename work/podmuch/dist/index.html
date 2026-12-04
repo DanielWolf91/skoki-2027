@@ -326,6 +326,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
       <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>
       <button class="menu-short" id="menu-records" type="button">Rekordy skoczni</button>
+      <button class="menu-short" id="menu-career-reset" type="button" hidden>Reset kariery</button>
     </div></section>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
@@ -6615,8 +6616,8 @@ if(window.PodmuchCareer) {
   window.PodmuchCareer.mountCareer({
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
     findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
-    button:careerButton,panel:$('panel'),body:$('panel-body'),
-    focusMenu:()=>{if(s.state==='ready'&&!$('panel').open) careerButton.focus();}
+    button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
+    focusMenu:target=>{if(s.state==='ready'&&!$('panel').open) (target&&!target.hidden?target:careerButton).focus();}
   });
   careerButton.hidden=false;
 }
