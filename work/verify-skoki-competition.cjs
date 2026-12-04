@@ -391,14 +391,25 @@ for(const [rivals,count,qualify,final,expected] of [
     assert(run("worldCupRivals.some(([,name])=>name==='Domen Prevc')"));
   }
   assert(run('competition.roster.slice(1).every(row=>careerRivals[careerAttempt.rivals].some(([country,name])=>row.country===country&&row.name===name))'));
+  assert(run('cpuShow&&!cpuShow.row.human&&s.state==="ready"'));
+  assert.equal(el('cpu-close').textContent,'Do mojego skoku');
+  click('cpu-skip');
+  assert.equal(run('competition.jumps.size'),1);
+  click('cpu-table');
+  assert.equal(el('competition-rows').children.length,1);
+  el('panel').close();
+  finishCpu();
+  assert.equal(run('s.state'),'waiting');
   run('complete(150)');
   assert.equal(run('competition.events[0].entry.length'),qualify);
   run("$('panel').close();returnToMenu();beginLower(lowerCheckpoint)");
   assert.equal(run('competition.stage'),'first');
   assert.deepEqual(run('competition.roster.map(row=>row.name).join("|")'),roster.map(row=>row.name).join('|'));
+  finishCpu();
   run('complete(150)');
   assert.equal(run('competition.events[0].finalists.length'),final);
   next();
+  finishCpu();
   run('complete(150)');
   assert.equal(run('lowerResult.place'),1);
   run("$('panel').close();returnToMenu();");
@@ -415,6 +426,7 @@ run(`
 `);
 for(const stage of ['qual','first','second','third','final']) {
   assert.equal(run('competition.stage'),stage);
+  finishCpu();
   run('complete(247)');
   if(stage==='qual') assert.equal(run('competition.events[0].entry.length'),40);
   if(stage==='second') {
@@ -429,10 +441,14 @@ assert(run(`(() => {
   return row.jumps.length===4&&row.points===tenth(row.jumps.reduce((total,jump)=>total+jump.points,0));
 })()`));
 next();
-run('beginFlying();complete(247)');
+run('beginFlying()');
+finishCpu();
+run('complete(247)');
 next();
+finishCpu();
 run('complete(110,true)');
 next();
+finishCpu();
 run('complete(110,true)');
 assert.equal(run('competition.next'),'end');
 assert.equal(run('competition.events[0].result.find(row=>row.human).jumps.length'),2);
@@ -466,6 +482,10 @@ run(`
   }
   beginTeam();
 `);
+assert(run('cpuShow.row.country==="POL"&&cpuShow.row.name==="Kacper Tomasiak"'));
+assert.equal(el('cpu-table').hidden,true);
+finishCpu();
+assert.equal(run('competition.jumps.size'),35);
 assert.match(el('start-hill').textContent,/Polska po 3 skokach.*finału/);
 run('complete(165)');
 assert.equal(run('teamCheckpoint.events[0].teamFirst.length'),9);
@@ -473,12 +493,15 @@ assert.equal(run('teamCheckpoint.events[0].teamFirst.find(row=>row.human).jumps.
 assert.equal(run('teamCheckpoint.next'),'final');
 run("$('panel').close();returnToMenu();beginTeam(teamCheckpoint);");
 assert.equal(run('competition.stage'),'final');
+finishCpu();
 assert.match(el('start-hill').textContent,/Polska po 3 skokach/);
 run('complete(160)');
 assert.equal(run('teamResult.team.length'),9);
 assert.equal(run("teamResult.points===teamResult.team.find(row=>row.country==='POL').points"),true);
 next();
-run('beginTeam();complete(1,true)');
+run('beginTeam()');
+finishCpu();
+run('complete(1,true)');
 assert(run('teamResult?.team?.length===9&&teamResult.place===9'));
 next();
 const walkCheck=run(`

@@ -357,7 +357,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </svg>
   </div>
   <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><p id="instruction"></p></section>
-  <section class="replay-panel" id="cpu-panel" aria-label="Skoki CPU" hidden>
+  <section class="replay-panel" id="cpu-panel" aria-label="Skoki innych zawodników" hidden>
     <div class="replay-heading"><strong id="cpu-name"></strong><output id="cpu-score"></output></div>
     <div class="event-panel-actions"><button id="cpu-skip">Pomiń skok</button><button id="cpu-close">Do mojego skoku</button><button id="cpu-table">Klasyfikacja</button></div>
   </section>
@@ -700,11 +700,12 @@ const referenceStylePoints=57;
 function leadTargetReference(active=competition?.active.bib) {
   if(!competition||competition.stage==='trial') return best?{record:best}:null;
   const {stage,index,events,jumps}=competition,event=events[index];
+  if(event.team) return null;
   const rivals=[...jumps.values()].filter(row=>row.bib!==active);
   if(!rivals.length) return null;
   if(stage!=='final') return {leader:Math.max(...rivals.map(row=>row.points)),previous:0};
-  const first=new Map(event.first.map(row=>[row.bib,row.points]));
-  return {leader:Math.max(...rivals.map(row=>tenth(row.points+first.get(row.bib)))),previous:first.get(active)};
+  const previous=new Map(finalStartScores(event).map(row=>[row.bib,row.points]));
+  return {leader:Math.max(...rivals.map(row=>tenth(row.points+previous.get(row.bib)))),previous:previous.get(active)};
 }
 function targetDistance(actor,hill=activeHill) {
   const target=actor.windTarget;
@@ -1529,9 +1530,8 @@ function roundResults(entries,stage) {
   }
   const hill=competition.events[competition.index].hill;
   return rankScores(entries.flatMap(entry=>{
-    if(!entry.human) return [simulatedJump(entry,stage,hill)];
     const jump=stage===competition.stage&&competition.jumps.get(entry.bib);
-    return jump?[jump]:[];
+    return jump?[jump]:entry.human?[]:[simulatedJump(entry,stage,hill)];
   }));
 }
 function cutForFinal(rows,event) {
@@ -1755,11 +1755,15 @@ function roundEntries() {
   return stage==='first'?event.entry:stage==='second'?event.first:
     stage==='third'||stage==='final'?event.finalists:stage==='trial'?players:roster;
 }
+function finalStartScores(event) {
+  return event.rounds===4?combinedRoundScores(event.third,[event.first,event.second]):event.first;
+}
 function setRoundOrder() {
   const entries=roundEntries();
   const event=competition.events[competition.index];
   if(competition.stage==='final') {
-    competition.order=[...entries].sort((a,b)=>a.points-b.points||b.startNumber-a.startNumber);
+    const scores=new Map(finalStartScores(event).map(row=>[row.bib,row.points]));
+    competition.order=[...entries].sort((a,b)=>scores.get(a.bib)-scores.get(b.bib)||b.startNumber-a.startNumber);
   } else if(competition.stage==='first'&&event.ko) {
     const middle=Math.ceil(entries.length/2);
     competition.order=[];
@@ -1776,6 +1780,16 @@ function setRoundOrder() {
     competition.order=event.seededOrder.filter(row=>allowed.has(row.bib));
   }
   if(competition.stage!=='final') competition.order=competition.order.map((row,i)=>({...row,startNumber:i+1}));
+}
+function startOrderedRound(stamp=null) {
+  const event=competition.events[competition.index];
+  if(event.team) {
+    const teams=careerTeamScores(event);
+    const groups=Array.from({length:4},(_,group)=>teams.flatMap(team=>team.jumps.slice(group,group+1)));
+    const opponents=groups.flat();
+    competition.order=[...opponents,competition.queue[0]].map((row,i)=>({...row,startNumber:i+1}));
+  } else setRoundOrder();
+  continueOrderedRound(stamp);
 }
 function advanceCompetition(stamp) {
   if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
@@ -1798,9 +1812,8 @@ function advanceCompetition(stamp) {
   competition.queue=roundEntries().filter(row=>row.human);
   competition.jumps.clear();
   competition.next=null;
-  if(competition.live&&competition.stage!=='trial') {
-    setRoundOrder();
-    continueOrderedRound(stamp);
+  if((competition.live||careerAttempt)&&competition.stage!=='trial') {
+    startOrderedRound(stamp);
     return;
   }
   competition.active=competition.queue[0];
@@ -1931,6 +1944,7 @@ function startCareerAttempt(attempt) {
   }
   useHill(attempt.hill,false);
   if(attempt.checkpoint) advanceCompetition();
+  else if(competition) startOrderedRound();
   else start();
 }
 function careerCompetitionResult() {
@@ -1997,12 +2011,19 @@ function showCompetitionTable() {
   if(event.team) {showCareerTeamTable(event);return;}
   const {stage}=competition;
   const complete=competitionRoundComplete();
-  const entries=stage==='qual'?competition.roster:stage==='first'?event.entry:event.finalists;
-  let round=event.result||(stage==='qual'?event.qual:stage==='second'?event.dayOne:
-    stage==='third'?combinedRoundScores(event.third,[event.first,event.second]):event.first)||[];
-  if((competition.live&&!event.result||competition.next==='player')&&stage!=='trial') {
+  const entries=stage==='qual'?competition.roster:stage==='first'?event.entry:stage==='second'?event.first:event.finalists;
+  let round;
+  if(careerAttempt&&cpuShow&&!complete) {
+    round=rankScores([...competition.jumps.values()]);
+    if(stage==='second') round=combinedRoundScores(round,[event.first]);
+    if(stage==='third') round=combinedRoundScores(round,[event.first,event.second]);
+    if(stage==='final') round=combinedFinalScores(event,round);
+  } else if((competition.live&&!event.result||competition.next==='player')&&stage!=='trial') {
     round=roundResults(entries,stage);
     if(stage==='final') round=combinedFinalScores(event,round);
+  } else {
+    round=event.result||(stage==='qual'?event.qual:stage==='second'?event.dayOne:
+      stage==='third'?combinedRoundScores(event.third,[event.first,event.second]):event.first)||[];
   }
   const hasTotals=competition.history.length>0&&competition.mode!=='contest';
   const tabs=hasTotals&&round.length>0;
@@ -2103,6 +2124,9 @@ function competitionAppearance(row,ceremonyLeader) {
 function pendingJumper() {
   return competition.order[competition.jumps.size];
 }
+function orderedOpponentJump(entry) {
+  return competition.events[competition.index].team?entry:simulatedJump(entry,competition.stage,activeHill);
+}
 function continueOrderedRound(stamp=null) {
   const entry=pendingJumper();
   if(!entry) {
@@ -2119,7 +2143,7 @@ function continueOrderedRound(stamp=null) {
     init();start(stamp);
     return;
   }
-  const row=simulatedJump(entry,competition.stage,activeHill);
+  const row=orderedOpponentJump(entry);
   const index=competition.jumps.size;
   broadcastMode('cpu');
   for(const id of ['intro','result','hud','touch']) $(id).hidden=true;
@@ -2137,6 +2161,7 @@ function continueOrderedRound(stamp=null) {
   $('cpu-skip').textContent='Pomiń skok';
   $('cpu-close').hidden=false;
   $('cpu-close').textContent=competition.order.slice(index+1).some(row=>row.human)?'Do mojego skoku':'Do końca serii';
+  $('cpu-table').hidden=Boolean(competition.events[competition.index].team);
   clearHeldControls();cameraReset=true;
 }
 function scoreCpuJump() {
@@ -2150,7 +2175,7 @@ function skipCpuJump(toPlayer=false) {
   if(toPlayer) {
     let entry=pendingJumper();
     while(entry&&!entry.human) {
-      competition.jumps.set(entry.bib,simulatedJump(entry,competition.stage,activeHill));
+      competition.jumps.set(entry.bib,orderedOpponentJump(entry));
       entry=pendingJumper();
     }
   }

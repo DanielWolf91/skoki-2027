@@ -481,7 +481,7 @@ function nextRaceView(s,hillName) {
   const weekAction=pending?action('Wznów '+(pending.kind==='team'?'drużynówkę':pending.kind==='contest'?'konkurs':'trening'),'resume','',{primary:true}):
     report?action(s.calendarVersion?'Następny start':'Następny tydzień','next','',{primary:true}):
     staffPending?action('Odbierz powołanie','tab','coach',{primary:true}):
-    waiting?'':s.campAvailable?action('Skok na skoczni zawodów','jump','test',{primary:true}):action('Na belkę konkursu','jump','contest',{primary:true});
+    waiting?'':s.campAvailable?action('Skok na skoczni zawodów','jump','test',{primary:true}):action('Rozpocznij konkurs','jump','contest',{primary:true});
   return `<div class="career-next">
     <div><span class="career-kicker">${report?'Rozegrany konkurs':'Następny start'}</span>
       <strong>${pending?.kind==='team'?teamRace.title:race.title}</strong><span>${hillName(pending?.kind==='team'?teamRace.hill:race.hill)} · Gotowość ${s.readiness}%</span>
