@@ -625,6 +625,7 @@ let onlineJump=null,onlineReview=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
+const careerRivalAdjustment={easy:-1,medium:0,hard:1};
 const savedCupDifficulty=stored('podmuch-cup-difficulty','medium');
 let cupDifficulty=Object.hasOwn(cupDifficulties,savedCupDifficulty)?savedCupDifficulty:'medium';
 const cupGuestSlots=new Set();
@@ -1501,16 +1502,18 @@ function competitionRandom(bib,stage) {
     return seed/4294967296;
   };
 }
-function simulatedJump(athlete,stage,hill) {
+function simulatedJump(athlete,stage,hill,playerForm=null) {
   const random=competitionRandom(athlete.bib,stage),form=competitionRandom(athlete.bib,'ability')();
-  const cup=competition.mode==='cup',level=cup||careerAttempt?cupDifficulties[competition.difficulty]:cupDifficulties.medium;
-  const ability=cup?mix(form,1-(athlete.bib-1)/(worldCupRivals.length-1),.72):form;
+  const cup=competition.mode==='cup',level=cup||careerAttempt||competition.careerDifficulty?cupDifficulties[competition.difficulty]:cupDifficulties.medium;
+  const rivalModifier=playerForm?0:careerRivalAdjustment[competition.careerDifficulty]??0;
+  const ability=playerForm?clamp(playerForm.ability+(form-.5)*.24,.08,.92):
+    cup?mix(form,1-(athlete.bib-1)/(worldCupRivals.length-1),.72):form;
   const wind=(random()+random()-1)*1.9;
   const windPoints=windCompensation(hill,wind),metre=metreValue(hill.k);
-  const distance=Math.round(2*(hill.k+(hill.hs-hill.k)*(.93*ability-.48+level.reach)
-    +(random()+random()-1)*(7+hill.hs*.04)-windPoints/metre))/2;
-  const fall=random()<level.fall;
-  const style=Math.round(Math.min(60,fall?27+random()*8:47+8*ability+random()*4+level.style)*2)/2;
+  const distance=Math.round(2*(hill.k+(hill.hs-hill.k)*(.93*ability-.48+level.reach+rivalModifier*.26)
+    +(random()+random()-1)*(7+hill.hs*.04)*(playerForm?.stability??1)-windPoints/metre))/2;
+  const fall=random()<(playerForm?.fall??level.fall*(1-rivalModifier*.32));
+  const style=Math.round(Math.min(60,fall?27+random()*8:47+8*ability+random()*4+level.style+rivalModifier*2+(playerForm?.style??0))*2)/2;
   const takeoffSpeed=referenceInrunSpeed(hill)+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
   return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
 }
@@ -1874,72 +1877,100 @@ function settleCareerTeam(event,actor) {
   competition.next='end';
   return `Polska · ${result.place}. miejsce · ${num(result.points)} pkt`;
 }
+function createCareerCompetition(attempt) {
+  const {race,hill,format,club,level}=attempt;
+  const contest=createCompetition('contest',hill,false,attempt.profile);
+  contest.seed=attempt.seed;
+  const roster=format.count;
+  const local=contest.roster.filter(row=>row.human||row.country==='POL');
+  const rivals=attempt.rivals==='worldCup'?worldCupRivals:careerRivals[attempt.rivals];
+  if(rivals) {
+    const {name:playerName,country:playerCountry}=contest.active;
+    const entries=rivals.filter(([country,name])=>country!==playerCountry||name!==playerName).slice(0,roster-1);
+    contest.roster=[contest.active,...entries.map(([country,name],index)=>({country,name,bib:index+1}))];
+  } else if(format.rounds===4||race.medals==='olympic') {
+    const quotas=new Map([[attempt.profile.country,1]]);
+    contest.roster=[contest.active,...worldCupRivals.flatMap(([country,name],index)=>{
+      const used=quotas.get(country)??0;
+      if(used>=4) return [];
+      quotas.set(country,used+1);
+      return [{country,name,bib:index+1}];
+    })].slice(0,roster);
+  } else {
+    contest.roster=(club?[...local,...contest.roster.filter(row=>!local.includes(row))]:contest.roster).slice(0,roster);
+  }
+  contest.difficulty=level;
+  contest.careerDifficulty=attempt.difficulty??'medium';
+  contest.live=false;
+  const event=contest.events[0];
+  event.date=attempt.date;
+  event.team=Boolean(race.team);
+  event.rounds=format.rounds;
+  event.medals=race.medals;
+  event.ko=!!race.ko;
+  event.qualifyingLimit=format.qualify;
+  event.finalLimit=format.final;
+  if(!format.qualify) {
+    event.entry=contest.roster;
+    event.bibNumbers=new Map(event.entry.map((row,index)=>[row.bib,index+1]));
+    contest.stage='first';
+  }
+  return contest;
+}
 function startCareerAttempt(attempt) {
   careerAttempt=attempt;
   menuHill=activeHill;
   if(!attempt.training) {
-    const {race,hill,checkpoint,format,club,level}=attempt;
+    const {race,checkpoint}=attempt;
     if(checkpoint) {
       competition={...checkpoint,jumps:new Map(checkpoint.jumps)};
       const event=competition.events[0];
       event.medals??=race.medals;
       if(event.bibNumbers) event.bibNumbers=new Map(event.bibNumbers);
-    } else {
-      competition=createCompetition('contest',hill,false,attempt.profile);
-      competition.seed=attempt.seed;
-      const roster=format.count;
-      const local=competition.roster.filter(row=>row.human||row.country==='POL');
-      const rivals=attempt.rivals==='worldCup'?worldCupRivals:careerRivals[attempt.rivals];
-      if(rivals) {
-        const {name:playerName,country:playerCountry}=competition.active;
-        const entries=rivals.filter(([country,name])=>country!==playerCountry||name!==playerName).slice(0,roster-1);
-        competition.roster=[competition.active,...entries.map(([country,name],index)=>({country,name,bib:index+1}))];
-      } else if(format.rounds===4||race.medals==='olympic') {
-        const quotas=new Map([[attempt.profile.country,1]]);
-        competition.roster=[competition.active,...worldCupRivals.flatMap(([country,name],index)=>{
-          const used=quotas.get(country)??0;
-          if(used>=4) return [];
-          quotas.set(country,used+1);
-          return [{country,name,bib:index+1}];
-        })].slice(0,roster);
-      } else {
-        competition.roster=(club?[...local,...competition.roster.filter(row=>!local.includes(row))]:competition.roster).slice(0,roster);
-      }
-      competition.difficulty=level;
-      competition.live=false;
-      const event=competition.events[0];
-      event.date=attempt.date;
-      event.team=Boolean(race.team);
-      event.rounds=format.rounds;
-      event.medals=race.medals;
-      event.ko=!!race.ko;
-      event.qualifyingLimit=format.qualify;
-      event.finalLimit=format.final;
-      if(!format.qualify) {
-        event.entry=competition.roster;
-        event.bibNumbers=new Map(event.entry.map((row,index)=>[row.bib,index+1]));
-        competition.stage='first';
-      }
-    }
+    } else competition=createCareerCompetition(attempt);
   }
   useHill(attempt.hill,false);
   if(attempt.checkpoint) advanceCompetition();
   else start();
+}
+function careerCompetitionResult() {
+  const {result:rows,ko,team}=competition.events[0];
+  const row=rows.find(entry=>entry.human);
+  const result={place:row?.place??null,points:row?.points??0,unfinished:!row,
+    tied:row?rows.filter(entry=>entry.place===row.place).length:1};
+  if(ko) result.scores=rows.map(entry=>[entry.bib,entry.points]);
+  if(team) result.team=rows.map(({country,place,points})=>({country,place,points}));
+  else result.rivals=rows.filter(entry=>!entry.human).map(({country,name,place})=>[country,name,place]);
+  return result;
+}
+function simulateCareerContest(attempt,form) {
+  const previous=competition;
+  try {
+    competition=createCareerCompetition(attempt);
+    const jumps=[];
+    while(competition.next!=='end') {
+      const {stage,active}=competition;
+      const sample=simulatedJump(active,stage,attempt.hill,form);
+      const landing=sample.fall?'Upadek':sample.distance<=attempt.hill.hs+3?'Telemark':'Lądowanie obunóż';
+      resolveCompetitionJump({...sample,landing});
+      jumps.push({stage,distance:sample.distance,landing,points:sample.points});
+      if(competition.next==='end') break;
+      competition.stage=competition.next;
+      competition.next=null;
+      competition.jumps.clear();
+    }
+    return {jump:jumps.at(-1),result:{...careerCompetitionResult(),simulated:true,jumps}};
+  } finally {
+    competition=previous;
+  }
 }
 function settleCareerAttempt() {
   const jump={distance:s.distance,timing:s.timing,lead:s.takeoffLead===undefined?null:Math.round(s.takeoffLead*1000),
     landing:s.landing,flight:s.flightError/Math.max(.01,s.flightLength),
     landingMs:s.landingLead==null?null:Math.max(0,Math.round(s.landingLead*1000)),crosswind:Math.abs(s.windSide)};
   let result=null,checkpoint=null;
-  if(competition?.next==='end') {
-    const {result:rows,ko,team}=competition.events[0];
-    const row=rows.find(entry=>entry.human);
-    result={place:row?.place??null,points:row?.points??0,unfinished:!row,
-      tied:row?rows.filter(entry=>entry.place===row.place).length:1};
-    if(ko) result.scores=rows.map(entry=>[entry.bib,entry.points]);
-    if(team) result.team=rows.map(({country,place,points})=>({country,place,points}));
-    else result.rivals=rows.filter(entry=>!entry.human).map(({country,name,place})=>[country,name,place]);
-  } else if(competition) {
+  if(competition?.next==='end') result=careerCompetitionResult();
+  else if(competition) {
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
   }
   const attempt=careerAttempt,clip=captureCareerClip(jump);
@@ -6616,7 +6647,7 @@ if(window.PodmuchCareer) {
   window.PodmuchCareer.mountCareer({
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
     findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
-    button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
+    simulateContest:simulateCareerContest,button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
     focusMenu:target=>{if(s.state==='ready'&&!$('panel').open) (target&&!target.hidden?target:careerButton).focus();}
   });
   careerButton.hidden=false;

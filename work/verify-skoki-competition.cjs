@@ -439,6 +439,25 @@ assert.equal(run('competition.events[0].result.find(row=>row.human).jumps.length
 assert.equal(run('competition.events[0].result[0].jumps.length'),4);
 next();
 run(`
+  function autoCareer(difficulty,race,hill,ability,stability=1) {
+    return simulateCareerContest({profile:athlete,hill,race,level:'medium',difficulty,
+      format:{count:51,qualify:race.ko?50:40,final:30,rounds:race.rounds??2},seed:1930},
+      {ability,stability,fall:0,style:4}).result;
+  }
+  const easyAuto=autoCareer('easy',{},zakopane,.6);
+  const mediumAuto=autoCareer('medium',{},zakopane,.6);
+  const hardAuto=autoCareer('hard',{},zakopane,.6);
+  const koAuto=autoCareer('medium',{ko:true},tourHills[0],.92,0);
+  const autoFlying=autoCareer('medium',{rounds:4},starterHills.find(hill=>hill.id==='planica'),.92,0);
+  const belowCut=autoCareer('hard',{},zakopane,.08,0);
+`);
+assert(run('(easyAuto.place??99)<(mediumAuto.place??99)&&(mediumAuto.place??99)<(hardAuto.place??99)'));
+assert(run("JSON.stringify(mediumAuto)===JSON.stringify(autoCareer('medium',{},zakopane,.6))"));
+assert(run("koAuto.jumps.map(row=>row.stage).join()==='qual,first,final'&&koAuto.scores.some(([bib])=>bib===0)"));
+assert(run("autoFlying.jumps.map(row=>row.stage).join()==='qual,first,second,third,final'"));
+assert(run('belowCut.unfinished&&belowCut.jumps.length===1&&belowCut.rivals.length>0'));
+assert.equal(run('competition'),null);
+run(`
   let teamCheckpoint=null,teamResult=null;
   function beginTeam(checkpoint=null) {
     startCareerAttempt({profile:athlete,hill:zakopane,race:{team:true},level:'medium',
