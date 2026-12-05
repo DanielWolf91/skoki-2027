@@ -50,6 +50,14 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #snow-screen{pointer-events:none}#hud[data-phase="waiting"]{background:none;border:none;backdrop-filter:none;text-shadow:0 1px 5px #071620,0 1px 10px #071620}#hud[data-phase="waiting"] .phase,#hud[data-phase="inrun"]{display:none}.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.result-actions button{padding-inline:7px}
 #hud[data-phase="flight"]{width:min(252px,calc(100% - 32px));padding:7px 11px 8px;border-radius:18px;background:#102b35df}#hud[data-phase="flight"] .phase{font-size:.81rem}#hud[data-phase="flight"] .reset{font-size:.68rem;border-radius:12px;padding:2px 7px}#hud[data-phase="flight"] #instruction{display:none}
 #hud[data-cue="glide"] .phase{color:#b3ffda}
+#hill-meter-labels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.hill-meter-label{position:absolute;top:0;left:0;color:#f5fbff;background:#152d40;border:1px solid #9ab8cd99;border-radius:4px;
+  padding:2px 6px;font:750 12px/1.12 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 5px #05131e66}
+.hill-meter-label[data-kind="k"]{background:#9e4034;border-color:#ffc2ac}
+.hill-meter-label[data-kind="hs"]{background:#12627b;border-color:#9be5f5}
+.hill-meter-label[data-kind="p"]{background:#2b5989;border-color:#a9c9e8}
+.hill-meter-label[data-kind="record"]{background:#166448;border-color:#8de7bb}
+body:has(#panel[open]) #hill-meter-labels{visibility:hidden}
 .flight-arc{position:absolute;left:0;top:0;z-index:1;pointer-events:none;opacity:0;transition:opacity 140ms ease-out}
 .flight-arc[data-side]{opacity:1}.flight-arc svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 4px #071722a8)}
 .flight-arc[data-phase="inrun"]{left:50%;top:auto;bottom:max(64px,calc(56px + env(safe-area-inset-bottom)));transform:translateX(-50%)}
@@ -273,6 +281,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 <body>
 <main class="game" aria-label="SKOKI 2027, skoki narciarskie">
   <canvas id="scene" aria-label="Trójwymiarowa skocznia narciarska"></canvas><div class="shade"></div><canvas id="snow-screen" aria-hidden="true" hidden></canvas>
+  <div id="hill-meter-labels" aria-hidden="true" hidden></div>
   <header class="top" id="game-header" hidden>
     <div class="brand"><span class="mark" aria-hidden="true">◢</span>SKOKI 2027</div>
     <div class="location"><span id="hill-name">Wielka Krokiew</span><small id="hill-details">K125 / HS140</small></div>
@@ -409,7 +418,7 @@ const zakopane={id:'zakopane',name:'Wielka Krokiew',k:125,hs:140,inrun:'slope',w
 const tourHills=[
   {id:'oberstdorf',name:'Oberstdorf',k:120,hs:137,inrun:'tower',windFactor:9.9},
   {id:'garmisch',name:'Garmisch-Partenkirchen',k:125,hs:142,inrun:'tower',windFactor:10.44},
-  {id:'innsbruck',name:'Innsbruck',k:120,hs:128,inrun:'tower',windFactor:9.9},
+  {id:'innsbruck',name:'Innsbruck',p:109,k:120,hs:128,inrun:'tower',windFactor:9.9},
   {id:'bischofshofen',name:'Bischofshofen',k:125,hs:142,inrun:'slope',windFactor:10.8}
 ];
 const cupExtraHills=[
@@ -779,6 +788,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearRecordNotice();
   cpuShow=ceremony=null;
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
+  $('hill-meter-labels').hidden=true;
   broadcastMode(null);
   $('replay-panel').hidden=true;
   $('career-review-controls').hidden=true;
@@ -3086,14 +3096,6 @@ for(let z=-16;z<16;z+=2.65) {
   strip(runoutEnd-10,runoutEnd-9.68,z,z+1.64,q=>terrain(q)+.019,'#769cae');
 }
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010','111101111101111','111101111001111'];
-function signNumber(x,y,z,value,into) {
-  const text=String(value), size=.11;
-  box(x,y,z-.83,.12,.85,1.66,['#e7edf2','#e7edf2','#f1f5f8'],into);
-  for(let i=0;i<text.length;i++) for(let j=0;j<15;j++) if(digits[Number(text[i])][j]==='1') {
-    const a=z+(i*4+j%3-5.5)*size,b=y+(.68-Math.floor(j/3)*size);
-    face([point(x-.01,b,a),point(x-.01,b,a+size),point(x-.01,b-size,a+size),point(x-.01,b-size,a)],'#292f41',into);
-  }
-}
 function tree(x,z,scale) {
   const y=snowfield(x,z)-.25;
   const palettes=[['#315647','#27493c','#426356'],['#4a6957','#365343','#587569'],['#376053','#314e46','#47675c']];
@@ -3713,12 +3715,77 @@ let worldFaces=[],worldLamps=[];
 const recordFaces=[];
 const leadFaces=[];
 let leadDistance=null,leadDash=null;
-function drawHillLine(x,color,into,dash=null) {
-  const w=landingWidth(x),a=Math.max(0,x-.23),b=x+.23;
+const meterMarkers=[];
+let recordMarker=null;
+function drawHillLine(x,color,into,dash=null,stroke=.46) {
+  const w=landingWidth(x),a=Math.max(0,x-stroke/2),b=x+stroke/2;
   const yA=terrain(a)+.091,yB=terrain(b)+.091;
   for(let i=dash??0;i<26;i+=dash===null?1:2) {
     const left=mix(-w,w,i/26),right=mix(-w,w,(i+1)/26);
     face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into);
+  }
+}
+function createMeterMarker(distance,kind,label) {
+  const x=xAtDistance(distance);
+  const node=document.createElement('span');
+  node.className='hill-meter-label';
+  node.dataset.kind=kind;
+  node.textContent=label;
+  node.hidden=true;
+  $('hill-meter-labels').append(node);
+  return {x,y:terrain(x)+(kind==='distance'?1.88:2.45)*hillWidth,z:landingWidth(x)+1.15,
+    kind,node,half:(label.length*7+14)/2};
+}
+function buildHillMeterMarkers(hill) {
+  $('hill-meter-labels').textContent='';
+  meterMarkers.length=0;
+  recordMarker=null;
+  const keyMarks=[[hill.k,'k','K','#b54f48'],[hill.hs,'hs','HS','#2b809e']];
+  if(hill.p) keyMarks.push([hill.p,'p','P','#4a779e']);
+  for(const [distance,kind,title,ink] of keyMarks) {
+    meterMarkers.push(createMeterMarker(distance,kind,title+' '+distance));
+    drawHillLine(xAtDistance(distance),ink,worldFaces,null,.32);
+  }
+  const gap=hill.hs>=180?10:5;
+  for(let d=Math.ceil(hill.k*.58/gap)*gap;d<=hill.hs+gap*2;d+=gap) {
+    if(keyMarks.every(([mark])=>Math.abs(mark-d)>1.5)) {
+      meterMarkers.push(createMeterMarker(d,'distance',String(d)));
+      drawHillLine(xAtDistance(d),'#7a97ac',worldFaces,0,.19);
+    }
+  }
+}
+function placeMeterLabels(actor,view,visible) {
+  const layer=$('hill-meter-labels');
+  if(layer.hidden===visible) layer.hidden=!visible;
+  if(!visible) return;
+  const {eye,right,up,forward,focal,centerX,centerY}=view;
+  const placed=[];
+  const skier=[actor.x-eye[0],actor.y-eye[1],actor.z-eye[2]],skierDepth=dot(skier,forward);
+  if(skierDepth>.75) {
+    const scale=focal/skierDepth;
+    placed.push({x:centerX+scale*dot(skier,right),y:centerY-scale*dot(skier,up),
+      half:clamp(scale*1.35,12,42),vertical:clamp(scale*1.40,13,44)});
+  }
+  const side=eye[2]>=0?-1:1;
+  const lateral=clamp((width/height-.44)/1.10,.23,1);
+  for(const {x,y,z,kind,node,half} of recordMarker?[recordMarker,...meterMarkers]:meterMarkers) {
+    if(Math.abs(x-actor.x)>=activeHill.hs*.72+15) {node.hidden=true;continue;}
+    const offset=[x-eye[0],y-eye[1],side*z*lateral-eye[2]];
+    let depth=dot(offset,forward),atX=centerX+focal*dot(offset,right)/depth;
+    if(depth<=.75||atX<=half+3||atX>=width-half-3) {
+      offset[2]=side*z*.15-eye[2];
+      depth=dot(offset,forward);
+      atX=centerX+focal*dot(offset,right)/depth;
+    }
+    const atY=centerY-focal*dot(offset,up)/depth;
+    const show=depth>.75&&atX>half+3&&atX<width-half-3;
+    const labelY=show?(kind==='distance'?[atY]:[atY,atY-22,atY-44,atY+22,atY+44]).find(y=>y>24&&y<height-34&&
+      placed.every(box=>Math.abs(box.y-y)>box.vertical+10||Math.abs(box.x-atX)>box.half+half+4)):undefined;
+    node.hidden=labelY===undefined;
+    if(labelY!==undefined) {
+      placed.push({x:atX,y:labelY,half,vertical:9});
+      node.style.transform=`translate3d(${Math.round(atX)}px,${Math.round(labelY)}px,0) translate(-50%,-50%)`;
+    }
   }
 }
 function drawLeadLine(actor,into) {
@@ -3737,7 +3804,10 @@ function drawLeadLine(actor,into) {
 function updateRecordLine() {
   leadDistance=null;
   recordFaces.length=0;
+  recordMarker?.node.remove?.();
+  recordMarker=null;
   if(best<=0||best>distanceAt.at(-1)) return;
+  recordMarker=createMeterMarker(best,'record','R '+num(best));
   const x=xAtDistance(best),w=landingWidth(x);
   drawHillLine(x,'#13a85b',recordFaces,0);
   const sign=['#4ba674','#17724a','#125c40'];
@@ -4232,25 +4302,7 @@ function prepareHill(hill) {
     normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))}));
   worldLamps=lampPositions.map(l=>({source:warp(l.source),target:warp(l.target)}));
   buildVenueLandmarks(hill.id);
-  const marks=new Set([hill.k,hill.hs]);
-  const gap=hill.hs<=70?5:10;
-  for(let d=Math.ceil(hill.k*.50/gap)*gap;d<=hill.hs+gap*2;d+=gap) {
-    if(Math.abs(d-hill.k)>1&&Math.abs(d-hill.hs)>1) marks.add(d);
-  }
-  for(const d of marks) {
-    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs;
-    const ink=d===hill.k?'#bc4a43':d===hill.hs?'#2e7897':'#729ab6';
-    const a=x-(major?.17:.11),b=x+(major?.17:.11);
-    for(const sign of [-1,1]) {
-      const outer=sign*w,inner=major?0:sign*w*.79;
-      face([[a,terrain(a)+.055,outer],[b,terrain(b)+.055,outer],
-        [b,terrain(b)+.055,inner],[a,terrain(a)+.055,inner]],ink,worldFaces);
-      const z=outer+sign*.75;
-      box(x,terrain(x)-.10,z-.048,.13,major?2.1:1.25,.096,major?red:steel,worldFaces);
-      signNumber(x-.07,terrain(x)+(major?1.24:.53),z,d,worldFaces);
-      if(major) letters(d===hill.k?'K':'HS',[x-.082,terrain(x)+2.37,z],[0,1],.076,ink,worldFaces);
-    }
-  }
+  buildHillMeterMarkers(hill);
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
   spruceLettering(hill.name);
   const boardSize=Math.min(.205*hillHeight,10.5*hillWidth/(name.length*6));
@@ -5552,6 +5604,8 @@ function render(elapsed,blend=1,visualTime=0) {
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
+  placeMeterLabels(actor,viewFrame,!outfitPreview&&!ceremony&&!panorama&&!cameraPreview&&
+    (actor.state==='flight'||actor.state==='outrun'));
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
   else hideFlightArc();
   const podium=[];
