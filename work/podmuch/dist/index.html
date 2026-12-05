@@ -345,7 +345,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
     <div class="replay-controls" id="online-replay-controls" hidden><span id="online-replay-turn" role="status"></span><button class="primary" type="button" id="online-replay-jump" hidden>Na belkę</button></div>
-    <div class="replay-controls" id="career-review-controls" aria-label="Porównanie skoków" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
+    <div class="replay-controls" id="career-review-controls" role="group" aria-label="Wybierz skok" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
   <div class="flight-arc" id="flight-arc" aria-hidden="true">
     <svg viewBox="0 0 160 28">
@@ -1707,7 +1707,7 @@ function updateCompetitionResult(actor) {
 }
 function nextRoundLabel() {
   if(careerAttempt?.retrySave) return 'Ponów zapis wyniku';
-  if(careerAttempt&&(careerAttempt.saveFailed||competition.next==='end')) return 'Odprawa w karierze';
+  if(careerAttempt&&(careerAttempt.saveFailed||competition.next==='end')) return 'Podsumowanie';
   return ({round:'Do kolejnego skoku',player:'Następny gracz',qual:eventRoundName('qual')==='Prolog'?'Do prologu':'Do kwalifikacji',
     first:'Do 1. serii',second:'Do 2. serii',third:'Do 3. serii · drugi dzień',final:'Do finału',event:'Następny konkurs',end:'Menu główne'})[competition.next];
 }
@@ -1998,7 +1998,7 @@ function settleCareerAttempt() {
       ?'Nie zapisano wyniku. Ponów zapis przed opuszczeniem tego ekranu.'
       :outcome==='stale'?'Zapis zmienił się w innej karcie. Wróć do centrum kariery, aby wznowić aktualny stan.':'';
     $('again-label').textContent=outcome==='retry'?'Ponów zapis wyniku':
-      outcome==='stale'?'Centrum kariery':competition?nextRoundLabel():'Odprawa w karierze';
+      outcome==='stale'?'Centrum kariery':competition?nextRoundLabel():'Podsumowanie';
   };
   save();
 }
@@ -2412,23 +2412,23 @@ function endOnlineReplay() {
   onlineReview=null;
   useHill(hill,false);
 }
-function startCareerReview(clips,hill,onReturn) {
-  careerReview={clips,onReturn,hill:activeHill,choice:'last'};
+function startCareerReview(clips,hill,onReturn,selection='last') {
+  const hasOtherJump=clips.best&&clips.best!==clips.last;
+  const choice=selection==='best'&&hasOtherJump?'best':'last';
+  careerReview={clips,onReturn,hill:activeHill,choice};
   useHill(hill,false);
-  const clip=clips.last;
+  const clip=clips[choice];
   s={...clip.summary};
   recording=clip.recording;
   $('intro').hidden=true;
   openReplay();
-  seekReplay(clip.summary.flightStart);
-  $('career-review-controls').hidden=false;
-  $('career-replay-best').disabled=!clips.best;
+  $('career-review-controls').hidden=!hasOtherJump;
   updateCareerReviewControls();
 }
 function updateCareerReviewControls() {
   const best=careerReview.choice==='best';
-  $('replay-title').textContent=best?'Odprawa · Najdłuższy skok bez upadku':'Odprawa · Ostatni skok';
-  $('replay-close').textContent='Do odprawy';
+  $('replay-title').textContent=(best?'Najdłuższy skok':'Ostatni skok')+' · '+num(s.distance)+' m';
+  $('replay-close').textContent='Wróć do powtórek';
   $('career-replay-last').setAttribute('aria-pressed',String(!best));
   $('career-replay-best').setAttribute('aria-pressed',String(best));
 }
@@ -2442,7 +2442,9 @@ function chooseCareerReplay(choice) {
   replay.duration=recording.frames.at(-1).tick;
   updateReplayMarkers();
   $('replay-seek').max=String(replay.duration);
-  seekReplay(time);
+  replay.time=clamp(time,0,replay.duration);
+  cameraReset=true;
+  updateReplay();
   updateConditions();
   updateCareerReviewControls();
 }

@@ -403,7 +403,7 @@ const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 export const eventFor=entry=>entry.guest?guestRace:scheduleFor(entry)?.[entry.week];
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan startu',stories:'Dziennik',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Odprawa wideo',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
+const pageNames={plan:'Plan startu',stories:'Dziennik',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Powtórki',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
 const careerSections=[['Centrum',['plan','stories','video']],['Sezon',['calendar','standings','selection','history','cabinet']],
   ['Zawodnik',['skills','gear','coach']],['Finanse',['finance','sponsors']]];
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
@@ -464,12 +464,12 @@ function jumpReport(s) {
   const advice=jump.lead===null?'Spróbuj wybić się przy końcu progu.':jump.timing<.82?
     (jump.lead<0?`Wybicie ${-jump.lead} ms po krawędzi. Naciśnij przycisk wcześniej.`:'Przesuń ruch bliżej krawędzi progu.') :
     jump.landing==='Upadek'?'Otwórz sylwetkę przed kontaktem z zeskokiem.':jump.flight>.14?'Utrzymuj sylwetkę bliżej środka wskaźnika lotu.':'Powtórz rytm z tej próby przy kolejnej zmianie warunków.';
-  return card(`<span class="career-kicker">Odprawa · ${s.report.team?'Drużynówka':contest?'Konkurs':drills[kind]}</span><h4>${label}</h4>
+  return card(`<span class="career-kicker">${s.report.team?'Drużynówka':contest?'Wynik konkursu':drills[kind]}</span><h4>${label}</h4>
     <p><strong class="career-metric">${number(jump.distance)} m</strong> · ${escapeHTML(jump.landing)}${landing} · wybicie ${number(jump.timing*100,0)}%${early}</p>
     ${contest?.place?`<p>${number(contest.points)} pkt w konkursie</p>`:''}
     ${flightLevel?`<p>Średni błąd lotu ${number(jump.flight,precision)}${comparison}${delta}${flightGoal}</p>`:''}
     <p>${advice}</p>
-    ${s.reviewHill?action('Otwórz odprawę wideo','tab','video'):''}
+    ${s.reviewHill?action('Powtórki skoku','tab','video'):''}
     ${reportRewards(s)}`);
 }
 function careerRaceFormat(s,race) {
@@ -764,19 +764,21 @@ function coachView(s) {
     ${s.coach===id?'<p class="career-metric">Obecny trener</p>':action(coach.fee?'Zatrudnij · '+money(coach.fee):'Wybierz bez opłat','coach',id,{disabled:!!s.pending||s.budget<coach.fee})}`,s.coach===id)).join('')}</div>`;
 }
 function videoView(s,review,hillName) {
-  if(!s.reviewHill) return card('<h3>Odprawa wideo</h3><p>Po pierwszym skoku zobaczysz tutaj powtórkę i analizę techniki.</p>');
-  if(review===undefined) return card('<h3>Odprawa wideo</h3><p role="status">Wczytywanie powtórki…</p>');
-  if(!review) return card('<h3>Odprawa wideo</h3><p>Powtórka tej próby jest jeszcze niedostępna. Spróbuj ponownie po kolejnym skoku.</p>');
-  const {last,best}=review,practice=practiceFor(last.jump);
+  if(!s.reviewHill) return card('<h3>Powtórki</h3><p>Tutaj pojawi się nagranie po pierwszym skoku.</p>');
+  if(review===undefined) return card('<h3>Powtórki</h3><p role="status">Wczytywanie powtórki…</p>');
+  if(!review) return card('<h3>Powtórki</h3><p>Powtórka tej próby jest niedostępna. Kolejną znajdziesz tu po skoku.</p>');
+  const {last,best}=review,practice=practiceFor(last.jump),hasOtherJump=best&&best!==last;
   const metrics=(clip,label)=>card(`<span class="career-kicker">${label}</span><h4>${number(clip.jump.distance)} m</h4>
     <dl class="career-metrics"><div><dt>Wybicie</dt><dd>${clip.jump.lead===null?'Brak wybicia':number(Math.abs(clip.jump.lead),0)+' ms '+(clip.jump.lead<0?'po':'przed')+' krawędzią'}</dd></div>
     <div><dt>Średni błąd lotu</dt><dd>${number(clip.jump.flight,2)}</dd></div>
     <div><dt>Lądowanie</dt><dd>${escapeHTML(clip.jump.landing)}${clip.jump.landingMs===null?'':' · '+number(clip.jump.landingMs,0)+' ms do kontaktu'}</dd></div></dl>`);
-  return `<h3 class="career-section">Odprawa wideo · ${hillName(s.reviewHill)}</h3>
-    <div class="career-actions career-after">${action('Odtwórz porównanie','video','',{primary:true})}
-      ${action('Przećwicz to','guided',practice,{disabled:!!s.pending||!s.remaining})}</div>
-    <p class="career-note">Zalecany trening · ${drills[practice]}</p>
-    <div class="career-board">${metrics(last,'Ostatni skok')}${best?metrics(best,'Najdłuższy bez upadku'):card('<p>Ukończ skok bez upadku, aby zapisać próbę odniesienia.</p>')}</div>`;
+  return card(`<h3>Powtórki · ${hillName(s.reviewHill)}</h3>
+    <p>Ostatni skok · <strong>${number(last.jump.distance)} m</strong> · ${escapeHTML(last.jump.landing)}</p>
+    <div class="career-actions">${action('Obejrzyj ostatni skok','video','last',{primary:true})}
+      ${hasOtherJump?action(`Obejrzyj najdłuższy skok · ${number(best.jump.distance)} m`,'video','best'):''}</div>
+    <details class="career-compact-details"><summary>Szczegóły skoków i trening</summary>
+      <div class="career-board career-after">${metrics(last,'Ostatni skok')}${hasOtherJump?metrics(best,'Najdłuższy bez upadku'):''}</div>
+      ${action('Trenuj: '+drills[practice],'guided',practice,{disabled:!!s.pending||!s.remaining})}</details>`);
 }
 function financeView(s) {
   return `<h3 class="career-section">Budżet · ${money(s.budget)}</h3>${card(`<h4>Historia transakcji</h4>
@@ -1078,7 +1080,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     } else if(command==='video'&&review) {
       const data=review;
       closePanel();
-      playReview(data,hillFor(state.reviewHill),()=>open('video'));
+      playReview(data,hillFor(state.reviewHill),()=>open('video'),value);
       return;
     } else if(command==='resume'&&state.pending) {
       launch();
