@@ -1009,7 +1009,7 @@ function steerRunout(dt,age,remaining) {
 }
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
-const telemarkEarly=.31,telemarkLate=.21;
+const telemarkEarly=.33,telemarkLate=.18;
 const flightArcUnitsPerDegree=.02;
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
@@ -1087,9 +1087,9 @@ function steerWithMouse(dy) {
   }
 }
 function landingQuality(lead) {
-  return smooth(.09,telemarkLate,lead)*(1-smooth(telemarkEarly,.45,lead));
+  return smooth(.045,telemarkLate,lead)*(1-smooth(telemarkEarly,.47,lead));
 }
-const minLandingReadiness=style=>style==='both'?.36:.47;
+const minLandingReadiness=style=>style==='both'?.36:.43;
 const landingSetupTime=style=>style==='both'?.065:0;
 function resolveLanding(lead,style,closing,pitchError) {
   // A parallel landing needs less time to set the skis than a telemark.

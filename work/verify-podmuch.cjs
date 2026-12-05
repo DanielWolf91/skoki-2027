@@ -130,13 +130,13 @@ const landingResults=vm.runInContext(`(() => {
     run(0,true,input,undefined,undefined,countdown);
     return {outcome:s.landing,lead:s.landingLead,style:s.stylePoints,feedback:$('feedback').textContent};
   };
-  return [jump(true,.30),jump(true,.40),jump(true,.10),jump(false)];
+  return [jump(true,.30),jump(true,.13),jump(true,.50),jump(true,.065),jump(false)];
 })()`,context);
-assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Podparcie','Podparcie','Podparcie']);
+assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Telemark','Podparcie','Podparcie','Podparcie']);
 assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
-assert.match(landingResults[1].feedback,/Za wczesne lądowanie/);
-assert.match(landingResults[2].feedback,/Za późne lądowanie/);
-assert.match(landingResults[3].feedback,/Brak reakcji/);
+assert.match(landingResults[2].feedback,/Za wczesne lądowanie/);
+assert.match(landingResults[3].feedback,/Za późne lądowanie/);
+assert.match(landingResults[4].feedback,/Brak reakcji/);
 assert(vm.runInContext(`
   resolveLanding(null,'telemark',15,4).outcome==='Upadek'
     &&resolveLanding(.28,'telemark',13.5,4).outcome==='Telemark'
