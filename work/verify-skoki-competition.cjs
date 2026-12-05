@@ -42,6 +42,12 @@ function finishCpu() {
   if(run("competition.next==='round'&&!cpuShow")) next();
   if(run('!!cpuShow&&!cpuShow.summary')) click('cpu-close');
 }
+function openClassification() {
+  if(!el('panel').open) {
+    assert.equal(el('result').hidden,false);
+    click('competition-table');
+  }
+}
 const select = (value, trial) => {
   el('game-mode').events.change({target: {value}});
   el('trial-jump').events.change({target: {checked: trial}});
@@ -135,6 +141,7 @@ run('complete(141)');
 finishCpu();
 assert.equal(run('competition.events[0].qual.length'),51);
 assert(run('competition.events[0].entry.length>=50'));
+openClassification();
 assert.equal(el('panel').open,true);
 assert.equal(el('panel-title').textContent,'Kwalifikacje');
 assert.equal(el('competition-rows').children.length,51);
@@ -163,6 +170,7 @@ assert.equal(run('roundResults(competition.order,competition.stage).length'),jum
 const first = run('s.points');
 finishCpu();
 assert.equal(run('competition.next'), 'final');
+openClassification();
 assert.equal(el('panel-title').textContent,'1. seria');
 next();
 assert(run(`cpuShow.row.bib===competition.order[0].bib&&
@@ -172,8 +180,12 @@ click('cpu-close');
 assert.equal(run('currentJumper().bibNumber'),bibNumber);
 assert.equal(run('s.windTarget.previous'),first);
 run('complete(143)');
+assert.equal(el('panel').open,false);
+assert.equal(el('result').hidden,false);
+assert.equal((el('judges').innerHTML.match(/class="tv-judge/g)||[]).length,5);
 finishCpu();
 assert.equal(run('competition.events[0].result.find(row=>row.bib===0).points'), Math.round((first + run('s.points')) * 10) / 10);
+openClassification();
 assert.equal(el('panel-title').textContent,'Wyniki konkursu');
 assert.equal(run('ceremony'),null);
 click('round-podium');
@@ -240,6 +252,7 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
       if(mode==='cup') finishCpu();
       assert(run('competition.events[competition.index].entry.length>=(isFlyingHill(activeHill)?40:50)'));
       if(mode==='cup'&&index===1) {
+        openClassification();
         assert.equal(el('panel-title').textContent,'Kwalifikacje');
         const player=el('competition-rows').children.find(row=>row.className==='player');
         assert.equal(player.children[3].textContent,'90,0');
@@ -269,6 +282,7 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     run('complete(activeHill.hs+20)');
     if(mode==='cup') finishCpu();
     assert.equal(run('competition.next'), 'final');
+    openClassification();
     assert.equal(el('panel-title').textContent,'1. seria');
     assert(el('competition-rows').children.some(tr=>tr.className==='player'&&tr.children[1].textContent.includes('Awans')));
     next();
@@ -279,6 +293,7 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     finishCpu();
     assert.equal(run('competition.history.length'), index + 1);
     assert.match(el('final-result').textContent,/Wygrywasz o .* pkt/);
+    openClassification();
     assert.equal(el('panel').open,true);
     click('round-podium');
     if(mode==='cup') assert(run('podiumActor(ceremony.medallists[0],0).appearance.yellowBib'));
@@ -319,6 +334,8 @@ run('complete(30,true)');
 assert.equal(run('competition.next'), 'event');
 assert.equal(run('competition.history[0].result.some(row=>row.bib===0)'), false);
 assert(el('competition-note').textContent.includes('Brak awansu'));
+assert.equal(el('panel').open,false);
+openClassification();
 assert.equal(el('panel').open,true);
 next();
 assert.equal(run('activeHill.id'), 'garmisch');

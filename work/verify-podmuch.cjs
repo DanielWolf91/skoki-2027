@@ -574,7 +574,9 @@ assert.equal(completed.points,Math.round((completed.distancePoints+completed.sty
 for(const code of ['AUT','NOR','SLO','GER','SUI']) assert(el('judges').innerHTML.includes('data-flag="'+code+'"'));
 assert.equal((el('judges').innerHTML.match(/tv-judge excluded/g)||[]).length,2);
 assert.equal(el('result-flag').dataset.flag,'POL');
-assert.equal(el('stage').dataset.broadcast,'record-replay');
+assert.equal(el('stage').dataset.broadcast,'result');
+assert.equal(el('result').hidden,false);
+assert.equal(el('watch-record-replay').hidden,false);
 assert.equal(el('watch-replay').hidden,false);
 assert(vm.runInContext("recordFaces.length>12&&Math.abs(distanceAtX(xAtDistance(best))-best)<.001",context));
 const savedResult=el('distance').textContent;
@@ -597,6 +599,7 @@ assert(vm.runInContext(`(() => {
   return fallen.landing==='Upadek'&&$('record-notice').hidden&&reached(first)&&reached(second);
 })()`,context),'Trening prowadzi na Lidera także bez rekordu i po upadku');
 vm.runInContext('best=0;run(0,true,true)',context);
+el('watch-record-replay').events.click();
 assert.equal(el('replay-title').textContent,'Powtórka rekordu');
 assert.equal(el('replay-close').textContent,'Pomiń powtórkę');
 assert(el('replay-phase').textContent.includes(el('speed').textContent));

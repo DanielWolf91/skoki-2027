@@ -514,7 +514,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </div>
     <div class="tv-final-result" id="final-result" hidden></div>
     <div class="competition-note" id="competition-note" hidden></div>
-    <div class="tv-result-actions"><p id="feedback"></p><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
+    <div class="tv-result-actions"><p id="feedback"></p><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
   </section>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
     <div class="replay-heading"><strong id="replay-title">Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
@@ -7080,6 +7080,7 @@ function finish() {
   $('takeoff-result').hidden=true;
   $('touch').hidden=true;
   $('watch-replay').hidden=!recording;
+  $('watch-record-replay').hidden=!(isBest&&recording&&recordReplayClips(recording.frames));
   $('result').hidden=false;
   updateEventScreens(s);
   updateCompetitionResult(s);
@@ -7096,8 +7097,6 @@ function finish() {
     const leader=training||table?.some(row=>row.bib===competition.active.bib&&row.place===1);
     afterJump=exitSequence(s,Boolean(leader),training);
   }
-  if(isBest&&openReplay(true)) return;
-  if(competitionRoundComplete()) showCompetitionTable();
 }
 const exitWalkingSpeed=1.68;
 function exitSequence(actor,leader,trainingPodium=false) {
@@ -7891,10 +7890,11 @@ function showCareerTeamTable(event) {
       ${rows.map(row=>`<tr${row.human?' class="player"':''}><td>${row.place}.</td><td>${row.name}
         ${!event.result&&row.advanced?' · awans':''}</td><td>${num(row.points)}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="round-results-actions"><button class="primary" id="round-continue">${nextRoundLabel()}</button></div>`,'round-results');
+    <div class="round-results-actions"><button id="round-details">Szczegóły skoku</button><button class="primary" id="round-continue">${nextRoundLabel()}</button></div>`,'round-results');
   $('team-round-summary').textContent=event.hill.name+' · '+$('competition-note').textContent;
   $('team-round-jumps').textContent='Skoki Polski w tej serii · '+teammates;
   if(careerAttempt.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
+  $('round-details').addEventListener('click',()=>$('panel').close());
   $('round-continue').addEventListener('click',e=>{$('panel').close();advanceCompetition(e?.timeStamp??null);});
   $('competition-scroll').focus();
 }
@@ -8263,8 +8263,8 @@ function closeReplay() {
   showSpeed(s);
   cameraReset=true;
   updateConditions();
-  if((record||returnToTable)&&competitionRoundComplete()) showCompetitionTable();
-  else $(record?'again':'watch-replay').focus?.();
+  if(returnToTable&&competitionRoundComplete()) showCompetitionTable();
+  else $(record?'watch-record-replay':'watch-replay').focus?.();
 }
 function seekReplay(time) {
   if(!replay) return;
@@ -11758,6 +11758,7 @@ for(const id of ['start','again']) $(id).addEventListener('click',e=>{
   document.activeElement?.blur();action('telemark',e?.timeStamp??null);
 });
 $('watch-replay').addEventListener('click',()=>openReplay());
+$('watch-record-replay').addEventListener('click',()=>openReplay(true));
 $('cpu-skip').addEventListener('click',()=>skipCpuJump());
 $('cpu-close').addEventListener('click',()=>skipCpuJump(true));
 $('cpu-table').addEventListener('click',showCompetitionTable);
