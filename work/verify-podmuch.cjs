@@ -10,7 +10,7 @@ const elements = new Map();
 const gradient = {addColorStop(){}};
 const snowLines=[];
 const draw = new Proxy({}, {get:(_, key)=>key.startsWith('create')?()=>gradient:()=>{}});
-const document = {activeElement:null,querySelector:()=>document.getElementById('stage'),createElement:()=>({dataset:{},style:{},setAttribute(){},addEventListener(){},getContext:()=>null}),getElementById(id){
+const document = {activeElement:null,querySelector:()=>document.getElementById('stage'),createElement:()=>({setAttribute(){},addEventListener(){},getContext:()=>null}),getElementById(id){
   if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>id==='snow-screen'?{
     clearRect(){snowLines.length=0;},beginPath(){},moveTo(x,y){snowLines.push([x,y]);},lineTo(){},stroke(){},setTransform(){}
   }:draw,style:{},dataset:{},events:{},attrs:{},setAttribute(key,value){this.attrs[key]=String(value);},classList:{toggle(){}},addEventListener(event,listener){this.events[event]=listener;},showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},append(){},focus(){},setPointerCapture(id){this.captured=id;}});
@@ -22,25 +22,21 @@ const context = vm.createContext({document,window:{addEventListener:(name,callba
   removeEventListener:name=>delete events[name]},localStorage:{getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)},
   requestAnimationFrame(){},HTMLButtonElement:class {},devicePixelRatio:1,performance,setTimeout,clearTimeout,console});
 vm.runInContext(script,context);
-const meterFade=vm.runInContext(`
+const meterMarks=vm.runInContext(`
   (() => {
-    const marker=meterMarkers.find(row=>row.kind==='k');
-    const actor={x:marker.x,y:marker.y,z:0};
-    const view={eye:[marker.x,marker.y,-40],right:[1,0,0],up:[0,1,0],forward:[0,0,1],
-      focal:400,centerX:width/2,centerY:height/2};
-    placeMeterLabels(actor,view,true,false);
-    const position=marker.node.style.transform;
-    placeMeterLabels({...actor,z:8},view,true,false);
-    const stable=marker.node.style.transform===position;
-    const levels=[30,20,10,0].map(offset=>{
-      placeMeterLabels(actor,{...view,centerX:marker.half+offset},true,false);
-      return Number(marker.node.style.opacity);
-    });
-    return {stable,levels};
+    const x=xAtDistance(activeHill.k),sprigs=[],boards=[];
+    snowSprigRow(x,'#396449',sprigs);
+    bandDistanceBoard(x,'K '+activeHill.k,'#9b4339',boards);
+    return {
+      distance:distanceAtX(x),
+      sprigs:sprigs.length>0&&sprigs.every(({list})=>list.every(([x,y,z])=>y-terrain(x)<.10&&Math.abs(z)<landingWidth(x))),
+      boards:boards.length>0&&boards.every(({list})=>list.every(([, ,z])=>Math.abs(z)>landingWidth(x)))&&
+        [-1,1].every(side=>boards.some(({list,color})=>color==='#f8fbff'&&side*list[0][2]>0))
+    };
   })()
 `,context);
-assert(meterFade.stable);
-assert.deepEqual(Array.from(meterFade.levels),[1,1,.5,0]);
+assert.equal(meterMarks.distance,125);
+assert(meterMarks.sprigs&&meterMarks.boards);
 const scenarios=vm.runInContext(`
 function steerFlight() {
   if(s.state!=='flight') return;

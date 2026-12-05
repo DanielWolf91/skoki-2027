@@ -100,8 +100,8 @@ const cloth=parts.find(part=>part.material.name.startsWith('Kombinezon')).materi
 const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
 cloth.onBeforeCompile(shader);
 const elements=new Map();
-const document={activeElement:null,querySelector:()=>null,createElement:()=>({dataset:{},style:{},setAttribute(){},getContext:()=>null}),getElementById(id){
-  if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>({setTransform(){}}),style:{},dataset:{},classList:{toggle(){}},addEventListener(){},append(){}});
+const document={activeElement:null,querySelector:()=>null,createElement:()=>({setAttribute(){},getContext:()=>null}),getElementById(id){
+  if(!elements.has(id)) elements.set(id,{clientWidth:1280,clientHeight:800,getContext:()=>({setTransform(){}}),style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});
   return elements.get(id);
 }};
 const mountainRelief=built.match(/window\.PodmuchMountainRelief="([a-zA-Z0-9+/=]+)";/)[1];

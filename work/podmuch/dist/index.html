@@ -50,14 +50,6 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #snow-screen{pointer-events:none}#hud[data-phase="waiting"]{background:none;border:none;backdrop-filter:none;text-shadow:0 1px 5px #071620,0 1px 10px #071620}#hud[data-phase="waiting"] .phase,#hud[data-phase="inrun"]{display:none}.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.result-actions button{padding-inline:7px}
 #hud[data-phase="flight"]{width:min(252px,calc(100% - 32px));padding:7px 11px 8px;border-radius:18px;background:#102b35df}#hud[data-phase="flight"] .phase{font-size:.81rem}#hud[data-phase="flight"] .reset{font-size:.68rem;border-radius:12px;padding:2px 7px}#hud[data-phase="flight"] #instruction{display:none}
 #hud[data-cue="glide"] .phase{color:#b3ffda}
-#hill-meter-labels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.hill-meter-label{position:absolute;top:0;left:0;opacity:0;transition:opacity 180ms linear;color:#f5fbff;background:#152d40;border:1px solid #9ab8cd99;border-radius:4px;
-  padding:2px 6px;font:750 12px/1.12 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 5px #05131e66}
-.hill-meter-label[data-kind="k"]{background:#9e4034;border-color:#ffc2ac}
-.hill-meter-label[data-kind="hs"]{background:#12627b;border-color:#9be5f5}
-.hill-meter-label[data-kind="p"]{background:#2b5989;border-color:#a9c9e8}
-.hill-meter-label[data-kind="record"]{background:#166448;border-color:#8de7bb}
-body:has(#panel[open]) #hill-meter-labels{visibility:hidden}
 .flight-arc{position:absolute;left:0;top:0;z-index:1;pointer-events:none;opacity:0;transition:opacity 140ms ease-out}
 .flight-arc[data-side]{opacity:1}.flight-arc svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 4px #071722a8)}
 .flight-arc[data-phase="inrun"]{left:50%;top:auto;bottom:max(64px,calc(56px + env(safe-area-inset-bottom)));transform:translateX(-50%)}
@@ -281,7 +273,6 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 <body>
 <main class="game" aria-label="SKOKI 2027, skoki narciarskie">
   <canvas id="scene" aria-label="Trójwymiarowa skocznia narciarska"></canvas><div class="shade"></div><canvas id="snow-screen" aria-hidden="true" hidden></canvas>
-  <div id="hill-meter-labels" aria-hidden="true" hidden></div>
   <header class="top" id="game-header" hidden>
     <div class="brand"><span class="mark" aria-hidden="true">◢</span>SKOKI 2027</div>
     <div class="location"><span id="hill-name">Wielka Krokiew</span><small id="hill-details">K125 / HS140</small></div>
@@ -788,7 +779,6 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearRecordNotice();
   cpuShow=ceremony=null;
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
-  $('hill-meter-labels').hidden=true;
   broadcastMode(null);
   $('replay-panel').hidden=true;
   $('career-review-controls').hidden=true;
@@ -3714,108 +3704,76 @@ const peaks=Array.from({length:51},(_,i)=>.3+Math.sin(i*.59)*.045+random()*.1+(i
 let worldFaces=[],worldLamps=[];
 const recordFaces=[];
 const leadFaces=[];
-let leadDistance=null,leadDash=null;
-const meterMarkers=[];
-let recordMarker=null;
-function drawHillLine(x,color,into,dash=null,stroke=.46) {
-  const w=landingWidth(x),a=Math.max(0,x-stroke/2),b=x+stroke/2;
-  const yA=terrain(a)+.091,yB=terrain(b)+.091;
-  for(let i=dash??0;i<26;i+=dash===null?1:2) {
-    const left=mix(-w,w,i/26),right=mix(-w,w,(i+1)/26);
-    face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into);
+let leadDistance=null;
+function snowSprigRow(x,color,into,scale=1) {
+  const size=hillWidth*scale,edge=landingWidth(x)-.85*hillWidth;
+  const count=Math.max(2,Math.round(edge*2/(2.15*hillWidth)));
+  for(let i=0;i<=count;i++) {
+    const z=mix(-edge,edge,i/count);
+    const at=(dx,dz,layer=0)=>[x+dx*size,terrain(x+dx*size)+.051+layer*.006,z+dz*size];
+    face([at(.22,-.04),at(.57,-.035),at(.57,.035),at(.22,.04)],'#566845',into);
+    face([at(-.52,0),at(-.10,-.23),at(-.10,.23)],color,into);
+    face([at(-.34,0,1),at(.15,-.34,1),at(.15,.34,1)],color,into);
+    face([at(-.14,0,2),at(.41,-.43,2),at(.41,.43,2)],color,into);
   }
 }
-function createMeterMarker(distance,kind,label) {
-  const x=xAtDistance(distance);
-  const node=document.createElement('span');
-  node.className='hill-meter-label';
-  node.dataset.kind=kind;
-  node.textContent=label;
-  $('hill-meter-labels').append(node);
-  return {x,y:terrain(x)+(kind==='distance'?1.88:2.45)*hillWidth,z:landingWidth(x)+1.15,
-    distance,kind,node,half:(label.length*7+14)/2};
+function bandDistanceBoard(x,label,ink,into) {
+  const size=Math.min(.155,3.8/(6*label.length))*hillWidth,half=(label.length*6*size+.38*hillWidth)/2;
+  const base=terrain(x),bottom=Math.max(.56,.60*hillHeight)+(label.startsWith('R ')?hillWidth*.48:0);
+  const top=bottom+size*7+.32*hillWidth;
+  for(const side of [-1,1]) {
+    const across=.42,along=Math.sqrt(1-across*across),z=side*(landingWidth(x)+half*across+.26*hillWidth);
+    const horizontal=[-side*along,across],normal=[-across,-side*along];
+    const point=(u,y,v)=>[x+horizontal[0]*u+normal[0]*v,base+y,z+horizontal[1]*u+normal[1]*v];
+    const thickness=.065*hillWidth;
+    box(x-.06*hillWidth,base-.12,z-.06*hillWidth,.12*hillWidth,bottom+.12,.12*hillWidth,steel,into);
+    face([point(-half,top,-thickness),point(half,top,-thickness),point(half,top,thickness),point(-half,top,thickness)],'#dce8ee',into);
+    for(const direction of [-1,1]) {
+      const depth=direction*thickness;
+      const start=into.length;
+      face([point(-half,bottom,depth),point(half,bottom,depth),point(half,top,depth),point(-half,top,depth)],ink,into);
+      letters(label,point(0,top-.16*hillWidth,depth+direction*.012),horizontal.map(value=>value*direction),size,'#f8fbff',into);
+      // The Canvas painter needs to treat lettering and the face as one surface.
+      const bandFace={center:point(0,(bottom+top)/2,depth),normal:[normal[0]*direction,0,normal[1]*direction]};
+      for(let i=start;i<into.length;i++) into[i].bandFace=bandFace;
+    }
+  }
 }
 function buildHillMeterMarkers(hill) {
-  $('hill-meter-labels').textContent='';
-  meterMarkers.length=0;
-  recordMarker=null;
-  const keyMarks=[[hill.k,'k','K','#b54f48'],[hill.hs,'hs','HS','#2b809e']];
-  if(hill.p) keyMarks.push([hill.p,'p','P','#4a779e']);
-  for(const [distance,kind,title,ink] of keyMarks) {
-    meterMarkers.push(createMeterMarker(distance,kind,title+' '+distance));
-    drawHillLine(xAtDistance(distance),ink,worldFaces,null,.32);
+  const keyMarks=[[hill.k,'K','#9b4339'],[hill.hs,'HS','#225d7e']];
+  if(hill.p) keyMarks.push([hill.p,'P','#375f88']);
+  for(const [distance,name,ink] of keyMarks) {
+    const x=xAtDistance(distance);
+    bandDistanceBoard(x,name+' '+distance,ink,worldFaces);
+    snowSprigRow(x,'#396449',worldFaces,1.12);
   }
   const gap=hill.hs>=180?10:5;
-  for(let d=Math.ceil(hill.k*.58/gap)*gap;d<=hill.hs+gap*2;d+=gap) {
-    if(keyMarks.every(([mark])=>Math.abs(mark-d)>1.5)) {
-      meterMarkers.push(createMeterMarker(d,'distance',String(d)));
-      drawHillLine(xAtDistance(d),'#7a97ac',worldFaces,0,.19);
+  for(let distance=Math.ceil(hill.k*.58/gap)*gap;distance<=hill.hs+gap*2;distance+=gap) {
+    if(keyMarks.every(([mark])=>Math.abs(mark-distance)>3)) {
+      const x=xAtDistance(distance);
+      bandDistanceBoard(x,String(distance),'#253d51',worldFaces);
+      snowSprigRow(x,'#4e725b',worldFaces);
     }
-  }
-}
-const meterLabelOffsets={record:-35,k:-18,hs:5,p:5,distance:0};
-function placeMeterLabels(actor,view,visible,panoramic) {
-  const layer=$('hill-meter-labels');
-  if(layer.hidden===visible) layer.hidden=!visible;
-  if(!visible) return;
-  const {eye,right,up,forward,focal,centerX,centerY}=view;
-  const placed=[];
-  const skier=[actor.x-eye[0],actor.y-eye[1],actor.z-eye[2]],skierDepth=dot(skier,forward);
-  if(skierDepth>.75) {
-    const scale=focal/skierDepth;
-    placed.push({x:centerX+scale*dot(skier,right),y:centerY-scale*dot(skier,up),
-      half:clamp(scale*1.35,12,42),vertical:clamp(scale*1.40,13,44)});
-  }
-  const lateral=clamp((width/height-.44)/1.30,.23,.88);
-  const spacing=(activeHill.hs>=180?10:5)*(panoramic||width<650&&activeHill.hs>=90?2:1);
-  for(const {x,y,z,distance,kind,node,half} of recordMarker?[recordMarker,...meterMarkers]:meterMarkers) {
-    const ordinary=kind==='distance';
-    const offset=[x-eye[0],y-eye[1],z*lateral-eye[2]],depth=dot(offset,forward);
-    if(depth<=.75||ordinary&&distance%spacing!==0) {node.style.opacity='0';continue;}
-    const atX=centerX+focal*dot(offset,right)/depth;
-    const atY=centerY-focal*dot(offset,up)/depth+meterLabelOffsets[kind];
-    const edge=Math.min(atX-half,width-atX-half,atY-13,height-atY-15);
-    const reach=activeHill.hs*.72+15-Math.abs(x-actor.x);
-    let opacity=smooth(0,20,edge)*smooth(0,15,reach)*smooth(.75,2,depth);
-    if(ordinary) for(const box of placed) {
-      const clearance=Math.max(Math.abs(atX-box.x)-half-box.half,Math.abs(atY-box.y)-box.vertical-9);
-      opacity*=smooth(-5,7,clearance);
-    }
-    if(edge>-20) placed.push({x:atX,y:atY,half,vertical:9});
-    node.style.opacity=opacity.toFixed(2);
-    if(opacity>0) node.style.transform=`translate3d(${atX.toFixed(1)}px,${atY.toFixed(1)}px,0) translate(-50%,-50%)`;
   }
 }
 function drawLeadLine(actor,into) {
   if(actor.windTarget?.leader===undefined) return;
   const distance=targetDistance(actor);
   if(!Number.isFinite(distance)||distance>distanceAt.at(-1)) return;
-  const dash=Math.abs(distance-best)<.5?1:null;
-  if(distance!==leadDistance||dash!==leadDash) {
+  if(distance!==leadDistance) {
     leadDistance=distance;
-    leadDash=dash;
     leadFaces.length=0;
-    drawHillLine(xAtDistance(distance),'#1184e9',leadFaces,dash);
+    if(Math.abs(distance-best)>=.5) snowSprigRow(xAtDistance(distance),'#32848d',leadFaces,1.14);
   }
   into.push(...leadFaces);
 }
 function updateRecordLine() {
   leadDistance=null;
   recordFaces.length=0;
-  recordMarker?.node.remove?.();
-  recordMarker=null;
   if(best<=0||best>distanceAt.at(-1)) return;
-  recordMarker=createMeterMarker(best,'record','R '+num(best));
-  const x=xAtDistance(best),w=landingWidth(x);
-  drawHillLine(x,'#13a85b',recordFaces,0);
-  const sign=['#4ba674','#17724a','#125c40'];
-  for(const side of [-1,1]) {
-    const z=side*(w+.44),y=terrain(x);
-    box(x-.06,y,z-.062,.12,1.31,.124,sign,recordFaces);
-    box(x-.07,y+1.03,z-.34,.14,.54,.68,sign,recordFaces);
-    letters('R',[x-.086,y+1.47,z],[0,1],.050,'#ffffff',recordFaces);
-    letters('R',[x+.086,y+1.47,z],[0,-1],.050,'#ffffff',recordFaces);
-  }
+  const x=xAtDistance(best);
+  snowSprigRow(x,'#318254',recordFaces,1.24);
+  bandDistanceBoard(x,'R '+num(best),'#236442',recordFaces);
 }
 function spruceGlyph(letter) {
   if(letter==='Ł') return [0,0,16,16,18,20,24,16,31,0];
@@ -5602,8 +5560,6 @@ function render(elapsed,blend=1,visualTime=0) {
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
-  placeMeterLabels(actor,viewFrame,!outfitPreview&&!ceremony&&!panorama&&!cameraPreview&&
-    (actor.state==='flight'||actor.state==='outrun'),fixedView(view)&&!cpuShow);
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
   else hideFlightArc();
   const podium=[];
@@ -5635,7 +5591,8 @@ function render(elapsed,blend=1,visualTime=0) {
     }
   }
   const polygons=[];
-  for(const [index,{list,color}] of [...worldFaces,...model].entries()) {
+  for(const [index,{list,color,bandFace}] of [...worldFaces,...model].entries()) {
+    if(bandFace&&dot(subtract(eye,bandFace.center),bandFace.normal)<=0) continue;
     const projected=list.map(p=>{const v=p.map((n,i)=>n-eye[i]);return [dot(v,right),dot(v,up),dot(v,forward)];});
     const near=.35;
     if(projected.every(p=>p[2]<near)) continue;
@@ -5647,7 +5604,8 @@ function render(elapsed,blend=1,visualTime=0) {
     }
     const screen=clip.map(([x,y,z])=>[centerX+focal*x/z,centerY-focal*y/z]);
     if(screen.every(p=>p[0]<0)||screen.every(p=>p[0]>width)||screen.every(p=>p[1]<0)||screen.every(p=>p[1]>height)) continue;
-    const depth=clip.reduce((sum,p)=>sum+p[2],0)/clip.length;
+    const depth=bandFace?dot(subtract(bandFace.center,eye),forward)-(color==='#f8fbff'?.002:0):
+      clip.reduce((sum,p)=>sum+p[2],0)/clip.length;
     // The canvas painter sorts whole faces, including snow tiles larger than the stage.
     const foreground=actor.ceremony&&(index>=worldFaces.length||index>=podiumStageStart&&index<podiumStageEnd);
     polygons.push({screen,color,depth,foreground:Number(foreground)});
