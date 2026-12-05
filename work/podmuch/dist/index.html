@@ -1089,6 +1089,9 @@ function steerWithMouse(dy) {
 function landingQuality(lead) {
   return smooth(.045,telemarkLate,lead)*(1-smooth(telemarkEarly,.47,lead));
 }
+function landingPreparation(actor) {
+  return actor.landingTime==null?0:smooth(0,.22,actor.tick-actor.landingTime);
+}
 const minLandingReadiness=style=>style==='both'?.36:.43;
 const landingSetupTime=style=>style==='both'?.065:0;
 function resolveLanding(lead,style,closing,pitchError) {
@@ -1191,11 +1194,12 @@ function simulate(stepSize) {
     const lean=(s.pitch-balance.center)/balance.half;
     const efficientLean=1-smooth(.25,1.5,Math.abs(lean+.35));
     const postureLift=1+skiWeight*(.017*efficientLean-.059*smooth(.0,1.35,lean));
+    const preparing=landingPreparation(s);
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift;
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight);
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*mix(1,.58,preparing);
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*mix(1,1.36,preparing);
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
     s.vz+=(s.windSide-s.vz)*.48*dt;
@@ -2601,7 +2605,7 @@ function updateHUD() {
     const error=s.pitch-center;
     const cue=age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
-    const hint=s.landingTime!==null?'Lądowanie przygotowane':age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
+    const hint=s.landingTime!==null?(s.landingStyle==='both'?'Przygotowanie obunóż':'Przygotowanie telemarku'):age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
       error>half?'Złóż sylwetkę ↓':error< -half?'Unieś sylwetkę ↑':'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
@@ -4734,8 +4738,7 @@ function inrunTuck(technique) {
   return pose;
 }
 function preparedLandingPose(actor) {
-  const lead=actor.landingTime==null?0:actor.tick-actor.landingTime;
-  const stride=actor.landingStyle==='both'?0:.27*smooth(0,.19,lead)*(1-smooth(.44,.65,lead));
+  const stride=actor.landingStyle==='both'?0:.27*landingPreparation(actor);
   return {...poses.approach,stride};
 }
 function airPose(actor,technique) {
@@ -4762,7 +4765,7 @@ function airPose(actor,technique) {
   air.elbow[2]+=armsWidth*.8;
   air.hand[2]+=armsWidth;
   air.spread=radians(initialV+steadyV+(technique?.flightV??0)*.5*styleWeight);
-  const prepare=1-smooth(.015,.70,actor.landCountdown??Infinity);
+  const prepare=Math.max(landingPreparation(actor),1-smooth(.015,.70,actor.landCountdown??Infinity));
   const slopeAngle=Math.atan(slope(terrain,actor.x));
   // Angle of attack uses the direction of motion relative to the air.
   const relativePath=Math.atan2(actor.vy,actor.vx+actor.wind+gust);

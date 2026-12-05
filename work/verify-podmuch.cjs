@@ -137,6 +137,25 @@ assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
 assert.match(landingResults[2].feedback,/Za wczesne lądowanie/);
 assert.match(landingResults[3].feedback,/Za późne lądowanie/);
 assert.match(landingResults[4].feedback,/Brak reakcji/);
+assert(vm.runInContext(`(() => {
+  function jump(earlyTelemark) {
+    init(0);conditions.weather='clear';start();action();
+    while(s.state==='inrun') {
+      if(secondsToLip(s)<=step&&s.takeoffX===undefined) action();
+      simulate(step);
+    }
+    while(s.state==='flight'&&s.tick-s.flightStart<1.10) {steerFlight();simulate(step);}
+    if(earlyTelemark) action('telemark');
+    for(let i=0;i<Math.round(.12/step);i++) {steerFlight();simulate(step);}
+    const {stride}=airPose(s);
+    const inAir=s.state==='flight'&&s.y>terrain(s.x);
+    while(s.state==='flight') {steerFlight();simulate(step);}
+    return {stride,inAir,distance:s.distance,touchdown:s.tick,landing:s.landing};
+  }
+  const normal=jump(false),early=jump(true);
+  return early.inAir&&early.stride>.06&&normal.stride===0&&early.touchdown<normal.touchdown-.25&&
+    early.distance<normal.distance-5&&early.landing!=='Telemark';
+})()`,context),'Wczesny telemark od razu zmienia pozycję i skraca lot, a wynik nadal zależy od kontaktu');
 assert(vm.runInContext(`
   resolveLanding(null,'telemark',15,4).outcome==='Upadek'
     &&resolveLanding(.28,'telemark',13.5,4).outcome==='Telemark'
