@@ -130,7 +130,7 @@ const landingResults=vm.runInContext(`(() => {
     run(0,true,input,undefined,undefined,countdown);
     return {outcome:s.landing,lead:s.landingLead,style:s.stylePoints,feedback:$('feedback').textContent};
   };
-  return [jump(true,.30),jump(true,.65),jump(true,.025),jump(false)];
+  return [jump(true,.30),jump(true,.40),jump(true,.10),jump(false)];
 })()`,context);
 assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Podparcie','Podparcie','Podparcie']);
 assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
@@ -139,7 +139,10 @@ assert.match(landingResults[2].feedback,/Za późne lądowanie/);
 assert.match(landingResults[3].feedback,/Brak reakcji/);
 assert(vm.runInContext(`
   resolveLanding(null,'telemark',15,4).outcome==='Upadek'
-    &&resolveLanding(.28,'telemark',15,4).outcome==='Telemark'
+    &&resolveLanding(.28,'telemark',13.5,4).outcome==='Telemark'
+    &&resolveLanding(.28,'telemark',15,4).outcome==='Podparcie'
+    &&resolveLanding(.28,'telemark',9,13).outcome==='Podparcie'
+    &&resolveLanding(.20,'both',9,13).outcome==='Lądowanie obunóż'
     &&resolveLanding(.28,'telemark',18,4).outcome==='Upadek'
 `,context),'Amortyzacja i siła kontaktu powinny wpływać na wynik lądowania');
 const lateJumps=vm.runInContext(`[.009,.045,.085,.115,.15].map(delay=>run(0,false,true,undefined,delay))`,context);
@@ -167,9 +170,9 @@ assert(vm.runInContext(`
     landing:'Telemark',landingQuality:landingQuality(lead)}).points;
   const balance=flightBalance({tick:2,flightStart:0,vx:25});
   glideError(balance.center,balance)===0&&glideError(balance.center+balance.half+.5,balance)<.07
-    &&glideError(openFlightPitch,balance)>.8&&landingQuality(.36)===1
+    &&glideError(openFlightPitch,balance)>.8&&landingQuality(.27)===1
     &&landingQuality(.03)===0&&landingQuality(.65)===0
-    &&grade(.3)>grade(.09)&&grade(.3)>grade(.51);
+    &&grade(.27)>grade(.16)&&grade(.27)>grade(.37);
 `,context),'Łagodna korekta w centrum skali i stopniowane noty za telemark');
 assert(vm.runInContext(`
 init(0);start();action();

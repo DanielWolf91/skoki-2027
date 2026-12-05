@@ -80,6 +80,15 @@ assert.equal(run("targetDistance({wind:0,windTarget:{leader:117,previous:0}},zak
 assert.equal(run("targetDistance({wind:0,windTarget:{leader:240,previous:123}},zakopane)"),125.5);
 assert.equal(run("targetDistance({wind:0,windTarget:{record:139}},zakopane)"),139.5);
 assert(run("targetDistance({wind:1,windTarget:{leader:117,previous:0}})>targetDistance({wind:-1,windTarget:{leader:117,previous:0}})"));
+run(`(() => {
+  const field=onlineFinalField({round:2,event:1,you:'b',index:1,order:['a','b','c'],
+    players:['a','b','c'].map(id=>({id,profile:{name:id}})),
+    results:[{player:'a',round:2,points:333},{event:1,player:'a',round:1,points:120},
+      {event:1,player:'a',round:2,points:112.6},{event:1,player:'b',round:1,points:123},
+      {event:1,player:'c',round:1,points:125}]});
+  showFinalResult($('final-result'),{finalField:field,points:111});
+})()`);
+assert.equal(el('final-result').textContent,'Obejmujesz prowadzenie o 1,4 pkt · Z 2. na 1. miejsce · Został 1 skok');
 assert(run(`(() => {
   const faces=[];
   drawLeadLine({wind:0,windTarget:{record:130}},faces);
@@ -263,10 +272,13 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     assert.equal(el('panel-title').textContent,'1. seria');
     assert(el('competition-rows').children.some(tr=>tr.className==='player'&&tr.children[1].textContent.includes('Awans')));
     next();
-    if(mode==='cup') finishCpu();
+    finishCpu();
+    assert.match(el('start-final-leader').textContent,/^Lider:/);
+    assert.match(el('wind-target-value').textContent,/^≈ .* m$/);
     run('complete(activeHill.hs+20)');
-    if(mode==='cup') finishCpu();
+    finishCpu();
     assert.equal(run('competition.history.length'), index + 1);
+    assert.match(el('final-result').textContent,/Wygrywasz o .* pkt/);
     assert.equal(el('panel').open,true);
     click('round-podium');
     if(mode==='cup') assert(run('podiumActor(ceremony.medallists[0],0).appearance.yellowBib'));

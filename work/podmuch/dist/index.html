@@ -220,6 +220,9 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   .game[data-touch-controls][data-metrics="compact"] .speed-cell[data-locked] .metrics-label{text-align:left}
 }
 .tv-result-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tv-id .tv-final-leader{color:var(--tv-mint);font-weight:750}
+.tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
+.tv-final-finish{position:absolute;z-index:2;bottom:max(66px,calc(env(safe-area-inset-bottom) + 52px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);border-left:4px solid #65dfc4;border-radius:8px;background:#08333b;color:#eafff6;box-shadow:0 9px 32px #08273258;pointer-events:none}
 #result-speed{white-space:nowrap;font-size:clamp(.79rem,2.4vw,1.08rem)}
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
 #round-player-breakdown{color:#bde5e3}
@@ -298,7 +301,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <div class="record-notice-card" id="record-notice" hidden><strong>Nowy rekord skoczni!</strong><span id="record-notice-distance"></span></div>
   </div>
   <section class="broadcast-start" id="broadcast-start" aria-label="Informacje przed startem" hidden>
-    <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p></div>
+    <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p><p class="tv-final-leader" id="start-final-leader" hidden></p></div>
     <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div></div>
   </section>
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
@@ -330,12 +333,14 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </div></section>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
+  <div class="tv-final-result tv-final-finish" id="final-finish" role="status" hidden></div>
   <section class="broadcast-result" id="result" aria-label="Wynik skoku" hidden>
     <div class="tv-result-head"><div class="tv-name"><span class="flag" id="result-flag" aria-hidden="true"></span><small id="result-country"></small><strong id="result-athlete"></strong></div><div class="tv-result-meta"><span id="landing"></span><span>Wybicie <b id="timing"></b></span></div></div>
     <div class="tv-result-summary">
       <div class="tv-judging"><h2>Noty sędziowskie</h2><ul class="tv-judges" id="judges"></ul><p class="tv-style">Skrajne noty odrzucone · Styl <b id="style-points"></b></p><p class="tv-components" id="score-breakdown"></p></div>
       <div class="tv-result-totals"><div class="tv-total"><span>Odległość</span><strong id="distance"></strong></div><div class="tv-total"><span>Punkty</span><strong id="points"></strong></div><div class="tv-total"><span>Prędkość na progu</span><strong id="result-speed"></strong></div></div>
     </div>
+    <div class="tv-final-result" id="final-result" hidden></div>
     <div class="competition-note" id="competition-note" hidden></div>
     <div class="tv-result-actions"><p id="feedback"></p><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
   </section>
@@ -697,15 +702,43 @@ function updateWind(actor=s) {
   updateWindTarget(actor);
 }
 const referenceStylePoints=57;
+function finalField(previous,earlier,rivals,remaining) {
+  return {previous,rivals:rankScores(rivals),remaining,
+    startPlace:earlier.length?1+earlier.filter(row=>row.points>previous).length:null};
+}
+function contestFinalField(active) {
+  const {events,index,jumps,order}=competition,event=events[index];
+  if(event.team) return null;
+  const earlier=finalStartScores(event).filter(row=>event.finalists.some(entry=>entry.bib===row.bib));
+  const previous=new Map(earlier.map(row=>[row.bib,row.points]));
+  const rivals=[...jumps.values()].filter(row=>row.bib!==active&&previous.has(row.bib))
+    .map(row=>({...row,points:tenth(row.points+previous.get(row.bib))}));
+  const remaining=Math.max(0,(order?.length??event.finalists.length)-jumps.size-1);
+  return finalField(previous.get(active)??0,earlier,rivals,remaining);
+}
+function onlineFinalField(room) {
+  if(room.round!==2) return null;
+  const scores=room.results.filter(row=>(row.event??0)===(room.event??0)&&row.round>0&&!row.missed);
+  const first=new Map(scores.filter(row=>row.round===1).map(row=>[row.player,row.points]));
+  const second=new Map(scores.filter(row=>row.round===2).map(row=>[row.player,row.points]));
+  const earlier=[...first.values()].map(points=>({points}));
+  const rivals=room.order.slice(0,room.index).filter(id=>first.has(id)||second.has(id))
+    .map(id=>({bib:id,name:room.players.find(player=>player.id===id).profile.name,
+      points:tenth((first.get(id)??0)+(second.get(id)??0))}));
+  return finalField(first.get(room.you)??0,first.has(room.you)?earlier:[],rivals,room.order.length-room.index-1);
+}
+function finalLead(field) {
+  const leader=field?.rivals[0];
+  return leader?{leader:leader.points,previous:field.previous}:null;
+}
 function leadTargetReference(active=competition?.active.bib) {
   if(!competition||competition.stage==='trial') return best?{record:best}:null;
   const {stage,index,events,jumps}=competition,event=events[index];
   if(event.team) return null;
+  if(stage==='final') return finalLead(contestFinalField(active));
   const rivals=[...jumps.values()].filter(row=>row.bib!==active);
   if(!rivals.length) return null;
-  if(stage!=='final') return {leader:Math.max(...rivals.map(row=>row.points)),previous:0};
-  const previous=new Map(finalStartScores(event).map(row=>[row.bib,row.points]));
-  return {leader:Math.max(...rivals.map(row=>tenth(row.points+previous.get(row.bib)))),previous:previous.get(active)};
+  return {leader:Math.max(...rivals.map(row=>row.points)),previous:0};
 }
 function targetDistance(actor,hill=activeHill) {
   const target=actor.windTarget;
@@ -725,7 +758,7 @@ function updateWindTarget(actor) {
   if(distance===null) return;
   const record=actor.windTarget.record!==undefined;
   const label=record?'Do rekordu':'Do prowadzenia';
-  const value=`${num(distance)} m`;
+  const value=`${actor.finalField?'≈ ':''}${num(distance)} m`;
   if($('wind-target-label').textContent!==label) {
     $('wind-target-label').textContent=label;
     target.title=record?'Odległość potrzebna do pobicia rekordu skoczni':
@@ -793,6 +826,8 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('intro').hidden=false;
   $('result').hidden=true;
   $('career-save-status').hidden=true;
+  $('final-finish').hidden=true;
+  $('final-result').hidden=true;
   $('competition-note').hidden=true;
   $('score-breakdown').hidden=true;
   $('competition-table').hidden=true;
@@ -883,7 +918,8 @@ function start(stamp=null) {
   $('touch').hidden=false;
   s.waited=0;
   s.waitStamp=stamp;
-  s.windTarget=leadTargetReference();
+  s.finalField=onlineJump?.finalField??(competition?.stage==='final'?contestFinalField(competition.active.bib):null);
+  s.windTarget=s.finalField?finalLead(s.finalField):leadTargetReference();
   setPhase('waiting');
   showAthlete('start',currentJumper());
   const date=competition?.events[competition.index].date;
@@ -894,6 +930,9 @@ function start(stamp=null) {
   const event=competition?.events[competition.index];
   if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
   $('start-record').textContent=best?`${num(best)} m`:'—';
+  const leader=s.finalField?.rivals[0];
+  $('start-final-leader').hidden=!s.finalField;
+  $('start-final-leader').textContent=leader?`Lider: ${leader.name}`:'Otwierasz finał';
   updateWind();
   updateHUD();
 }
@@ -973,7 +1012,7 @@ function steerRunout(dt,age,remaining) {
 }
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
-const telemarkEarly=.40,telemarkLate=.17;
+const telemarkEarly=.31,telemarkLate=.21;
 const flightArcUnitsPerDegree=.02;
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
@@ -1051,18 +1090,18 @@ function steerWithMouse(dy) {
   }
 }
 function landingQuality(lead) {
-  return smooth(.045,telemarkLate,lead)*(1-smooth(telemarkEarly,.56,lead));
+  return smooth(.09,telemarkLate,lead)*(1-smooth(telemarkEarly,.45,lead));
 }
-const minLandingReadiness=.3;
+const minLandingReadiness=style=>style==='both'?.36:.47;
 const landingSetupTime=style=>style==='both'?.065:0;
 function resolveLanding(lead,style,closing,pitchError) {
   // A parallel landing needs less time to set the skis than a telemark.
-  const quality=lead===null?0:landingQuality(lead+landingSetupTime(style));
-  const braced=quality>=minLandingReadiness;
-  const impactLimit=mix(13,17,quality);
-  if(closing>impactLimit||pitchError>22.5) return {outcome:'Upadek',quality:0};
-  if(!braced||closing>mix(10,15,quality)||pitchError>16) return {outcome:'Podparcie',quality:0};
-  return {outcome:style==='both'?'Lądowanie obunóż':'Telemark',quality};
+  const parallel=style==='both',quality=lead===null?0:landingQuality(lead+landingSetupTime(style));
+  const braced=quality>=minLandingReadiness(style);
+  const impactLimit=mix(12,parallel?17:16,quality);
+  if(closing>impactLimit||pitchError>(parallel&&braced?22:20)) return {outcome:'Upadek',quality:0};
+  if(!braced||closing>mix(9,parallel?15:14,quality)||pitchError>(parallel?15:11)) return {outcome:'Podparcie',quality:0};
+  return {outcome:parallel?'Lądowanie obunóż':'Telemark',quality};
 }
 function addTakeoffImpulse(delta) {
   const impulse=delta*Math.sqrt(hillScale)*flightSpeedScale;
@@ -1206,6 +1245,10 @@ function simulate(stepSize) {
       s.outStart=s.tick;
       setPhase('outrun');
       if(s.crowdRecord) showRecordNotice(s);
+      if(s.finalField) {
+        scorePlayerJump(s);
+        showFinalResult($('final-finish'),s);
+      }
     }
   } else if(s.state==='outrun') {
     const age=s.tick-s.outStart;
@@ -1250,17 +1293,40 @@ function jumpScoreDescription(actor,official) {
 function isHillRecord(actor) {
   return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
 }
+function scorePlayerJump(actor) {
+  const {marks,points}=judgeJump(actor);
+  actor.judgeMarks=marks;
+  actor.stylePoints=points;
+  const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
+  actor.windPoints=official?windCompensation(activeHill,(actor.flightWind||0)/Math.max(actor.flightLength,.01)):0;
+  actor.points=totalJumpPoints(actor.distancePoints,points,actor.windPoints);
+  return official;
+}
+function showFinalResult(element,actor,officialRows=null) {
+  const field=actor.finalField;
+  element.hidden=!field;
+  if(!field) return;
+  const {previous,startPlace}=field;
+  const total=tenth(previous+actor.points);
+  const rivals=officialRows?officialRows.filter(row=>row.jumps&&row.bib!==competition.active.bib):field.rivals;
+  const remaining=officialRows?0:field.remaining;
+  const leader=rivals[0],margin=leader?tenth(total-leader.points):null;
+  const place=1+rivals.filter(row=>row.points>total).length;
+  const rank=startPlace&&startPlace!==place?`Z ${startPlace}. na ${place}. miejsce`:`${place}. miejsce`;
+  const result=margin===null?'Jesteś na prowadzeniu':margin>0?
+    `${remaining?'Obejmujesz prowadzenie':'Wygrywasz'} o ${num(margin)} pkt`:
+    margin===0?'Remis na prowadzeniu':`${num(-margin)} pkt do lidera`;
+  const pending=remaining===1?'Został 1 skok':remaining>1?`Skoki do końca: ${remaining}`:'';
+  element.textContent=[result,rank,pending].filter(Boolean).join(' · ');
+}
 function finish() {
   const training=onlineJump?onlineJump.round===0:competition?competition.stage==='trial':true;
   const canWalk=s.state==='outrun'&&(training||s.landing!=='Upadek');
   s.state='result';
   broadcastMode('result');
-  const {marks,points}=judgeJump(s);
-  s.judgeMarks=marks;
-  s.stylePoints=points;
-  const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
-  s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
-  s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
+  $('final-finish').hidden=true;
+  const official=scorePlayerJump(s);
+  const marks=s.judgeMarks;
   const isBest=isHillRecord(s);
   if(isBest) {
     best=s.distance;
@@ -1289,7 +1355,7 @@ function finish() {
     const lead=s.landingLead;
     const setup=lead+landingSetupTime(s.landingStyle);
     const reaction=lead===null?'Brak reakcji przed kontaktem.':
-      landingQuality(setup)>=minLandingReadiness?'Utrata równowagi przy kontakcie.':
+      landingQuality(setup)>=minLandingReadiness(s.landingStyle)?'Utrata równowagi przy kontakcie.':
       setup>telemarkEarly?'Za wczesne lądowanie.':'Za późne lądowanie.';
     $('feedback').textContent+=` ${reaction}`;
   }
@@ -1300,6 +1366,7 @@ function finish() {
   $('result').hidden=false;
   updateEventScreens(s);
   updateCompetitionResult(s);
+  showFinalResult($('final-result'),s,competition?.events[competition.index].result);
   if(careerAttempt) settleCareerAttempt();
   if(onlineJump) {
     $('again-label').textContent='Wróć do pokoju';
@@ -1524,8 +1591,11 @@ function rankScores(rows,offset=0) {
       sorted.findIndex(item=>item.points===row.points)+1)
   }));
 }
+function usesLiveResults() {
+  return competition.live||competition.mode==='tour'&&competition.stage==='final';
+}
 function roundResults(entries,stage) {
-  if(competition.live&&stage===competition.stage) {
+  if(usesLiveResults()&&stage===competition.stage) {
     return rankScores(entries.map(row=>competition.jumps.get(row.bib)).filter(Boolean));
   }
   const hill=competition.events[competition.index].hill;
@@ -1590,7 +1660,7 @@ function resolveCompetitionJump(actor) {
   const {active,queue,jumps}=competition,bib=active.bib;
   jumps.set(bib,{...active,distance:actor.distance,fall:actor.landing==='Upadek',windPoints:actor.windPoints,
     points:actor.points,takeoffSpeed:actor.takeoffSpeed});
-  if(competition.live&&stage!=='trial') {
+  if(usesLiveResults()&&stage!=='trial') {
     if(jumps.size===competition.order.length) return settleCompetitionRound();
     competition.next='round';
     return `${roundNames[stage]} · ${jumps.size} / ${competition.order.length} skoków`;
@@ -1664,6 +1734,7 @@ function settleCompetitionRound() {
     return `Po trzech seriach · ${totals.find(row=>row.bib===bib).place}. miejsce`;
   }
   finishContest(event,roundResults(event.finalists,'final'));
+  if(s.state==='result') showFinalResult($('final-result'),s,event.result);
   const result=event.result.find(row=>row.bib===bib);
   if(!competition.jumps.has(bib)||!result) return 'Konkurs zakończony';
   const bonus=mode==='cup'?` · ${cupPoints[result.place-1]||0} pkt PŚ`:'';
@@ -1812,7 +1883,7 @@ function advanceCompetition(stamp) {
   competition.queue=roundEntries().filter(row=>row.human);
   competition.jumps.clear();
   competition.next=null;
-  if((competition.live||careerAttempt)&&competition.stage!=='trial') {
+  if((usesLiveResults()||careerAttempt)&&competition.stage!=='trial') {
     startOrderedRound(stamp);
     return;
   }
@@ -2018,7 +2089,7 @@ function showCompetitionTable() {
     if(stage==='second') round=combinedRoundScores(round,[event.first]);
     if(stage==='third') round=combinedRoundScores(round,[event.first,event.second]);
     if(stage==='final') round=combinedFinalScores(event,round);
-  } else if((competition.live&&!event.result||competition.next==='player')&&stage!=='trial') {
+  } else if((usesLiveResults()&&!event.result||competition.next==='player')&&stage!=='trial') {
     round=roundResults(entries,stage);
     if(stage==='final') round=combinedFinalScores(event,round);
   } else {
@@ -2031,6 +2102,7 @@ function showCompetitionTable() {
   const canReplay=(!cpuShow||cpuShow.summary)&&s.state==='result'&&recording?.frames.length;
   showPanel(complete?title:modeNames[competition.mode],`
     <p id="competition-table-title" class="setting-note"></p><p id="round-player-breakdown" class="setting-note"></p>
+    <p id="round-final-result" class="setting-note" hidden></p>
     ${careerAttempt?.saveFailed?'<p id="round-career-save-status" class="setting-note" role="status"></p>':''}
     ${tabs?`<div class="settings-buttons"><button id="table-event">${title}</button><button id="table-general">Generalka</button></div>`:''}
     <div class="competition-scroll" id="competition-scroll" tabindex="0" role="region" aria-label="Tabela wyników"><table class="competition-table"><thead><tr><th scope="col">Miejsce</th><th scope="col">Zawodnik</th><th id="table-distance" scope="col">Odległość</th><th id="table-speed" scope="col">Próg (km/h)</th><th id="table-wind" scope="col">Wiatr (pkt)</th><th scope="col">Punkty</th></tr></thead><tbody id="competition-rows"></tbody></table></div>
@@ -2045,6 +2117,9 @@ function showCompetitionTable() {
       `${activeHill.name}${complete?' · '+modeNames[competition.mode]+' · '+rows.length+' zawodników':' · '+title}`;
     $('round-player-breakdown').textContent=!general&&s.state==='result'&&Number.isFinite(s.stylePoints)?
       `${num(s.distance)} m · ${jumpScoreDescription(s,stage!=='trial')} · ${$('competition-note').textContent}`:'';
+    const finalResult=$('round-final-result');
+    finalResult.hidden=general||s.state!=='result'||$('final-result').hidden;
+    finalResult.textContent=finalResult.hidden?'':$('final-result').textContent;
     $('competition-rows').textContent='';
     for(const id of ['table-distance','table-speed','table-wind']) $(id).hidden=general;
     for(const row of rows) {
@@ -6688,7 +6763,7 @@ roomGame=window.PodmuchMultiplayer?.setup({
   onPodium:openOnlinePodium,
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
-    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill};
+    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,finalField:onlineFinalField(room)};
     useHill(room.hill,false,room.wind);
     start();
   }
