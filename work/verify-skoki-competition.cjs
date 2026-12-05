@@ -87,9 +87,8 @@ assert(run(`(() => {
   drawLeadLine({wind:0,windTarget:{leader:117,previous:0}},faces);
   const next=[];
   drawLeadLine({wind:0,windTarget:{leader:117,previous:0}},next);
-  return faces.length>0&&faces[0]===next[0]&&faces.some(face=>face.color==='#32848d')&&
-    faces.every(face=>face.list.every(([x,y])=>y-terrain(x)<.10));
-})()`),'Znacznik prowadzenia powinien korzystać z tych samych gałązek na śniegu.');
+  return faces.length>0&&faces[0]===next[0]&&faces.every(face=>face.color==='#1184e9');
+})()`));
 run('updateWind({wind:-1,windSide:0})');
 assert.equal(el('wind-arrow').style.transform,'rotate(-180.0deg)');
 run('updateWind({wind:1,windSide:0})');

@@ -22,21 +22,6 @@ const context = vm.createContext({document,window:{addEventListener:(name,callba
   removeEventListener:name=>delete events[name]},localStorage:{getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)},
   requestAnimationFrame(){},HTMLButtonElement:class {},devicePixelRatio:1,performance,setTimeout,clearTimeout,console});
 vm.runInContext(script,context);
-const meterMarks=vm.runInContext(`
-  (() => {
-    const x=xAtDistance(activeHill.k),sprigs=[],boards=[];
-    snowSprigRow(x,'#396449',sprigs);
-    bandDistanceBoard(x,'K '+activeHill.k,'#9b4339',boards);
-    return {
-      distance:distanceAtX(x),
-      sprigs:sprigs.length>0&&sprigs.every(({list})=>list.every(([x,y,z])=>y-terrain(x)<.10&&Math.abs(z)<landingWidth(x))),
-      boards:boards.length>0&&boards.every(({list})=>list.every(([, ,z])=>Math.abs(z)>landingWidth(x)))&&
-        [-1,1].every(side=>boards.some(({list,color})=>color==='#f8fbff'&&side*list[0][2]>0))
-    };
-  })()
-`,context);
-assert.equal(meterMarks.distance,125);
-assert(meterMarks.sprigs&&meterMarks.boards);
 const scenarios=vm.runInContext(`
 function steerFlight() {
   if(s.state!=='flight') return;

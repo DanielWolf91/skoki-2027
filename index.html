@@ -6139,7 +6139,7 @@ const zakopane={id:'zakopane',name:'Wielka Krokiew',k:125,hs:140,inrun:'slope',w
 const tourHills=[
   {id:'oberstdorf',name:'Oberstdorf',k:120,hs:137,inrun:'tower',windFactor:9.9},
   {id:'garmisch',name:'Garmisch-Partenkirchen',k:125,hs:142,inrun:'tower',windFactor:10.44},
-  {id:'innsbruck',name:'Innsbruck',p:109,k:120,hs:128,inrun:'tower',windFactor:9.9},
+  {id:'innsbruck',name:'Innsbruck',k:120,hs:128,inrun:'tower',windFactor:9.9},
   {id:'bischofshofen',name:'Bischofshofen',k:125,hs:142,inrun:'slope',windFactor:10.8}
 ];
 const cupExtraHills=[
@@ -8816,6 +8816,14 @@ for(let z=-16;z<16;z+=2.65) {
   strip(runoutEnd-10,runoutEnd-9.68,z,z+1.64,q=>terrain(q)+.019,'#769cae');
 }
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010','111101111101111','111101111001111'];
+function signNumber(x,y,z,value,into) {
+  const text=String(value), size=.11;
+  box(x,y,z-.83,.12,.85,1.66,['#e7edf2','#e7edf2','#f1f5f8'],into);
+  for(let i=0;i<text.length;i++) for(let j=0;j<15;j++) if(digits[Number(text[i])][j]==='1') {
+    const a=z+(i*4+j%3-5.5)*size,b=y+(.68-Math.floor(j/3)*size);
+    face([point(x-.01,b,a),point(x-.01,b,a+size),point(x-.01,b-size,a+size),point(x-.01,b-size,a)],'#292f41',into);
+  }
+}
 function tree(x,z,scale) {
   const y=snowfield(x,z)-.25;
   const palettes=[['#315647','#27493c','#426356'],['#4a6957','#365343','#587569'],['#376053','#314e46','#47675c']];
@@ -9434,66 +9442,25 @@ const peaks=Array.from({length:51},(_,i)=>.3+Math.sin(i*.59)*.045+random()*.1+(i
 let worldFaces=[],worldLamps=[];
 const recordFaces=[];
 const leadFaces=[];
-let leadDistance=null;
-function snowSprigRow(x,color,into,scale=1) {
-  const size=hillWidth*scale*.64,edge=landingWidth(x)-.85*hillWidth;
-  const count=Math.max(2,Math.round(edge*2/(3.6*hillWidth)));
-  for(let i=0;i<=count;i++) {
-    const z=mix(-edge,edge,i/count);
-    const at=(dx,dz,layer=0)=>[x+dx*size,terrain(x+dx*size)+.051+layer*.006,z+dz*size];
-    face([at(.22,-.04),at(.57,-.035),at(.57,.035),at(.22,.04)],'#566845',into);
-    face([at(-.52,0),at(-.10,-.23),at(-.10,.23)],color,into);
-    face([at(-.34,0,1),at(.15,-.34,1),at(.15,.34,1)],color,into);
-    face([at(-.14,0,2),at(.41,-.43,2),at(.41,.43,2)],color,into);
-  }
-}
-function bandDistanceBoard(x,label,ink,into) {
-  const size=Math.min(.125,3.05/(6*label.length))*hillWidth,half=(label.length*6*size+.31*hillWidth)/2;
-  const base=terrain(x),bottom=Math.max(.56,.60*hillHeight)+(label.startsWith('R ')?hillWidth*.48:0);
-  const top=bottom+size*7+.26*hillWidth;
-  for(const side of [-1,1]) {
-    const across=.42,along=Math.sqrt(1-across*across),z=side*(landingWidth(x)+half*across+.26*hillWidth);
-    const horizontal=[-side*along,across],normal=[-across,-side*along];
-    const point=(u,y,v)=>[x+horizontal[0]*u+normal[0]*v,base+y,z+horizontal[1]*u+normal[1]*v];
-    const thickness=.065*hillWidth;
-    box(x-.06*hillWidth,base-.12,z-.06*hillWidth,.12*hillWidth,bottom+.12,.12*hillWidth,steel,into);
-    face([point(-half,top,-thickness),point(half,top,-thickness),point(half,top,thickness),point(-half,top,thickness)],'#dce8ee',into);
-    for(const direction of [-1,1]) {
-      const depth=direction*thickness;
-      const start=into.length;
-      face([point(-half,bottom,depth),point(half,bottom,depth),point(half,top,depth),point(-half,top,depth)],ink,into);
-      letters(label,point(0,top-.13*hillWidth,depth+direction*.012),horizontal.map(value=>value*direction),size,'#f8fbff',into);
-      // The Canvas painter needs to treat lettering and the face as one surface.
-      const bandFace={center:point(0,(bottom+top)/2,depth),normal:[normal[0]*direction,0,normal[1]*direction]};
-      for(let i=start;i<into.length;i++) into[i].bandFace=bandFace;
-    }
-  }
-}
-function buildHillMeterMarkers(hill) {
-  const keyMarks=[[hill.k,'K','#9b4339'],[hill.hs,'HS','#225d7e']];
-  if(hill.p) keyMarks.push([hill.p,'P','#375f88']);
-  for(const [distance,name,ink] of keyMarks) {
-    const x=xAtDistance(distance);
-    bandDistanceBoard(x,name+' '+distance,ink,worldFaces);
-    snowSprigRow(x,'#396449',worldFaces,1.12);
-  }
-  const gap=hill.hs>=180?20:10;
-  for(let distance=Math.ceil(hill.k*.58/gap)*gap;distance<=hill.hs+gap;distance+=gap) {
-    if(keyMarks.every(([mark])=>Math.abs(mark-distance)>3)) {
-      const x=xAtDistance(distance);
-      bandDistanceBoard(x,String(distance),'#253d51',worldFaces);
-      snowSprigRow(x,'#4e725b',worldFaces);
-    }
+let leadDistance=null,leadDash=null;
+function drawHillLine(x,color,into,dash=null) {
+  const w=landingWidth(x),a=Math.max(0,x-.23),b=x+.23;
+  const yA=terrain(a)+.091,yB=terrain(b)+.091;
+  for(let i=dash??0;i<26;i+=dash===null?1:2) {
+    const left=mix(-w,w,i/26),right=mix(-w,w,(i+1)/26);
+    face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into);
   }
 }
 function drawLeadLine(actor,into) {
   if(actor.windTarget?.leader===undefined) return;
   const distance=targetDistance(actor);
   if(!Number.isFinite(distance)||distance>distanceAt.at(-1)) return;
-  if(distance!==leadDistance) {
+  const dash=Math.abs(distance-best)<.5?1:null;
+  if(distance!==leadDistance||dash!==leadDash) {
     leadDistance=distance;
+    leadDash=dash;
     leadFaces.length=0;
-    if(Math.abs(distance-best)>=.5) snowSprigRow(xAtDistance(distance),'#32848d',leadFaces,1.14);
+    drawHillLine(xAtDistance(distance),'#1184e9',leadFaces,dash);
   }
   into.push(...leadFaces);
 }
@@ -9501,9 +9468,16 @@ function updateRecordLine() {
   leadDistance=null;
   recordFaces.length=0;
   if(best<=0||best>distanceAt.at(-1)) return;
-  const x=xAtDistance(best);
-  snowSprigRow(x,'#318254',recordFaces,1.24);
-  bandDistanceBoard(x,'R '+num(best),'#236442',recordFaces);
+  const x=xAtDistance(best),w=landingWidth(x);
+  drawHillLine(x,'#13a85b',recordFaces,0);
+  const sign=['#4ba674','#17724a','#125c40'];
+  for(const side of [-1,1]) {
+    const z=side*(w+.44),y=terrain(x);
+    box(x-.06,y,z-.062,.12,1.31,.124,sign,recordFaces);
+    box(x-.07,y+1.03,z-.34,.14,.54,.68,sign,recordFaces);
+    letters('R',[x-.086,y+1.47,z],[0,1],.050,'#ffffff',recordFaces);
+    letters('R',[x+.086,y+1.47,z],[0,-1],.050,'#ffffff',recordFaces);
+  }
 }
 function spruceGlyph(letter) {
   if(letter==='Ł') return [0,0,16,16,18,20,24,16,31,0];
@@ -9988,7 +9962,25 @@ function prepareHill(hill) {
     normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))}));
   worldLamps=lampPositions.map(l=>({source:warp(l.source),target:warp(l.target)}));
   buildVenueLandmarks(hill.id);
-  buildHillMeterMarkers(hill);
+  const marks=new Set([hill.k,hill.hs]);
+  const gap=hill.hs<=70?5:10;
+  for(let d=Math.ceil(hill.k*.50/gap)*gap;d<=hill.hs+gap*2;d+=gap) {
+    if(Math.abs(d-hill.k)>1&&Math.abs(d-hill.hs)>1) marks.add(d);
+  }
+  for(const d of marks) {
+    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs;
+    const ink=d===hill.k?'#bc4a43':d===hill.hs?'#2e7897':'#729ab6';
+    const a=x-(major?.17:.11),b=x+(major?.17:.11);
+    for(const sign of [-1,1]) {
+      const outer=sign*w,inner=major?0:sign*w*.79;
+      face([[a,terrain(a)+.055,outer],[b,terrain(b)+.055,outer],
+        [b,terrain(b)+.055,inner],[a,terrain(a)+.055,inner]],ink,worldFaces);
+      const z=outer+sign*.75;
+      box(x,terrain(x)-.10,z-.048,.13,major?2.1:1.25,.096,major?red:steel,worldFaces);
+      signNumber(x-.07,terrain(x)+(major?1.24:.53),z,d,worldFaces);
+      if(major) letters(d===hill.k?'K':'HS',[x-.082,terrain(x)+2.37,z],[0,1],.076,ink,worldFaces);
+    }
+  }
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
   spruceLettering(hill.name);
   const boardSize=Math.min(.205*hillHeight,10.5*hillWidth/(name.length*6));
@@ -11321,8 +11313,7 @@ function render(elapsed,blend=1,visualTime=0) {
     }
   }
   const polygons=[];
-  for(const [index,{list,color,bandFace}] of [...worldFaces,...model].entries()) {
-    if(bandFace&&dot(subtract(eye,bandFace.center),bandFace.normal)<=0) continue;
+  for(const [index,{list,color}] of [...worldFaces,...model].entries()) {
     const projected=list.map(p=>{const v=p.map((n,i)=>n-eye[i]);return [dot(v,right),dot(v,up),dot(v,forward)];});
     const near=.35;
     if(projected.every(p=>p[2]<near)) continue;
@@ -11334,8 +11325,7 @@ function render(elapsed,blend=1,visualTime=0) {
     }
     const screen=clip.map(([x,y,z])=>[centerX+focal*x/z,centerY-focal*y/z]);
     if(screen.every(p=>p[0]<0)||screen.every(p=>p[0]>width)||screen.every(p=>p[1]<0)||screen.every(p=>p[1]>height)) continue;
-    const depth=bandFace?dot(subtract(bandFace.center,eye),forward)-(color==='#f8fbff'?.002:0):
-      clip.reduce((sum,p)=>sum+p[2],0)/clip.length;
+    const depth=clip.reduce((sum,p)=>sum+p[2],0)/clip.length;
     // The canvas painter sorts whole faces, including snow tiles larger than the stage.
     const foreground=actor.ceremony&&(index>=worldFaces.length||index>=podiumStageStart&&index<podiumStageEnd);
     polygons.push({screen,color,depth,foreground:Number(foreground)});
