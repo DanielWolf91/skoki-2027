@@ -222,7 +222,6 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .tv-result-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tv-id .tv-final-leader{color:var(--tv-mint);font-weight:750}
 .tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
-.tv-final-finish{position:absolute;z-index:2;bottom:max(66px,calc(env(safe-area-inset-bottom) + 52px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);border-left:4px solid #65dfc4;border-radius:8px;background:#08333b;color:#eafff6;box-shadow:0 9px 32px #08273258;pointer-events:none}
 #result-speed{white-space:nowrap;font-size:clamp(.79rem,2.4vw,1.08rem)}
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
 #round-player-breakdown{color:#bde5e3}
@@ -333,7 +332,6 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </div></section>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
-  <div class="tv-final-result tv-final-finish" id="final-finish" role="status" hidden></div>
   <section class="broadcast-result" id="result" aria-label="Wynik skoku" hidden>
     <div class="tv-result-head"><div class="tv-name"><span class="flag" id="result-flag" aria-hidden="true"></span><small id="result-country"></small><strong id="result-athlete"></strong></div><div class="tv-result-meta"><span id="landing"></span><span>Wybicie <b id="timing"></b></span></div></div>
     <div class="tv-result-summary">
@@ -826,7 +824,6 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('intro').hidden=false;
   $('result').hidden=true;
   $('career-save-status').hidden=true;
-  $('final-finish').hidden=true;
   $('final-result').hidden=true;
   $('competition-note').hidden=true;
   $('score-breakdown').hidden=true;
@@ -1245,10 +1242,6 @@ function simulate(stepSize) {
       s.outStart=s.tick;
       setPhase('outrun');
       if(s.crowdRecord) showRecordNotice(s);
-      if(s.finalField) {
-        scorePlayerJump(s);
-        showFinalResult($('final-finish'),s);
-      }
     }
   } else if(s.state==='outrun') {
     const age=s.tick-s.outStart;
@@ -1293,15 +1286,6 @@ function jumpScoreDescription(actor,official) {
 function isHillRecord(actor) {
   return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
 }
-function scorePlayerJump(actor) {
-  const {marks,points}=judgeJump(actor);
-  actor.judgeMarks=marks;
-  actor.stylePoints=points;
-  const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
-  actor.windPoints=official?windCompensation(activeHill,(actor.flightWind||0)/Math.max(actor.flightLength,.01)):0;
-  actor.points=totalJumpPoints(actor.distancePoints,points,actor.windPoints);
-  return official;
-}
 function showFinalResult(element,actor,officialRows=null) {
   const field=actor.finalField;
   element.hidden=!field;
@@ -1324,9 +1308,12 @@ function finish() {
   const canWalk=s.state==='outrun'&&(training||s.landing!=='Upadek');
   s.state='result';
   broadcastMode('result');
-  $('final-finish').hidden=true;
-  const official=scorePlayerJump(s);
-  const marks=s.judgeMarks;
+  const {marks,points}=judgeJump(s);
+  s.judgeMarks=marks;
+  s.stylePoints=points;
+  const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
+  s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
+  s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
   const isBest=isHillRecord(s);
   if(isBest) {
     best=s.distance;
