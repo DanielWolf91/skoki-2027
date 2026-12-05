@@ -22,6 +22,25 @@ const context = vm.createContext({document,window:{addEventListener:(name,callba
   removeEventListener:name=>delete events[name]},localStorage:{getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)},
   requestAnimationFrame(){},HTMLButtonElement:class {},devicePixelRatio:1,performance,setTimeout,clearTimeout,console});
 vm.runInContext(script,context);
+const meterFade=vm.runInContext(`
+  (() => {
+    const marker=meterMarkers.find(row=>row.kind==='k');
+    const actor={x:marker.x,y:marker.y,z:0};
+    const view={eye:[marker.x,marker.y,-40],right:[1,0,0],up:[0,1,0],forward:[0,0,1],
+      focal:400,centerX:width/2,centerY:height/2};
+    placeMeterLabels(actor,view,true,false);
+    const position=marker.node.style.transform;
+    placeMeterLabels({...actor,z:8},view,true,false);
+    const stable=marker.node.style.transform===position;
+    const levels=[30,20,10,0].map(offset=>{
+      placeMeterLabels(actor,{...view,centerX:marker.half+offset},true,false);
+      return Number(marker.node.style.opacity);
+    });
+    return {stable,levels};
+  })()
+`,context);
+assert(meterFade.stable);
+assert.deepEqual(Array.from(meterFade.levels),[1,1,.5,0]);
 const scenarios=vm.runInContext(`
 function steerFlight() {
   if(s.state!=='flight') return;

@@ -51,7 +51,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #hud[data-phase="flight"]{width:min(252px,calc(100% - 32px));padding:7px 11px 8px;border-radius:18px;background:#102b35df}#hud[data-phase="flight"] .phase{font-size:.81rem}#hud[data-phase="flight"] .reset{font-size:.68rem;border-radius:12px;padding:2px 7px}#hud[data-phase="flight"] #instruction{display:none}
 #hud[data-cue="glide"] .phase{color:#b3ffda}
 #hill-meter-labels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.hill-meter-label{position:absolute;top:0;left:0;color:#f5fbff;background:#152d40;border:1px solid #9ab8cd99;border-radius:4px;
+.hill-meter-label{position:absolute;top:0;left:0;opacity:0;transition:opacity 180ms linear;color:#f5fbff;background:#152d40;border:1px solid #9ab8cd99;border-radius:4px;
   padding:2px 6px;font:750 12px/1.12 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 2px 5px #05131e66}
 .hill-meter-label[data-kind="k"]{background:#9e4034;border-color:#ffc2ac}
 .hill-meter-label[data-kind="hs"]{background:#12627b;border-color:#9be5f5}
@@ -3731,10 +3731,9 @@ function createMeterMarker(distance,kind,label) {
   node.className='hill-meter-label';
   node.dataset.kind=kind;
   node.textContent=label;
-  node.hidden=true;
   $('hill-meter-labels').append(node);
   return {x,y:terrain(x)+(kind==='distance'?1.88:2.45)*hillWidth,z:landingWidth(x)+1.15,
-    kind,node,half:(label.length*7+14)/2};
+    distance,kind,node,half:(label.length*7+14)/2};
 }
 function buildHillMeterMarkers(hill) {
   $('hill-meter-labels').textContent='';
@@ -3754,7 +3753,8 @@ function buildHillMeterMarkers(hill) {
     }
   }
 }
-function placeMeterLabels(actor,view,visible) {
+const meterLabelOffsets={record:-35,k:-18,hs:22,p:5,distance:0};
+function placeMeterLabels(actor,view,visible,panoramic) {
   const layer=$('hill-meter-labels');
   if(layer.hidden===visible) layer.hidden=!visible;
   if(!visible) return;
@@ -3766,26 +3766,24 @@ function placeMeterLabels(actor,view,visible) {
     placed.push({x:centerX+scale*dot(skier,right),y:centerY-scale*dot(skier,up),
       half:clamp(scale*1.35,12,42),vertical:clamp(scale*1.40,13,44)});
   }
-  const side=eye[2]>=0?-1:1;
-  const lateral=clamp((width/height-.44)/1.10,.23,1);
-  for(const {x,y,z,kind,node,half} of recordMarker?[recordMarker,...meterMarkers]:meterMarkers) {
-    if(Math.abs(x-actor.x)>=activeHill.hs*.72+15) {node.hidden=true;continue;}
-    const offset=[x-eye[0],y-eye[1],side*z*lateral-eye[2]];
-    let depth=dot(offset,forward),atX=centerX+focal*dot(offset,right)/depth;
-    if(depth<=.75||atX<=half+3||atX>=width-half-3) {
-      offset[2]=side*z*.15-eye[2];
-      depth=dot(offset,forward);
-      atX=centerX+focal*dot(offset,right)/depth;
+  const lateral=clamp((width/height-.44)/1.30,.23,.88);
+  const spacing=(activeHill.hs>=180?10:5)*(panoramic||width<650&&activeHill.hs>=90?2:1);
+  for(const {x,y,z,distance,kind,node,half} of recordMarker?[recordMarker,...meterMarkers]:meterMarkers) {
+    const ordinary=kind==='distance';
+    const offset=[x-eye[0],y-eye[1],z*lateral-eye[2]],depth=dot(offset,forward);
+    if(depth<=.75||ordinary&&distance%spacing!==0) {node.style.opacity='0';continue;}
+    const atX=centerX+focal*dot(offset,right)/depth;
+    const atY=centerY-focal*dot(offset,up)/depth+meterLabelOffsets[kind];
+    const edge=Math.min(atX-half,width-atX-half,atY-13,height-atY-15);
+    const reach=activeHill.hs*.72+15-Math.abs(x-actor.x);
+    let opacity=smooth(0,20,edge)*smooth(0,15,reach)*smooth(.75,2,depth);
+    if(ordinary) for(const box of placed) {
+      const clearance=Math.max(Math.abs(atX-box.x)-half-box.half,Math.abs(atY-box.y)-box.vertical-9);
+      opacity*=smooth(-5,7,clearance);
     }
-    const atY=centerY-focal*dot(offset,up)/depth;
-    const show=depth>.75&&atX>half+3&&atX<width-half-3;
-    const labelY=show?(kind==='distance'?[atY]:[atY,atY-22,atY-44,atY+22,atY+44]).find(y=>y>24&&y<height-34&&
-      placed.every(box=>Math.abs(box.y-y)>box.vertical+10||Math.abs(box.x-atX)>box.half+half+4)):undefined;
-    node.hidden=labelY===undefined;
-    if(labelY!==undefined) {
-      placed.push({x:atX,y:labelY,half,vertical:9});
-      node.style.transform=`translate3d(${Math.round(atX)}px,${Math.round(labelY)}px,0) translate(-50%,-50%)`;
-    }
+    if(edge>-20) placed.push({x:atX,y:atY,half,vertical:9});
+    node.style.opacity=opacity.toFixed(2);
+    if(opacity>0) node.style.transform=`translate3d(${atX.toFixed(1)}px,${atY.toFixed(1)}px,0) translate(-50%,-50%)`;
   }
 }
 function drawLeadLine(actor,into) {
@@ -5605,7 +5603,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   placeMeterLabels(actor,viewFrame,!outfitPreview&&!ceremony&&!panorama&&!cameraPreview&&
-    (actor.state==='flight'||actor.state==='outrun'));
+    (actor.state==='flight'||actor.state==='outrun'),fixedView(view)&&!cpuShow);
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
   else hideFlightArc();
   const podium=[];
