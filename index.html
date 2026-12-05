@@ -9436,8 +9436,8 @@ const recordFaces=[];
 const leadFaces=[];
 let leadDistance=null;
 function snowSprigRow(x,color,into,scale=1) {
-  const size=hillWidth*scale,edge=landingWidth(x)-.85*hillWidth;
-  const count=Math.max(2,Math.round(edge*2/(2.15*hillWidth)));
+  const size=hillWidth*scale*.64,edge=landingWidth(x)-.85*hillWidth;
+  const count=Math.max(2,Math.round(edge*2/(3.6*hillWidth)));
   for(let i=0;i<=count;i++) {
     const z=mix(-edge,edge,i/count);
     const at=(dx,dz,layer=0)=>[x+dx*size,terrain(x+dx*size)+.051+layer*.006,z+dz*size];
@@ -9448,9 +9448,9 @@ function snowSprigRow(x,color,into,scale=1) {
   }
 }
 function bandDistanceBoard(x,label,ink,into) {
-  const size=Math.min(.155,3.8/(6*label.length))*hillWidth,half=(label.length*6*size+.38*hillWidth)/2;
+  const size=Math.min(.125,3.05/(6*label.length))*hillWidth,half=(label.length*6*size+.31*hillWidth)/2;
   const base=terrain(x),bottom=Math.max(.56,.60*hillHeight)+(label.startsWith('R ')?hillWidth*.48:0);
-  const top=bottom+size*7+.32*hillWidth;
+  const top=bottom+size*7+.26*hillWidth;
   for(const side of [-1,1]) {
     const across=.42,along=Math.sqrt(1-across*across),z=side*(landingWidth(x)+half*across+.26*hillWidth);
     const horizontal=[-side*along,across],normal=[-across,-side*along];
@@ -9462,7 +9462,7 @@ function bandDistanceBoard(x,label,ink,into) {
       const depth=direction*thickness;
       const start=into.length;
       face([point(-half,bottom,depth),point(half,bottom,depth),point(half,top,depth),point(-half,top,depth)],ink,into);
-      letters(label,point(0,top-.16*hillWidth,depth+direction*.012),horizontal.map(value=>value*direction),size,'#f8fbff',into);
+      letters(label,point(0,top-.13*hillWidth,depth+direction*.012),horizontal.map(value=>value*direction),size,'#f8fbff',into);
       // The Canvas painter needs to treat lettering and the face as one surface.
       const bandFace={center:point(0,(bottom+top)/2,depth),normal:[normal[0]*direction,0,normal[1]*direction]};
       for(let i=start;i<into.length;i++) into[i].bandFace=bandFace;
@@ -9477,8 +9477,8 @@ function buildHillMeterMarkers(hill) {
     bandDistanceBoard(x,name+' '+distance,ink,worldFaces);
     snowSprigRow(x,'#396449',worldFaces,1.12);
   }
-  const gap=hill.hs>=180?10:5;
-  for(let distance=Math.ceil(hill.k*.58/gap)*gap;distance<=hill.hs+gap*2;distance+=gap) {
+  const gap=hill.hs>=180?20:10;
+  for(let distance=Math.ceil(hill.k*.58/gap)*gap;distance<=hill.hs+gap;distance+=gap) {
     if(keyMarks.every(([mark])=>Math.abs(mark-distance)>3)) {
       const x=xAtDistance(distance);
       bandDistanceBoard(x,String(distance),'#253d51',worldFaces);
