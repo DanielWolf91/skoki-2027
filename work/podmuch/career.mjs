@@ -820,9 +820,9 @@ function gearView(s,hillName,activeSlot,selectedGear) {
           </button>`;
         }).join('')}</div>
       </section>
+      ${gearDetails(s,kit,selected,between)}
     </div>
     <div class="career-gear-bottom">
-      ${gearDetails(s,kit,selected,between)}
       ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
         action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
     </div>
