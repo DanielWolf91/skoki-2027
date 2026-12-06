@@ -440,9 +440,68 @@ for(const [rivals,count,qualify,final,expected] of [
   next();
   finishCpu();
   run('complete(150)');
+  finishCpu();
   assert.equal(run('lowerResult.place'),1);
   run("$('panel').close();returnToMenu();");
 }
+run(`
+  let finalCheckpoint,finalPlacement=null,finalSaves=0;
+  const finalAttempt={profile:athlete,hill:zakopane,race:{},level:'medium',
+    format:{count:16,qualify:0,final:12,rounds:2},seed:1931,onReturn(){},
+    onResult(jump,result,round) {
+      if(!result) {finalCheckpoint=round;return 'saved';}
+      if(++finalSaves===1) return 'retry';
+      finalPlacement={place:result.place,distance:jump.distance};
+      return 'saved';
+    }};
+  const fifthStart=createCareerCompetition(finalAttempt);
+  const fifthEvent=fifthStart.events[0];
+  fifthEvent.first=rankScores(fifthStart.roster.map((row,i)=>({...row,startNumber:i+1,
+    points:i===0?122:i<=4?131-i:117-i,distance:130-i,windPoints:0,takeoffSpeed:25})));
+  fifthEvent.finalists=fifthEvent.first.slice(0,12);
+  fifthStart.next='final';
+  startCareerAttempt({...finalAttempt,checkpoint:JSON.parse(JSON.stringify(fifthStart,(_,value)=>value instanceof Map?[...value]:value))});
+`);
+finishCpu();
+assert.equal(run('s.finalField.startPlace'),5);
+run('complete(132)');
+assert.equal(run('competition.next'),'round');
+assert.equal(run('competition.events[0].result'),undefined);
+assert.equal(run('competition.order.length-competition.jumps.size'),4);
+assert.equal(el('result').hidden,false);
+assert.equal(el('final-result').hidden,true);
+assert.match(el('competition-note').textContent,/Skoki do końca: 4/);
+assert.equal(run('finalCheckpoint.finalJump.distance'),132);
+assert.equal(run('finalSaves'),0);
+run('returnToMenu();startCareerAttempt({...finalAttempt,checkpoint:finalCheckpoint})');
+for(let i=4;i>0;i--) {
+  assert.equal(run('competition.events[0].result'),undefined);
+  assert.equal(run('competition.order.length-competition.jumps.size'),i);
+  assert.equal(run('cpuShow.row.bib'),i);
+  if(i===4) run(`(() => {
+    const draw=render;
+    try {
+      render=()=>{};
+      last=1000;
+      cpuShow.time=cpuShow.approach+cpuShow.flight-.005;
+      frame(1020);
+      cpuShow.time=cpuShow.duration-.005;
+      frame(1040);
+    } finally {render=draw;}
+  })()`);
+  else click('cpu-skip');
+}
+assert.equal(run('competition.next'),'end');
+assert.equal(el('panel-title').textContent,'Wyniki konkursu');
+assert.match(el('round-player-breakdown').textContent,/Konkurs · \d+\. miejsce/);
+assert.match(el('round-career-save-status').textContent,/Nie zapisano wyniku/);
+assert.equal(run('finalSaves'),1);
+click('round-continue');
+assert.equal(el('panel').open,true);
+assert.equal(run('finalSaves'),2);
+assert.equal(run('finalPlacement.distance'),132);
+assert.equal(run('finalPlacement.place'),run('competition.events[0].result.find(row=>row.human).place'));
+next();
 run(`
   let savedFlying=null;
   function beginFlying(checkpoint=null) {
@@ -464,6 +523,7 @@ for(const stage of ['qual','first','second','third','final']) {
     assert.equal(run('savedFlying.next'),'third');
     run("$('panel').close();returnToMenu();beginFlying(savedFlying);");
   } else if(stage!=='final') next();
+  else finishCpu();
 }
 assert(run(`(() => {
   const row=competition.events[0].result.find(item=>item.human);

@@ -156,9 +156,15 @@ export function loadCareer(serialized) {
     if(s.pending) {
       const {kind,seed,id,item,checkpoint}=s.pending;
       if(!kinds.includes(kind)||!isInteger(seed,0,0x7fffffff)||typeof id!=='string'||!has(gear,item)||!validKit(s.pending.kit)) return null;
-      if(checkpoint&&(!['first','second','third','final'].includes(checkpoint.next)||!Array.isArray(checkpoint.jumps)||
-        !Array.isArray(checkpoint.events?.[0]?.entry)||!Array.isArray(checkpoint.events[0].bibNumbers)||
-        !Array.isArray(checkpoint.roster)||!Array.isArray(checkpoint.history))) return null;
+      if(checkpoint) {
+        const resumeFinal=kind==='contest'&&checkpoint.next==='round'&&checkpoint.stage==='final'&&
+          Array.isArray(checkpoint.order)&&Number.isFinite(checkpoint.finalJump?.distance)&&
+          Number.isFinite(checkpoint.finalJump.timing)&&Number.isFinite(checkpoint.finalJump.flight)&&
+          ['Telemark','Lądowanie obunóż','Podparcie','Upadek'].includes(checkpoint.finalJump.landing);
+        if((!resumeFinal&&!['first','second','third','final'].includes(checkpoint.next))||!Array.isArray(checkpoint.jumps)||
+          !Array.isArray(checkpoint.events?.[0]?.entry)||!Array.isArray(checkpoint.events[0].bibNumbers)||
+          !Array.isArray(checkpoint.roster)||!Array.isArray(checkpoint.history)) return null;
+      }
     }
     if(s.contract&&(!has(sponsors,s.contract.id)||!isInteger(s.contract.starts,1,maxStarts)||
       !isInteger(s.contract.done,0,s.contract.starts-1)||!isInteger(s.contract.hits,0,s.contract.done))) return null;
@@ -1063,8 +1069,10 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           if(next?.pending?.id!==id) return false;
           if(clip) next.reviewHill=hill.id;
           if(training||result) return finishAttempt(next,id,jump,result);
-          recordSkillJump(next,jump,'contest');
-          if(!team) trackCareerDistance(next,race.hill,jump);
+          if(!checkpoint.finalJump) {
+            recordSkillJump(next,jump,'contest');
+            if(!team) trackCareerDistance(next,race.hill,jump);
+          }
           next.pending.checkpoint=checkpoint;
           return true;
         })) {

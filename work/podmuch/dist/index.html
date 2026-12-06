@@ -1295,8 +1295,8 @@ function isHillRecord(actor) {
 }
 function showFinalResult(element,actor,officialRows=null) {
   const field=actor.finalField;
-  element.hidden=!field;
-  if(!field) return;
+  element.hidden=!field||Boolean(careerAttempt&&!officialRows&&field.remaining);
+  if(element.hidden) return;
   const {previous,startPlace}=field;
   const total=tenth(previous+actor.points);
   const rivals=officialRows?officialRows.filter(row=>row.jumps&&row.bib!==competition.active.bib):field.rivals;
@@ -1585,7 +1585,7 @@ function rankScores(rows,offset=0) {
   }));
 }
 function usesLiveResults() {
-  return competition.live||competition.mode==='tour'&&competition.stage==='final';
+  return competition.live||competition.stage==='final'&&(competition.mode==='tour'||competition.liveFinal);
 }
 function roundResults(entries,stage) {
   if(usesLiveResults()&&stage===competition.stage) {
@@ -1656,6 +1656,7 @@ function resolveCompetitionJump(actor) {
   if(usesLiveResults()&&stage!=='trial') {
     if(jumps.size===competition.order.length) return settleCompetitionRound();
     competition.next='round';
+    if(careerAttempt&&stage==='final') return `${eventRoundName()} · Skoki do końca: ${competition.order.length-jumps.size}`;
     return `${roundNames[stage]} · ${jumps.size} / ${competition.order.length} skoków`;
   }
   const remaining=queue.find(player=>!jumps.has(player.bib));
@@ -2005,6 +2006,7 @@ function startCareerAttempt(attempt) {
       event.medals??=race.medals;
       if(event.bibNumbers) event.bibNumbers=new Map(event.bibNumbers);
     } else competition=createCareerCompetition(attempt);
+    competition.liveFinal=true;
   }
   useHill(attempt.hill,false);
   if(attempt.checkpoint) advanceCompetition();
@@ -2042,16 +2044,19 @@ function simulateCareerContest(attempt,form) {
     competition=previous;
   }
 }
-function settleCareerAttempt() {
-  const jump={distance:s.distance,timing:s.timing,lead:s.takeoffLead===undefined?null:Math.round(s.takeoffLead*1000),
+function careerJumpSummary() {
+  return {distance:s.distance,timing:s.timing,lead:s.takeoffLead===undefined?null:Math.round(s.takeoffLead*1000),
     landing:s.landing,flight:s.flightError/Math.max(.01,s.flightLength),
     landingMs:s.landingLead==null?null:Math.max(0,Math.round(s.landingLead*1000)),crosswind:Math.abs(s.windSide)};
+}
+function settleCareerAttempt(jump=careerJumpSummary(),clip=captureCareerClip(jump)) {
   let result=null,checkpoint=null;
   if(competition?.next==='end') result=careerCompetitionResult();
   else if(competition) {
+    if(competition.stage==='final'&&competition.next==='round') competition.finalJump=jump;
     checkpoint=JSON.parse(JSON.stringify(competition,(_,value)=>value instanceof Map?[...value]:value));
   }
-  const attempt=careerAttempt,clip=captureCareerClip(jump);
+  const attempt=careerAttempt;
   const save=()=>{
     const outcome=attempt.onResult(jump,result,checkpoint,clip);
     const status=$('career-save-status');
@@ -2068,6 +2073,15 @@ function settleCareerAttempt() {
 }
 function competitionRoundComplete() {
   return competition&&competition.stage!=='trial'&&['first','second','third','final','event','end'].includes(competition.next);
+}
+function continueFromCompetitionTable(event) {
+  if(careerAttempt?.retrySave) {
+    careerAttempt.retrySave();
+    showCompetitionTable();
+    return;
+  }
+  $('panel').close();
+  advanceCompetition(event?.timeStamp??null);
 }
 function showCompetitionTable() {
   if(!competition) return;
@@ -2091,9 +2105,10 @@ function showCompetitionTable() {
   }
   const hasTotals=competition.history.length>0&&competition.mode!=='contest';
   const tabs=hasTotals&&round.length>0;
-  const title=event.result?'Wyniki konkursu':eventRoundName();
+  const provisional=careerAttempt&&stage==='final'&&!complete;
+  const title=event.result?'Wyniki konkursu':provisional?'Klasyfikacja tymczasowa':eventRoundName();
   const canReplay=(!cpuShow||cpuShow.summary)&&s.state==='result'&&recording?.frames.length;
-  showPanel(complete?title:modeNames[competition.mode],`
+  showPanel(complete||provisional?title:modeNames[competition.mode],`
     <p id="competition-table-title" class="setting-note"></p><p id="round-player-breakdown" class="setting-note"></p>
     <p id="round-final-result" class="setting-note" hidden></p>
     ${careerAttempt?.saveFailed?'<p id="round-career-save-status" class="setting-note" role="status"></p>':''}
@@ -2108,8 +2123,13 @@ function showCompetitionTable() {
     const rows=general?competitionStandings():round;
     $('competition-table-title').textContent=general?`Klasyfikacja generalna · ${competition.history.length}/${competition.events.length} konkursów`:
       `${activeHill.name}${complete?' · '+modeNames[competition.mode]+' · '+rows.length+' zawodników':' · '+title}`;
-    $('round-player-breakdown').textContent=!general&&s.state==='result'&&Number.isFinite(s.stylePoints)?
-      `${num(s.distance)} m · ${jumpScoreDescription(s,stage!=='trial')} · ${$('competition-note').textContent}`:'';
+    let playerSummary='';
+    if(!general) {
+      if(s.state==='result'&&Number.isFinite(s.stylePoints)) {
+        playerSummary=`${num(s.distance)} m · ${jumpScoreDescription(s,stage!=='trial')} · ${$('competition-note').textContent}`;
+      } else if(competition.finalJump&&event.result) playerSummary=$('competition-note').textContent;
+    }
+    $('round-player-breakdown').textContent=playerSummary;
     const finalResult=$('round-final-result');
     finalResult.hidden=general||s.state!=='result'||$('final-result').hidden;
     finalResult.textContent=finalResult.hidden?'':$('final-result').textContent;
@@ -2140,7 +2160,7 @@ function showCompetitionTable() {
   paint(hasTotals&&round.length===0);
   if(careerAttempt?.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
   if(complete) {
-    $('round-continue').addEventListener('click',e=>{$('panel').close();advanceCompetition(e?.timeStamp??null);});
+    $('round-continue').addEventListener('click',continueFromCompetitionTable);
     $('round-menu')?.addEventListener('click',()=>{$('panel').close();returnToMenu();});
     if(!cpuShow) $('round-details').addEventListener('click',()=>$('panel').close());
     if(canReplay) $('round-replay').addEventListener('click',()=>{
@@ -2172,7 +2192,7 @@ function showCareerTeamTable(event) {
   $('team-round-jumps').textContent='Skoki Polski w tej serii · '+teammates;
   if(careerAttempt.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
   $('round-details').addEventListener('click',()=>$('panel').close());
-  $('round-continue').addEventListener('click',e=>{$('panel').close();advanceCompetition(e?.timeStamp??null);});
+  $('round-continue').addEventListener('click',continueFromCompetitionTable);
   $('competition-scroll').focus();
 }
 const cpuSuitColors=['#c63143','#146287','#24344f','#20826d','#9a4625','#514482'];
@@ -2199,7 +2219,11 @@ function orderedOpponentJump(entry) {
 function continueOrderedRound(stamp=null) {
   const entry=pendingJumper();
   if(!entry) {
-    settleCompetitionRound();
+    const label=settleCompetitionRound();
+    if(careerAttempt&&competition.finalJump) {
+      $('competition-note').textContent=label;
+      settleCareerAttempt(competition.finalJump,null);
+    }
     cpuShow.summary=true;
     cpuShow.time=cpuShow.duration;
     $('cpu-panel').hidden=true;
