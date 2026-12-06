@@ -562,6 +562,30 @@ assert(run("koAuto.jumps.map(row=>row.stage).join()==='qual,first,final'&&koAuto
 assert(run("autoFlying.jumps.map(row=>row.stage).join()==='qual,first,second,third,final'"));
 assert(run('belowCut.unfinished&&belowCut.jumps.length===1&&belowCut.rivals.length>0'));
 assert.equal(run('competition'),null);
+const hardScaling=run(`
+  (() => {
+    const hill={...zakopane,k:35,hs:45};
+    const attempt={profile:athlete,hill,race:{},level:'easy',format:{count:12,qualify:0,final:8,rounds:2}};
+    function sample(difficulty,chapter) {
+      let reach=0,wins=0;
+      for(let seed=10;seed<34;seed++) {
+        competition=createCareerCompetition({...attempt,difficulty,chapter,seed});
+        const rivals=competition.roster.filter(row=>!row.human).map(row=>simulatedJump(row,'first',hill));
+        reach+=rivals.reduce((sum,row)=>sum+(row.distance+row.windPoints/metreValue(hill.k)-hill.k)/(hill.hs-hill.k),0)/rivals.length;
+        const averageJump=totalJumpPoints(distancePoints(hill,42),50,0);
+        if(rivals.every(row=>row.points<averageJump)) wins++;
+      }
+      return {reach:reach/24,wins};
+    }
+    const standard=sample('medium',0),hard=sample('hard',0),elite=sample('hard',5);
+    competition=null;
+    return {standard,hard,elite};
+  })()
+`);
+assert(hardScaling.hard.reach-hardScaling.standard.reach>.65);
+assert(hardScaling.elite.reach-hardScaling.hard.reach>.15);
+assert(hardScaling.hard.wins<3&&hardScaling.standard.wins>hardScaling.hard.wins);
+assert(run("(autoCareer('hard',{},zakopane,.92,0).place??99)<=30"));
 run(`
   let teamCheckpoint=null,teamResult=null;
   function beginTeam(checkpoint=null) {

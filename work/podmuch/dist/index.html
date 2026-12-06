@@ -629,6 +629,7 @@ let competition=null,modeChoice='training',trialChoice=false;
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const careerRivalAdjustment={easy:-1,medium:0,hard:1};
+const hardCareerReach=[0,.025,.06,.10,.14,.18];
 const savedCupDifficulty=stored('podmuch-cup-difficulty','medium');
 let cupDifficulty=Object.hasOwn(cupDifficulties,savedCupDifficulty)?savedCupDifficulty:'medium';
 const cupGuestSlots=new Set();
@@ -1570,15 +1571,28 @@ function competitionRandom(bib,stage) {
 function simulatedJump(athlete,stage,hill,playerForm=null) {
   const random=competitionRandom(athlete.bib,stage),form=competitionRandom(athlete.bib,'ability')();
   const cup=competition.mode==='cup',level=cup||careerAttempt||competition.careerDifficulty?cupDifficulties[competition.difficulty]:cupDifficulties.medium;
+  const hardReach=competition.hardCareerReach;
   const rivalModifier=playerForm?0:careerRivalAdjustment[competition.careerDifficulty]??0;
   const ability=playerForm?clamp(playerForm.ability+(form-.5)*.24,.08,.92):
     cup?mix(form,1-(athlete.bib-1)/(worldCupRivals.length-1),.72):form;
   const wind=(random()+random()-1)*1.9;
   const windPoints=windCompensation(hill,wind),metre=metreValue(hill.k);
-  const distance=Math.round(2*(hill.k+(hill.hs-hill.k)*(.93*ability-.48+level.reach+rivalModifier*.26)
-    +(random()+random()-1)*(7+hill.hs*.04)*(playerForm?.stability??1)-windPoints/metre))/2;
-  const fall=random()<(playerForm?.fall??level.fall*(1-rivalModifier*.32));
-  const style=Math.round(Math.min(60,fall?27+random()*8:47+8*ability+random()*4+level.style+rivalModifier*2+(playerForm?.style??0))*2)/2;
+  const hillMargin=hill.hs-hill.k;
+  let reach=.93*ability-.48+level.reach+rivalModifier*.26;
+  let spread=7+hill.hs*.04;
+  let fallChance=level.fall*(1-rivalModifier*.32);
+  let styleBase=47+level.style+rivalModifier*2;
+  if(hardReach!==undefined) {
+    // Scale around HS, with progressively stronger fields and tighter spreads than the default AI.
+    reach=playerForm?-.35+1.70*ability:.50+.51*ability+hardReach;
+    spread=hillMargin*.22+hill.hs*.018;
+    fallChance=.009;
+    styleBase=playerForm?47:50;
+  }
+  const distance=Math.round(2*(hill.k+hillMargin*reach
+    +(random()+random()-1)*spread*(playerForm?.stability??1)-windPoints/metre))/2;
+  const fall=random()<(playerForm?.fall??fallChance);
+  const style=Math.round(Math.min(60,fall?27+random()*8:styleBase+8*ability+random()*4+(playerForm?.style??0))*2)/2;
   const takeoffSpeed=referenceInrunSpeed(hill)+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
   return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
 }
@@ -1983,6 +1997,7 @@ function createCareerCompetition(attempt) {
   }
   contest.difficulty=level;
   contest.careerDifficulty=attempt.difficulty??'medium';
+  if(contest.careerDifficulty==='hard') contest.hardCareerReach=hardCareerReach[attempt.chapter??4];
   contest.live=false;
   const event=contest.events[0];
   event.date=attempt.date;

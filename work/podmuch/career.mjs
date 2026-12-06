@@ -1051,7 +1051,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
       hill,race,date:race.date?raceDate(race):null,format:team?{count:1,qualify:0,rounds:2,final:8}:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
-      difficulty:careerState.difficulty,seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse
+      difficulty:careerState.difficulty,chapter:chapterIndex,seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse
     };
   }
   function simulateNext(next) {
