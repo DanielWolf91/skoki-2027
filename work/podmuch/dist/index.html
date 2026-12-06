@@ -1293,6 +1293,10 @@ function jumpScoreDescription(actor,official) {
 function isHillRecord(actor) {
   return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
 }
+function isHillSizeLanding(actor) {
+  return actor.landing!=='Upadek'&&actor.distance>=activeHill.hs;
+}
+const hillSizeCelebrationEnd=2.32;
 function showFinalResult(element,actor,officialRows=null) {
   const field=actor.finalField;
   element.hidden=!field||Boolean(careerAttempt&&!officialRows&&field.remaining);
@@ -2422,7 +2426,7 @@ function recordReplayClips(frames) {
   if(!(first<takeoff&&takeoff<landing&&landing<last&&Number.isFinite(s.takeoffSpeed))) return null;
   const cut=(takeoff+landing)/2;
   const start=Math.max(first,takeoff-.46),end=Math.min(cut,takeoff+.48);
-  const landingStart=Math.max(cut,landing-.60),landingEnd=Math.min(last,landing+.86);
+  const landingStart=Math.max(cut,landing-.60),landingEnd=Math.min(last,landing+(isHillSizeLanding(s)?hillSizeCelebrationEnd:.86));
   return {
     start,takeoffLength:end-start,takeoffAt:takeoff-start,
     landingStart,landingLength:landingEnd-landingStart,landingAt:landing-landingStart
@@ -4869,6 +4873,14 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     posture.shoulder[1]-=.104*load;
     posture.head[1]-=.092*load;
     posture.hip[0]+=posture.stride*(telemark?.24*smooth(0,.30,age)+.32*load:.23*load);
+    if(actor.state==='outrun'&&age<hillSizeCelebrationEnd&&isHillSizeLanding(actor)) {
+      const start=support?.92:.72;
+      const raise=smooth(start,start+.50,age)*(1-smooth(1.70,hillSizeCelebrationEnd,age));
+      const [x,y]=posture.shoulder;
+      const raisedElbow=[x-.09,y+.19,.42],raisedHand=[x+.06,y+.46,.47];
+      posture.elbow=posture.elbow.map((value,i)=>mix(value,raisedElbow[i],raise));
+      posture.hand=posture.hand.map((value,i)=>mix(value,raisedHand[i],raise));
+    }
     const roll=posture.roll+radians(drift*1.4+(plow?0:brake*(actor.runout?.brakeSide||0)*-12));
     const sway=drift*.025;
     return {...posture,roll,torsoTurn:plow?0:-(actor.yaw||0)*brake*.48,spread:posture.spread-(plow?.235:0)*brake,stanceGain:brake*(plow?.16:.035),

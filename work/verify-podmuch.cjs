@@ -1040,6 +1040,24 @@ assert(visualTransitions.brake>.9&&visualTransitions.stopped===0);
 assert(visualTransitions.particles[0]>0&&visualTransitions.particles[1]>0&&visualTransitions.particles[2]===0);
 assert(visualTransitions.powder.both&&visualTransitions.powder.peak>.06&&visualTransitions.powder.peak<.25&&
   visualTransitions.powder.atContact===0&&visualTransitions.powder.after===0,JSON.stringify(visualTransitions.powder));
+assert(vm.runInContext(`(() => {
+  const hs=activeHill.hs,x=xAtDistance(hs);
+  const base={state:'outrun',appearance:currentJumper(),x,y:terrain(x),z:0,yaw:0,v:20,
+    outStart:5,tick:6.52,distance:hs,landing:'Telemark',landingQuality:1,landingImpact:6,touchdownPose:poses.approach};
+  const raised=overrides=>{
+    const rig={};
+    skier({...base,...overrides},rig);
+    return ['handL','handR'].every(hand=>rig.joints[hand][0][1]>rig.joints.head[1][1]+.08);
+  };
+  const snapshot=s;
+  try {
+    s={...base,flightStart:2,takeoffSpeed:25};
+    const clip=recordReplayClips([{tick:0},{tick:9}]);
+    return raised({})&&raised({distance:hs+.5})&&raised({landing:'Podparcie'})&&
+      !raised({distance:hs-.5})&&!raised({landing:'Upadek'})&&!raised({tick:5.25})&&!raised({tick:7.45})&&
+      clip.landingStart+clip.landingLength>s.outStart+1.6;
+  } finally {s=snapshot;}
+})()`,context),'Po skoku na HS obie ręce wznoszą się na odjeździe także w ujęciu powtórki rekordu');
 const touches=vm.runInContext(`['telemark','both'].map(style=>{
   const tap=id=>{
     const button=$(id);
