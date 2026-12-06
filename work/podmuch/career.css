@@ -154,13 +154,61 @@
   .career-profile dl {display:none}
   .career-top {margin-bottom:6px}
 }
-.career-skill-tree{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}
-.career-skill-tree li{display:grid;gap:6px;padding-block:6px 12px}
-.career-skill-heading{display:flex;justify-content:space-between;gap:8px;color:#f1fbff}
-.career-skill-heading b{color:#8ee7f4;font-variant-numeric:tabular-nums}
-.career-skill-marks{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-.career-skill-marks i{height:5px;border-radius:4px;background:#41606a}
-.career-skill-marks [data-earned]{background:#8ee7f4}
+.career-skill-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 11px}
+.career-skill-header h3{margin:0;font-size:clamp(1rem,2.1vw,1.35rem)}
+.career-skill-header span{padding:4px 8px;border:1px solid #629987;border-radius:7px;background:#1a3b36;color:#c5f9e1;white-space:nowrap;font-size:.73rem}
+.career-skill-header b{font-variant-numeric:tabular-nums;font-size:.92rem}
+.career-skill-layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(210px,1fr);align-items:start;gap:10px}
+.career-skill-board{min-width:0;padding:clamp(9px,1.4vw,16px);border:1px solid #415969;border-radius:11px;background:
+  radial-gradient(#a6c4d426 1px,transparent 1px) 0 0/17px 17px,
+  linear-gradient(145deg,#203644,#132632 68%)}
+.career-skill-layout [data-metric="takeoff"]{--skill-accent:#f8c679}
+.career-skill-layout [data-metric="flight"]{--skill-accent:#77dcca}
+.career-skill-layout [data-metric="landing"]{--skill-accent:#c7a8fc}
+.career-skill-layout [data-metric="test"]{--skill-accent:#9dbefc}
+.career-skill-branches,.career-skill-nodes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.career-skill-nodes{margin-top:13px;padding-top:13px;border-top:1px solid #4d6470}
+.career-skill-layout :is(.career-skill-branch,.career-skill-tile){
+  min-width:0;text-align:left;overflow-wrap:anywhere;border:1px solid #506572;border-radius:8px;background:#1b2c37;color:#f0f7fb}
+.career-skill-layout :is(.career-skill-branch,.career-skill-tile):hover{background:#263c49}
+.career-skill-layout :is(.career-skill-branch,.career-skill-tile)[aria-pressed="true"]{
+  border-color:var(--skill-accent);background:color-mix(in srgb,var(--skill-accent) 15%,#192e39);box-shadow:inset 0 0 0 1px var(--skill-accent)}
+.career-skill-branch{display:flex;align-items:center;gap:9px;min-height:67px;padding:8px}
+.career-skill-branch strong,.career-skill-tile strong{font-size:.87rem;line-height:1.16}
+.career-skill-branch small,.career-skill-tile small{display:block;color:#c0d0da;font-size:.72rem;line-height:1.35}
+.career-skill-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border:1px solid var(--skill-accent);border-radius:7px;
+  background:#273b47;color:var(--skill-accent);box-shadow:0 3px 0 #111c25}
+.career-skill-icon svg{width:22px;height:22px}
+.career-skill-tile{display:grid;align-content:start;gap:8px;padding:10px;min-height:124px}
+.career-skill-tile-top{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.career-skill-state svg{display:block;width:17px;height:17px;color:#aabfca}
+.career-skill-tile[data-status="lock"]:not([aria-pressed="true"]){border-style:dashed}
+.career-skill-tile[data-status="ready"] :is(small,.career-skill-state svg){color:var(--skill-accent)}
+.career-skill-marks{display:flex;gap:4px}
+.career-skill-marks i{width:13px;aspect-ratio:1;border:1px solid #506775;border-radius:2px;background:#344b59}
+.career-skill-marks [data-earned]{border-color:var(--skill-accent);background:var(--skill-accent)}
+.career-skill-marks [data-next]{border-color:var(--skill-accent);background:transparent}
+.career-skill-detail{border-top:3px solid var(--skill-accent);scroll-margin-block:12px}
+.career-skill-detail .career-kicker{color:var(--skill-accent)}
+.career-skill-detail h5{margin:0 0 3px;font-size:.76rem}
+.career-skill-detail p{font-size:.82rem}
+.career-skill-progress{display:flex;align-items:center;gap:8px;margin-top:6px;color:#ccdae2}
+.career-skill-progress progress{min-width:0;accent-color:var(--skill-accent)}
+.career-skill-progress small{white-space:nowrap}
+.career-skill-cost{padding-top:8px;border-top:1px solid #496371;font-size:.82rem}
+.career-skill-cost button{max-width:100%;white-space:normal}
+@media(max-width:740px){.career-skill-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){
+  .career-skill-branch,.career-skill-tile{padding:7px}
+  .career-skill-branch{gap:5px}
+  .career-skill-branch strong,.career-skill-tile strong{font-size:.78rem}
+  .career-skill-branch small{font-size:.66rem}
+  .career-skill-icon{width:33px;height:33px}
+  .career-skill-icon svg{width:19px;height:19px}
+  .career-skill-branch .career-skill-icon{width:26px;height:26px}
+  .career-skill-branch .career-skill-icon svg{width:16px;height:16px}
+}
+@media(max-width:350px){.career-skill-branch{display:grid;justify-items:start}}
 .career-sponsor-mark{justify-self:start;padding:5px 10px;border-radius:4px;background:var(--sponsor-color);color:white;font-size:.81rem;font-weight:850;letter-spacing:.08em}
 .career-media-summary{margin-block:12px}
 .career-story-layout{display:grid;gap:12px}

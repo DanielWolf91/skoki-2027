@@ -677,22 +677,70 @@ function coachPlanView(s) {
     ${review?`<p><strong>Ostatnia weryfikacja · ${coachMetric(review.metric).name}</strong></p>
       <p>Przed treningiem ${score(review.baseline,review.metric)} · w kolejnym konkursie ${score(review.result,review.metric)}.</p>`:''}`);
 }
-function skillView(s) {
-  const groups={};
-  for(const entry of Object.entries(skills)) (groups[entry[1].branch]??=[]).push(entry);
-  return `<h3 class="career-section">Drzewko umiejętności · ${s.xp} pkt</h3><div class="career-split career-skill-tree">${Object.entries(groups).map(([branch,nodes])=>card(
-    `<h4>${branch}</h4><ol class="career-list">${nodes.map(([id,node])=>{
-      const level=s.skills[id]??0,next=nextSkill(s,id);
-      const marks=Array.from({length:5},(_,i)=>`<i${i<level?' data-earned':''}></i>`).join('');
-      return `<li><div class="career-skill-heading"><strong>${node.name}</strong><b>${level}/5</b></div>
-        <div class="career-skill-marks" aria-hidden="true">${marks}</div>
-        ${level?`<p>${node.effect(level)}</p>`:''}
-        ${next?`<p>Następny poziom · ${node.effect(next.level)}</p>
-          <p>${next.goal} · ${next.progress}/${next.needed}${next.streak?' z rzędu':''}</p>
-          ${next.blocked?`<p>${next.blocked} · koszt ${next.cost} pkt</p>`:
-            action(`Odblokuj poziom ${next.level} · ${next.cost} pkt`,'unlock',id,{disabled:!!s.pending})}`:
-          '<p data-good>Poziom maksymalny</p>'}</li>`;
-    }).join('')}</ol>`)).join('')}</div>`;
+const skillBranches={};
+for(const [id,skill] of Object.entries(skills)) (skillBranches[skill.branch]??=[]).push(id);
+const skillIcons={
+  takeoff:'M3 19h8l10-7M8 16l7-9m-4 0h4v4M17 7h3m-1-2v4',
+  flight:'M2 14c5 0 5-6 10-6h10M4 19h10c3 0 4-2 4-4M7 5h8',
+  landing:'M3 20h18M5 16l5-3 5 1 4-5M7 9l2 2 3-4',
+  test:'M14 5a5 5 0 0 0-5 6l-5 5a2 2 0 0 0 3 3l5-5a5 5 0 0 0 6-5l-3 3-3-3 3-3z',
+  rytm:'M3 13h4l3-7 4 12 3-5h4',
+  odbicie:'m4 18 7-7 4 3 5-9m-4 0h4v4',
+  analiza:'M3 8h13a3 3 0 1 0-3-3M3 12h17M4 16h10a3 3 0 1 1-3 3',
+  pozycja:'M4 12h16M12 5v14m-5 0h10M4 12l-2 4h4l-2-4m16 0-2 4h4l-2-4',
+  telemark:'M4 17h10l6-4M3 21h14l4-3M8 13l3-4 3 2 3-5',
+  balans:'M4 7l12 12M20 7 8 19M3 19h4m10 0h4',
+  regeneracja:'M9 3a8 8 0 1 0 12 12A9 9 0 0 1 9 3Zm7 3h4m-2-2v4',
+  lock:'M7 11h10v9H7zm2 0V7a3 3 0 0 1 6 0v4',
+  check:'m5 12 4 4L19 6',ready:'m12 4 8 8-8 8-8-8z',progress:'M6 4h12v16H6zm3 6h6m-6 4h4'
+};
+const skillIcon=id=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${skillIcons[id]}"/></svg>`;
+function skillMarks(level,next) {
+  const marks=Array.from({length:5},(_,i)=>`<i${i<level?' data-earned':i+1===next?.level?' data-next':''}></i>`).join('');
+  return `<span class="career-skill-marks" aria-hidden="true">${marks}</span>`;
+}
+function skillView(s,selected) {
+  const {branch,metric,name,effect}=skills[selected];
+  const level=s.skills[selected]??0,next=nextSkill(s,selected);
+  const branches=Object.entries(skillBranches).map(([label,ids])=>{
+    const first=ids[0],type=skills[first].metric;
+    const total=ids.reduce((sum,id)=>sum+(s.skills[id]??0),0);
+    return `<button class="career-skill-branch" type="button" data-command="skill-branch" data-value="${first}" data-metric="${type}" aria-pressed="${label===branch}">
+      <span class="career-skill-icon">${skillIcon(type)}</span><span><strong>${label}</strong><small>${total}/${ids.length*5} poziomów</small></span>
+    </button>`;
+  }).join('');
+  const tiles=skillBranches[branch].map(id=>{
+    const node=skills[id],rank=s.skills[id]??0,upgrade=nextSkill(s,id);
+    const [status,icon]=!upgrade?['Poziom maksymalny','check']:node.needs&&!s.skills[node.needs]?['Zablokowany','lock']:
+      upgrade.progress<upgrade.needed?['Wyzwanie w toku','progress']:upgrade.blocked?['Brakuje punktów','lock']:
+      s.pending?['Po zakończeniu próby','lock']:['Do odblokowania','ready'];
+    return `<button class="career-skill-tile" type="button" data-command="skill-node" data-value="${id}" data-status="${icon}" aria-pressed="${id===selected}">
+      <span class="career-skill-tile-top"><span class="career-skill-icon">${skillIcon(id==='serwis'?'test':id)}</span><span class="career-skill-state">${skillIcon(icon)}</span></span>
+      <strong>${node.name}</strong>${skillMarks(rank,upgrade)}<small><b>${rank}/5</b> · ${status}</small>
+    </button>`;
+  }).join('');
+  return `<section aria-labelledby="career-skill-title">
+    <header class="career-skill-header"><h3 id="career-skill-title">Drzewko umiejętności</h3><span><b>${s.xp}</b> pkt umiejętności</span></header>
+    <div class="career-skill-layout">
+      <div class="career-skill-board">
+        <div class="career-skill-branches" role="group" aria-label="Specjalizacje">${branches}</div>
+        <div class="career-skill-nodes" data-metric="${metric}" role="group" aria-label="${branch}">${tiles}</div>
+      </div>
+      <section class="career-card career-skill-detail" id="career-skill-detail" data-metric="${metric}" aria-labelledby="career-skill-name">
+        <span class="career-kicker">${branch}</span><h4 id="career-skill-name">${name}</h4>
+        ${skillMarks(level,next)}<p>Poziom ${level}/5${next?'':' · Poziom maksymalny'}</p>
+        ${level?`<div><h5>Aktualny efekt</h5><p>${effect(level)}</p></div>`:''}
+        ${next?`<div><h5>Efekt poziomu ${next.level}</h5><p>${effect(next.level)}</p></div>
+        <div><h5>Wyzwanie</h5><p>${next.goal}</p>
+          <div class="career-skill-progress"><progress value="${next.progress}" max="${next.needed}" aria-label="Postęp wyzwania"></progress><small>${next.progress}/${next.needed}${next.streak?' z rzędu':''}</small></div>
+        </div><div class="career-skill-cost">
+          ${next.blocked?`<b>Koszt · ${next.cost} pkt</b><p>${next.blocked}</p>`:
+            action(`Odblokuj poziom ${next.level} · ${next.cost} pkt`,'unlock',selected,{primary:true,disabled:!!s.pending})}
+          ${s.pending&&!next.blocked?'<p>Dostępne po zakończeniu próby.</p>':''}
+        </div>`:''}
+      </section>
+    </div>
+  </section>`;
 }
 function sponsorView(s) {
   const contract=s.contract,active=contract&&sponsors[contract.id],terms=contract&&sponsorTerms(contract);
@@ -820,7 +868,7 @@ function historyView(s) {
 
 export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,simulateContest,button,resetButton,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
-  let activeSlot='skis',review;
+  let activeSlot='skis',activeSkill='rytm',review;
   let resetOrigin=null,menuControl=button;
   const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??calendarHills[id]??findHill(id);
@@ -887,7 +935,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        <div class="career-content">${active?`<nav class="career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
-       ${({plan:()=>planView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state),
+       ${({plan:()=>planView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
          gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Ustawienia kariery</h3>
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>
@@ -1047,6 +1095,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           review=undefined;
           standingsSeason='';
           activeSlot='skis';
+          activeSkill='rytm';
           page='plan';
           notice='Zapis kariery usunięty. Możesz utworzyć nowego zawodnika.';
         } else notice='Zapis zmienił się w innej karcie. Sprawdź go przed ponownym resetem.';
@@ -1063,6 +1112,15 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(page==='video') loadVideo();
     } else if(command==='slot') {
       activeSlot=value;
+    } else if(command==='skill-branch'||command==='skill-node') {
+      if(page!=='skills'||!Object.hasOwn(skills,value)) return;
+      if(command==='skill-branch'&&skills[value].branch===skills[activeSkill].branch) return;
+      activeSkill=value;
+      render();
+      if(command==='skill-node'&&event.detail>0&&matchMedia('(max-width:740px)').matches) {
+        body.querySelector('#career-skill-detail').scrollIntoView({block:'nearest'});
+      }
+      return;
     } else if(command==='edit-athlete'&&editProfile&&!state.pending&&state.bench?.runs.length!==1) {
       const {id,profile}=state;
       const stockSkis=gear[state.equipment].color;
@@ -1107,7 +1165,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(command==='borrow') notice='Wypożyczono i założono '+gear[value].name+' na ten tydzień.';
       if(command==='tune') notice='Ustawiono dopasowanie '+tuning[value].name+'.';
       if(command==='staff') {notice='Powołanie przyjęte. Dodatkowy trening jest dostępny w planie.';page='plan';}
-      if(command==='unlock') notice=skills[value].name+' · poziom '+state.skills[value]+'/5.';
+      if(command==='unlock') {
+        notice=skills[value].name+' · poziom '+state.skills[value]+'/5.';
+        render();
+        body.querySelector('[data-command="skill-node"][aria-pressed="true"]')?.focus({preventScroll:true});
+        return;
+      }
       if(command==='sponsor') notice='Podpisano kontrakt z '+sponsors[value].name+'.';
     }
     render();
