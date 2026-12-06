@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,eventFor,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,scheduleFor,storageKey,tourStanding} from './career.mjs';
-import {loadout,simulateKit} from './career-workshop.mjs';
+import {gear,slots,gearUnlocked,loadout,simulateKit} from './career-workshop.mjs';
 import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {careerStories} from './career-stories.mjs';
 import {currentStory} from './career-story-state.mjs';
@@ -237,9 +237,10 @@ assert.deepEqual(sponsored.finance.slice(-2).map(entry=>entry.amount),[180,180])
 assert.deepEqual(loadCareer(JSON.stringify(sponsored)),sponsored);
 
 const test=make();
-assert(preparation(test,'borrow','rass'));
-assert.equal(loadout(test).boots,'rass');
 assert(!preparation(test,'borrow','rass'));
+assert(preparation(test,'buy','rass'));
+assert(preparation(test,'equip','rass'));
+assert.equal(loadout(test).boots,'rass');
 assert(preparation(test,'tune','wind'));
 assert(beginAttempt(test,'test',12,'run-a','stable',{bench:true}));
 assert.equal(test.pending.kit.skis,'club');
@@ -264,7 +265,24 @@ assert(beginAttempt(test,'flight',15,'guided','club',{guided:true}));
 assert(finishAttempt(test,'guided',jump));
 assert.equal(test.report.contest.place,1);
 assert(nextWeek(test));
-assert.equal(loadout(test).boots,'clubBoots');
+assert.equal(loadout(test).boots,'rass');
+for(const slot of Object.keys(slots)) {
+  const entries=Object.entries(gear).filter(([,item])=>item.slot===slot);
+  assert.deepEqual(entries.map(([,item])=>item.rank),[1,2,3,4,5,6,7,8,9,10]);
+  assert.equal(gearUnlocked({chapter:0,owned:[]},entries.at(-1)[0]),false);
+  assert.equal(gearUnlocked({chapter:5,owned:[]},entries.at(-1)[0]),true);
+}
+const oldLoan=make();
+oldLoan.fittings.boots='rass';
+oldLoan.loans={boots:'rass'};
+assert(beginAttempt(oldLoan,'contest',42,'loan-in-progress'));
+const restoredLoan=loadCareer(JSON.stringify(oldLoan));
+assert.equal(loadout(restoredLoan).boots,'clubBoots');
+assert.equal(restoredLoan.pending.kit.boots,'rass');
+assert.equal(restoredLoan.budget,oldLoan.budget);
+assert(!('loans' in restoredLoan));
+assert(finishAttempt(restoredLoan,'loan-in-progress',jump,report));
+assert(!preparation(restoredLoan,'equip','rass'));
 assert(test.bench);
 
 const clip={summary:{flightStart:3,outStart:6},jump,recording:{frames:[{tick:9}]}};

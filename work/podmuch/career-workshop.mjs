@@ -10,20 +10,46 @@ export const tuning={
   takeoff:{name:'Reakcja na progu',control:0,launch:.012,cost:45}
 };
 export const gear={
-  club:{slot:'skis',name:'Narty klubowe',price:0,color:'#b8e023'},
-  stable:{slot:'skis',name:'Slatnar Air Racing',price:360,loan:55,control:.13,color:'#5ddeca',
+  club:{slot:'skis',rank:1,name:'Narty klubowe',price:0,color:'#b8e023'},
+  stable:{slot:'skis',rank:2,name:'Slatnar Air Racing',price:360,control:.13,color:'#5ddeca',
     detail:'Juniorska seria nart skokowych',url:'https://shop.slatnar.com/product-category/skis/junior-skis/'},
-  impulse:{slot:'skis',name:'Slatnar World Cup 218–235',price:495,loan:75,launch:.04,color:'#ed5a52',level:2,
+  juniorClassic:{slot:'skis',rank:3,name:'Junior Classic',price:420,control:.095,launch:.013,color:'#a0c96e',skiShape:'stable'},
+  juniorPro:{slot:'skis',rank:4,name:'Junior Pro',price:475,control:.115,launch:.018,color:'#4ad1b0',skiShape:'stable'},
+  impulse:{slot:'skis',rank:5,name:'Slatnar World Cup 218–235',price:495,launch:.04,color:'#ed5a52',
     detail:'Katalogowy zakres długości 218–235 cm',url:'https://shop.slatnar.com/product/skis-218-235/'},
-  balanced:{slot:'skis',name:'Slatnar World Cup 261–273',price:760,loan:110,control:.075,launch:.022,color:'#7ec4ff',level:3,
+  cupGlide:{slot:'skis',rank:6,name:'Cup Glide',price:640,control:.065,launch:.020,color:'#76b2ed',skiShape:'balanced'},
+  balanced:{slot:'skis',rank:7,name:'Slatnar World Cup 261–273',price:760,control:.075,launch:.022,color:'#7ec4ff',
     detail:'Katalogowy zakres długości 261–273 cm',url:'https://shop.slatnar.com/product/world-cup-261-273/'},
-  clubBoots:{slot:'boots',name:'Buty klubowe',price:0},
-  rass:{slot:'boots',name:'Rass KID-Jump',price:260,loan:40,control:.025,
+  continentalPro:{slot:'skis',rank:8,name:'Continental Pro',price:1800,control:.12,launch:.032,color:'#70bbf3',skiShape:'balanced'},
+  worldRace:{slot:'skis',rank:9,name:'World Race',price:5200,control:.10,launch:.047,color:'#ff763f',skiShape:'impulse'},
+  flightElite:{slot:'skis',rank:10,name:'Flight Elite',price:11000,control:.15,launch:.039,color:'#9ecfff',skiShape:'balanced'},
+
+  clubBoots:{slot:'boots',rank:1,name:'Buty klubowe',price:0},
+  rass:{slot:'boots',rank:2,name:'Rass KID-Jump',price:260,control:.025,
     detail:'Juniorski model butów skokowych',url:'https://sport-schuhe.com/product_info.php?info=p5_kid-jump-white-red.html'},
-  clubBindings:{slot:'bindings',name:'Wiązania klubowe',price:0},
-  slatnarAir:{slot:'bindings',name:'Slatnar AIR Lite Set',price:460,loan:75,launch:.014,level:1,
-    detail:'Zestaw systemu AIR Lite do skoków narciarskich',url:'https://shop.slatnar.com/product/air-lite-set/'}
+  juniorFit:{slot:'boots',rank:3,name:'Junior Fit',price:320,control:.027,launch:.003},
+  juniorFlex:{slot:'boots',rank:4,name:'Junior Flex',price:395,control:.030,launch:.005},
+  cupFit:{slot:'boots',rank:5,name:'Cup Fit',price:550,control:.036,launch:.006},
+  cupFlex:{slot:'boots',rank:6,name:'Cup Flex',price:740,control:.040,launch:.008},
+  continentalFit:{slot:'boots',rank:7,name:'Continental Fit',price:1200,control:.047,launch:.009},
+  continentalFlex:{slot:'boots',rank:8,name:'Continental Flex',price:2100,control:.052,launch:.012},
+  worldFit:{slot:'boots',rank:9,name:'World Fit',price:4100,control:.058,launch:.014},
+  flightFit:{slot:'boots',rank:10,name:'Flight Fit',price:7700,control:.065,launch:.016},
+
+  clubBindings:{slot:'bindings',rank:1,name:'Wiązania klubowe',price:0},
+  juniorLock:{slot:'bindings',rank:2,name:'Junior Lock',price:240,control:.008,launch:.006},
+  slatnarAir:{slot:'bindings',rank:3,name:'Slatnar AIR Lite Set',price:460,launch:.014,
+    detail:'Zestaw systemu AIR Lite do skoków narciarskich',url:'https://shop.slatnar.com/product/air-lite-set/'},
+  juniorLockPro:{slot:'bindings',rank:4,name:'Junior Lock Pro',price:520,control:.012,launch:.015},
+  cupLock:{slot:'bindings',rank:5,name:'Cup Lock',price:670,control:.017,launch:.018},
+  cupLockPro:{slot:'bindings',rank:6,name:'Cup Lock Pro',price:850,control:.021,launch:.020},
+  continentalLock:{slot:'bindings',rank:7,name:'Continental Lock',price:1400,control:.027,launch:.022},
+  continentalLockPro:{slot:'bindings',rank:8,name:'Continental Lock Pro',price:2300,control:.033,launch:.024},
+  worldLock:{slot:'bindings',rank:9,name:'World Lock',price:4400,control:.037,launch:.028},
+  flightLock:{slot:'bindings',rank:10,name:'Flight Lock',price:8200,control:.043,launch:.031}
 };
+const chapterByRank=[0,0,1,1,2,2,3,3,4,5];
+export const gearChapter=id=>chapterByRank[gear[id].rank-1];
 const has=(obj,key)=>Object.hasOwn(obj,key);
 export function loadout(state) {
   return {skis:state.equipment,boots:state.fittings.boots,bindings:state.fittings.bindings,tune:state.tune};
@@ -31,8 +57,8 @@ export function loadout(state) {
 export function validKit(kit) {
   return Boolean(kit&&has(tuning,kit.tune)&&Object.keys(slots).every(slot=>has(gear,kit[slot])&&gear[kit[slot]].slot===slot));
 }
-export const inInventory=(s,id)=>has(gear,id)&&(s.owned.includes(id)||s.loans[gear[id].slot]===id);
-export const gearUnlocked=(s,id)=>inInventory(s,id)||s.chapter>=(gear[id].level??0);
+export const inInventory=(s,id)=>has(gear,id)&&s.owned.includes(id);
+export const gearUnlocked=(s,id)=>has(gear,id)&&(inInventory(s,id)||s.chapter>=gearChapter(id));
 export const purchasedPrice=(s,id)=>Math.round(gear[id].price*(1-.02*(s.skills.serwis??0)));
 export function gearChange(s,command,id) {
   if(command==='tune') {
@@ -42,20 +68,12 @@ export function gearChange(s,command,id) {
     return true;
   }
   if(!has(gear,id)) return false;
-  const {slot,loan}=gear[id];
+  const {slot}=gear[id];
   if(command==='buy') {
     const price=purchasedPrice(s,id);
     if(!gearUnlocked(s,id)||s.owned.includes(id)||s.budget<price) return false;
     book(s,-price,'Zakup · '+gear[id].name);
     s.owned.push(id);
-    if(s.loans[slot]===id) delete s.loans[slot];
-    return true;
-  }
-  if(command==='borrow') {
-    if(!loan||!gearUnlocked(s,id)||s.owned.includes(id)||s.loans[slot]||s.budget<loan) return false;
-    book(s,-loan,'Wypożyczenie · '+gear[id].name);
-    s.loans[slot]=id;
-    equip(s,slot,id);
     return true;
   }
   if(command!=='equip'||!inInventory(s,id)||loadout(s)[slot]===id) return false;
@@ -66,10 +84,13 @@ function equip(s,slot,id) {
   if(slot==='skis') s.equipment=id;
   else s.fittings[slot]=id;
 }
-export function expireLoans(s) {
+export function removeLegacyLoans(s) {
   const kit=loadout(s);
-  for(const [slot,id] of Object.entries(s.loans)) if(kit[slot]===id) equip(s,slot,starterKit[slot]);
-  s.loans={};
+  for(const slot of Object.keys(slots)) {
+    const id=s.loans[slot];
+    if(gear[id]?.slot===slot&&kit[slot]===id&&!inInventory(s,id)) equip(s,slot,starterKit[slot]);
+  }
+  delete s.loans;
 }
 export function simulateKit(kit,skills={},readiness=70) {
   const components=[gear[kit.skis],gear[kit.boots],gear[kit.bindings],tuning[kit.tune]];

@@ -1,4 +1,4 @@
-import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearUnlocked,purchasedPrice,gearChange,expireLoans,simulateKit} from './career-workshop.mjs';
+import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit} from './career-workshop.mjs';
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
@@ -117,7 +117,7 @@ const isInteger=(v,low,high)=>Number.isInteger(v)&&v>=low&&v<=high;
 const kinds=['contest','team',...Object.keys(drills)];
 const emptyStats=()=>Object.fromEntries(Object.keys(drills).map(id=>[id,0]));
 const cleanName=value=>typeof value==='string'?value.trim().slice(0,28):'';
-const newWorkshop=()=>({fittings:{boots:starterKit.boots,bindings:starterKit.bindings},tune:'neutral',loans:{},bench:null,
+const newWorkshop=()=>({fittings:{boots:starterKit.boots,bindings:starterKit.bindings},tune:'neutral',bench:null,
   staffAccepted:[],reviewHill:null});
 export function newCareer(profile,club,coach,id,difficulty='medium') {
   if(!has(clubs,club)||!has(coaches,coach)||!has(difficulties,difficulty)||!cleanName(profile.name)) return null;
@@ -145,13 +145,14 @@ export function loadCareer(serialized) {
       s.contract=null;
       s.version=version;
     }
+    if(s?.loans&&s.fittings&&Array.isArray(s.owned)) removeLegacyLoans(s);
     if(!s||s.version!==version||typeof s.id!=='string'||!cleanName(s.profile?.name)||!has(clubs,s.club)||
       !has(coaches,s.coach)||!isInteger(s.chapter,0,chapters.length-1)||
       (s.calendarVersion!==undefined&&!isInteger(s.calendarVersion,0,latestCalendarVersion))||
       !isInteger(championshipOf(s),0,championshipSchedules.length-1)||!isInteger(s.week,0,scheduleFor(s).length-1)||
       !isInteger(s.season,1,1e6)||!isInteger(s.budget,0,1e9)||!isInteger(s.xp,0,1e9)||!isInteger(s.readiness,0,100)||
       !isInteger(s.remaining,0,3)||!Array.isArray(s.owned)||!s.owned.every(id=>has(gear,id))||
-      !s.fittings||!s.loans||!validKit(loadout(s))||!Object.keys(slots).every(slot=>inInventory(s,loadout(s)[slot]))||
+      !s.fittings||!validKit(loadout(s))||!Object.keys(slots).every(slot=>inInventory(s,loadout(s)[slot]))||
       !Array.isArray(s.staffAccepted)||!s.staffAccepted.every(id=>has(staffs,id))||
       !s.skills||Array.isArray(s.skills)||!Object.entries(s.skills).every(([id,level])=>has(skills,id)&&isInteger(level,1,5))||
       !s.skillProgress||!Object.entries(s.skillProgress).every(([id,count])=>has(skills,id)&&isInteger(count,0,4))||
@@ -217,7 +218,7 @@ export function preparation(s,command,id) {
     book(s,-coaches[id].fee,'Zatrudnienie · '+coaches[id].name);
     return true;
   }
-  if(['buy','equip','borrow','tune'].includes(command)) return gearChange(s,command,id);
+  if(['buy','equip','tune'].includes(command)) return gearChange(s,command,id);
   if(command==='sponsor'&&has(sponsors,id)) {
     const offer=sponsors[id];
     return signSponsor(s,id,offer.season?scheduleFor(s).length-s.week:offer.starts);
@@ -407,7 +408,6 @@ export function nextWeek(s) {
   s.story.nextBlocks=0;
   s.incident=null;
   s.campAvailable=false;
-  expireLoans(s);
   if(s.bench?.runs.length!==2) s.bench=null;
   s.readiness=nextReadiness(s.readiness,22);
   return transition||true;
@@ -782,23 +782,22 @@ function sponsorView(s) {
         ${unavailable?`<p>${unavailable}</p>`:action('Podpisz kontrakt','sponsor',id,{disabled:!!s.pending})}`);
     }).join('')}</div>`;
 }
-const gearArt=id=>`<span class="career-gear-art" data-model="${id}" data-slot="${gear[id].slot}" aria-hidden="true"></span>`;
+const gearArt=id=>`<span class="career-gear-art" data-model="${gear[id].skiShape??id}" data-slot="${gear[id].slot}" aria-hidden="true"></span>`;
 function gearDetails(s,kit,id,between) {
   const item=gear[id],pending=!!s.pending;
-  const owned=s.owned.includes(id),loan=s.loans[item.slot]===id,active=kit[item.slot]===id;
+  const owned=s.owned.includes(id),active=kit[item.slot]===id;
   const price=purchasedPrice(s,id),unlocked=gearUnlocked(s,id);
   return `<section class="career-card career-gear-details" id="career-gear-details" aria-labelledby="career-gear-model">
-    <h4 id="career-gear-model">${item.name}</h4>
+    <span class="career-kicker">Poziom ${item.rank}/10</span><h4 id="career-gear-model">${item.name}</h4>
     ${item.detail?`<p>${item.detail} · <a href="${item.url}" target="_blank" rel="noopener">Katalog producenta</a></p>`:''}
     ${active?'<p class="career-gear-equipped">Założony</p>':''}
-    ${loan?'<p>Wypożyczony do końca tygodnia</p>':owned&&!active?'<p>W wyposażeniu</p>':''}
+    ${owned&&!active?'<p>W wyposażeniu</p>':''}
     <dl class="career-metrics"><div><dt>Stabilizacja</dt><dd>${number((item.control??0)*100)}%</dd></div>
       <div><dt>Impuls</dt><dd>+${number((item.launch??0)*100)}%</dd></div></dl>
-    ${!unlocked?`<p>Dostęp od etapu ${chapters[item.level].name}.</p>`:!owned&&s.budget<price?'<p>Za mało środków na zakup.</p>':''}
+    ${!unlocked?`<p>Dostęp od etapu ${chapters[gearChapter(id)].name}.</p>`:!owned&&s.budget<price?'<p>Za mało środków na zakup.</p>':''}
     <div class="career-actions">
-      ${!active&&(owned||loan)?action('Załóż','equip',id,{primary:true,disabled:pending}):''}
+      ${!active&&owned?action('Załóż','equip',id,{primary:true,disabled:pending}):''}
       ${!owned?action('Kup · '+money(price),'buy',id,{primary:true,disabled:pending||!unlocked||s.budget<price}):''}
-      ${!owned&&!loan&&item.loan?action('Wypożycz · '+money(item.loan),'borrow',id,{disabled:pending||!unlocked||!!s.loans[item.slot]||s.budget<item.loan}):''}
       ${!active||kit.tune!=='neutral'?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
     </div>
   </section>`;
@@ -822,18 +821,17 @@ function gearView(s,hillName,activeSlot,selectedGear) {
     <div class="career-loadout">
       <div class="career-gear-slots" role="group" aria-label="Kategorie sprzętu">${Object.entries(slots).map(([id,label])=>
         `<button class="career-gear-slot" type="button" data-command="slot" data-value="${id}" aria-pressed="${id===activeSlot}">
-          ${gearArt(kit[id])}<span><strong>${label}</strong><small>${gear[kit[id]].name}</small></span>
+          ${gearArt(kit[id])}<span><strong>${label}</strong><small>${gear[kit[id]].name} · poz. ${gear[kit[id]].rank}</small></span>
         </button>`).join('')}</div>
       <figure class="career-gear-stage" data-active-slot="${activeSlot}">
         <div class="career-gear-display">${Object.keys(slots).map(slot=>gearArt(kit[slot])).join('')}</div>
         <figcaption><span class="career-kicker">Założone · ${slots[activeSlot]}</span><strong>${gear[currentId].name}</strong></figcaption>
       </figure>
       <section class="career-gear-alternatives" aria-label="Zamienniki">
-        <h4>Zamienniki</h4><div class="career-gear-options">${alternatives.map(([id,item])=>{
-          const label=s.owned.includes(id)?'Posiadany':s.loans[item.slot]===id?'Wypożyczony':
-            gearUnlocked(s,id)?money(purchasedPrice(s,id)):'Zablokowany';
+        <h4>Zamienniki</h4><div class="career-gear-options" data-slot="${activeSlot}">${alternatives.map(([id,item])=>{
+          const label=s.owned.includes(id)?'Posiadany':gearUnlocked(s,id)?money(purchasedPrice(s,id)):'Zablokowany';
           return `<button type="button" class="career-gear-option" data-command="gear-item" data-value="${id}" aria-pressed="${id===selected}">
-            ${gearArt(id)}<strong>${item.name}</strong><small>${label}</small>
+            ${gearArt(id)}<strong>${item.name}</strong><small>Poziom ${item.rank} · ${label}</small>
           </button>`;
         }).join('')}</div>
       </section>
@@ -997,7 +995,11 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const focus=document.activeElement?.dataset;
     const top=['tab','section'].includes(focus?.command)?0:panel.scrollTop;
     if(panel.open&&panel.dataset.kind==='career') {
+      const options=body.querySelector('.career-gear-options');
+      const optionsTop=options?.dataset.slot===activeSlot?options.scrollTop:0;
       body.innerHTML=html;
+      const renderedOptions=body.querySelector('.career-gear-options');
+      if(renderedOptions) renderedOptions.scrollTop=optionsTop;
       panel.scrollTop=top;
       const choices=[...body.querySelectorAll('[data-command]')];
       const preferred=choices.find(element=>element.dataset.command===focus?.command&&element.dataset.value===focus?.value&&!element.disabled);
@@ -1045,7 +1047,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const {color,gustScale,impulse}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
     const sponsor=careerState.contract?sponsors[careerState.contract.id]:null;
     return {
-      profile:{...careerState.profile,skis:careerState.profile.customSkiPaint?careerState.profile.skis:color,skiModel:pending.kit.skis,
+      profile:{...careerState.profile,skis:careerState.profile.customSkiPaint?careerState.profile.skis:color,skiModel:gear[pending.kit.skis].skiShape??pending.kit.skis,
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
       hill,race,date:race.date?raceDate(race):null,format:team?{count:1,qualify:0,rounds:2,final:8}:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
@@ -1225,8 +1227,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     } else if(store(next=>preparation(next,command,value))) {
       if(command==='buy') notice='Zakupiono '+gear[value].name+'. Możesz założyć sprzęt w tym widoku.';
       if(command==='equip') notice='Założono '+gear[value].name+'.';
-      if(command==='borrow') notice='Wypożyczono i założono '+gear[value].name+' na ten tydzień.';
-      if(command==='buy'||command==='equip'||command==='borrow') {
+      if(command==='buy'||command==='equip') {
         render();
         (body.querySelector('[data-command="gear-item"][aria-pressed="true"]')??
           body.querySelector('[data-command="slot"][aria-pressed="true"]'))?.focus({preventScroll:true});
