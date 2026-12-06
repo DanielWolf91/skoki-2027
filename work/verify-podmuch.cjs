@@ -623,7 +623,15 @@ el('watch-record-replay').events.click();
 assert.equal(el('replay-title').textContent,'Powtórka rekordu');
 assert.equal(el('replay-close').textContent,'Pomiń powtórkę');
 assert(el('replay-phase').textContent.includes(el('speed').textContent));
-assert(vm.runInContext("replay.rate===.5&&!replay.landingShot&&replay.duration/replay.rate<5",context));
+assert(vm.runInContext(`(() => {
+  const {takeoffLength,landingAt}=replay.clips;
+  if(replay.rate!==.5||replay.landingShot||s.distance>=activeHill.hs||!s.crowdRecord) return false;
+  if(replay.duration<takeoffLength+landingAt+1.5||replay.duration/replay.rate>8) return false;
+  seekReplay(takeoffLength+landingAt+1.5);
+  const rig={};
+  skier(replay.actor,rig);
+  return ['handL','handR'].every(hand=>rig.joints[hand][0][1]>rig.joints.head[1][1]+.08);
+})()`,context),'Rekord poniżej HS pokazuje gest triumfu także w krótkiej powtórce');
 el('replay-landing').events.click();
 assert(vm.runInContext("replay.landingShot&&!replay.playing&&Math.abs(replay.actor.tick-s.outStart)<1e-9",context));
 assert(el('replay-phase').textContent.includes(savedResult));
@@ -1053,8 +1061,8 @@ assert(vm.runInContext(`(() => {
   try {
     s={...base,flightStart:2,takeoffSpeed:25};
     const clip=recordReplayClips([{tick:0},{tick:9}]);
-    return raised({})&&raised({distance:hs+.5})&&raised({landing:'Podparcie'})&&
-      !raised({distance:hs-.5})&&!raised({landing:'Upadek'})&&!raised({tick:5.25})&&!raised({tick:7.45})&&
+    return raised({})&&raised({distance:hs+.5})&&raised({landing:'Podparcie'})&&raised({distance:hs-.5,crowdRecord:true})&&
+      !raised({distance:hs-.5})&&!raised({landing:'Upadek',crowdRecord:true})&&!raised({tick:5.25})&&!raised({tick:7.45})&&
       clip.landingStart+clip.landingLength>s.outStart+1.6;
   } finally {s=snapshot;}
 })()`,context),'Po skoku na HS obie ręce wznoszą się na odjeździe także w ujęciu powtórki rekordu');
