@@ -133,6 +133,8 @@ body:has(.game[data-touch-controls]) dialog{max-height:calc(100dvh - 24px);overf
 .mode-grid input{position:absolute;opacity:0;width:1px;height:1px}
 .mode-grid label:has(:checked){background:#1a4b51;border-color:#79d6c8;color:#edfffb}
 .mode-grid label:has(:focus-visible){outline:2px solid white;outline-offset:2px}
+#start-gate-choice{display:flex;align-items:center;gap:10px;margin-top:8px;font-weight:700}
+#start-gate-choice select{min-height:40px}
 #trial-choice{display:flex;align-items:center;gap:6px;margin-top:8px}
 .cup-settings{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:10px}
 .cup-settings label{display:grid;gap:4px;flex:1;min-width:120px}
@@ -596,6 +598,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
         <button id="cup-players" type="button">Gracze lokalni</button>
         <button id="cup-calendar" type="button">Kalendarz</button>
       </div>
+      <label id="start-gate-choice" for="start-gate">Belka startowa<select id="start-gate"></select></label>
       <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label><p id="mode-details" hidden></p>
     </fieldset>
     <section class="menu-section" aria-labelledby="menu-settings-title"><h2 id="menu-settings-title">Ustawienia</h2><div class="menu-options">
@@ -6281,6 +6284,9 @@ const profile=[[0,-2.85,-.11],[12,-4.65,-.185],[28,-9.4,-.37],[49,-19,-.52],[72,
 const baseRunoutEnd=232,baseStart=-88;
 const takeoffClearance=12;
 const baseExitX=baseRunoutEnd-8.6,exitHalfGap=1.60;
+const exitOpeningBefore=7.8,exitOpeningAfter=3.8;
+const defaultGate=8,gateNumbers=Array.from({length:12},(_,i)=>i+1);
+const startGateX=gate=>initialX-(gate-defaultGate)*.95*hillScale;
 let runoutEnd=baseRunoutEnd,initialX=baseStart,hillScale=1,hillHeight=1,hillWidth=1;
 const inrunNames={slope:'Na stoku',tower:'Wieża betonowa'};
 const zakopane={id:'zakopane',name:'Wielka Krokiew',k:125,hs:140,inrun:'slope',windFactor:10.8};
@@ -6474,26 +6480,29 @@ function referenceInrunSpeed(hill) {
 function inrunAcceleration(gradient,speedSquared,drive) {
   return -9.81*gradient/Math.hypot(1,gradient)*drive-.12-(.0025/hillScale)*speedSquared;
 }
-function calibrateInrun(target) {
-  const dx=-initialX/240;
-  const profile=Array.from({length:240},(_,i)=>{
-    const gradient=slope(ramp,initialX+(i+.5)*dx);
+function inrunProfile(startX) {
+  const dx=-startX/240;
+  return Array.from({length:240},(_,i)=>{
+    const gradient=slope(ramp,startX+(i+.5)*dx);
     return [gradient,2*dx*Math.hypot(1,gradient)];
   });
-  const finishSpeedSquared=drive=>{
-    let speedSquared=0;
-    for(const [gradient,delta] of profile) {
-      speedSquared=Math.max(0,speedSquared+delta*inrunAcceleration(gradient,speedSquared,drive));
-    }
-    return speedSquared;
-  };
+}
+function inrunSpeedSquared(profile,drive) {
+  let speedSquared=0;
+  for(const [gradient,delta] of profile) {
+    speedSquared=Math.max(0,speedSquared+delta*inrunAcceleration(gradient,speedSquared,drive));
+  }
+  return speedSquared;
+}
+function calibrateInrun(target) {
+  const profile=inrunProfile(initialX);
   let low=.35,high=2.7;
   for(let i=0;i<16;i++) {
     const drive=(low+high)*.5;
-    if(finishSpeedSquared(drive)<target*target) low=drive;
+    if(inrunSpeedSquared(profile,drive)<target*target) low=drive;
     else high=drive;
   }
-  flightSpeedScale=target/Math.sqrt(finishSpeedSquared(1));
+  flightSpeedScale=target/Math.sqrt(inrunSpeedSquared(profile,1));
   return (low+high)*.5;
 }
 let s;
@@ -6501,6 +6510,12 @@ let best=0;
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
 let onlineJump=null,onlineReview=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
+const startGateKey='podmuch-start-gates';
+const storedGates=stored(startGateKey,{});
+const startGates=Object.fromEntries(['training','contest'].map(mode=>[
+  mode,gateNumbers.includes(storedGates?.[mode])?storedGates[mode]:defaultGate
+]));
+const selectedGate=()=>competition?.gate??(!competition&&!careerAttempt&&!onlineJump?startGates[modeChoice]:null)??defaultGate;
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const careerRivalAdjustment={easy:-1,medium:0,hard:1};
@@ -6679,7 +6694,8 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
     const heading=Math.random()*Math.PI*2,speed=.35+Math.random()*1.75;
     wind=Math.cos(heading)*speed;windSide=Math.sin(heading)*speed;
   }
-  s={state:'ready',x:initialX,y:ramp(initialX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
+  const gate=selectedGate(),startX=startGateX(gate);
+  s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
     landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunMouse:0,maxClearance:0,camReset:true};
   recording=replay=null;
   afterJump=null;
@@ -6771,6 +6787,13 @@ function start(stamp=null) {
   if(!onlineJump&&!competition&&!careerAttempt&&modeChoice!=='training') {
     menuHill=activeHill;
     competition=createCompetition(modeChoice,activeHill,trialChoice);
+    if(modeChoice==='contest') {
+      competition.gate=startGates.contest;
+      if(competition.gate!==defaultGate) {
+        const profile=inrunProfile(startGateX(competition.gate));
+        competition.gateSpeedDelta=Math.sqrt(inrunSpeedSquared(profile,inrunDrive))-inrunSpeed;
+      }
+    }
     useHill(competition.events[0].hill,false);
     if(competition.live&&competition.stage!=='trial') {
       setRoundOrder();
@@ -6778,6 +6801,10 @@ function start(stamp=null) {
       return;
     }
   }
+  const gate=selectedGate();
+  s.gate=gate;
+  s.x=startGateX(gate);
+  s.y=ramp(s.x);
   enableFlightAudio();
   const favorite=favoriteCamera();
   if(favorite) {
@@ -6802,6 +6829,7 @@ function start(stamp=null) {
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
   const event=competition?.events[competition.index];
   if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
+  $('start-hill').textContent+=' · Belka '+gate;
   $('start-record').textContent=best?`${num(best)} m`:'—';
   const leader=s.finalField?.rivals[0];
   $('start-final-leader').hidden=!s.finalField;
@@ -7265,7 +7293,6 @@ function exitSequence(actor,leader,trainingPodium=false) {
       path.push([next,terrain(next),actor.z]);
     }
   }
-  const approachIndex=path.length;
   path.push(
     [x+.52*prop,y,z-3.8*prop],
     [x,y,z+.20],
@@ -7284,7 +7311,7 @@ function exitSequence(actor,leader,trainingPodium=false) {
   }
   let length=0;
   const ends=path.slice(1).map((point,i)=>length+=Math.hypot(point[0]-path[i][0],point[2]-path[i][2]));
-  return {time:0,length,path,ends,leader,trainingPodium,gateZ:z+.26,gateDistance:ends[approachIndex],
+  return {time:0,length,path,ends,leader,trainingPodium,
     duration:2.45+length/exitWalkingSpeed+1.12,footprints:[],nextFootstep:0};
 }
 function exitPosition(sequence,distance) {
@@ -7347,8 +7374,7 @@ function walkFoot(actor,side) {
 function exitActor(actor,sequence) {
   const time=sequence.time,walking=Math.max(0,time-2.45);
   const travel=exitWalkingSpeed*(walking-.23*(1-Math.exp(-walking/.23)));
-  const shorterStep=.27*exitWalkingSpeed*smooth(sequence.gateDistance-1.2,sequence.gateDistance+.55,travel);
-  const distance=clamp(travel-shorterStep,0,sequence.length);
+  const distance=clamp(travel,0,sequence.length);
   const {centre,heading,trail}=exitStepPosition(sequence,distance);
   const lookAhead=exitPosition(sequence,distance+1.45);
   const nextHeading=Math.atan2(lookAhead[2]-trail[2],lookAhead[0]-trail[0]);
@@ -7357,10 +7383,8 @@ function exitActor(actor,sequence) {
   const yaw=actor.yaw+Math.atan2(Math.sin(heading-actor.yaw),Math.cos(heading-actor.yaw))*turn;
   const endHeading=sequence.leader?-Math.PI/2:yaw;
   const stopTurn=smooth(sequence.duration-.67,sequence.duration,time);
-  const gateCarry=smooth(sequence.gateZ-5.8,sequence.gateZ-3.0,centre[2])*
-    (1-smooth(sequence.gateZ+2.1,sequence.gateZ+3.65,centre[2]));
   return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw:yaw+Math.atan2(Math.sin(endHeading-yaw),Math.cos(endHeading-yaw))*stopTurn,
-    tick:actor.tick+time,exitAge:time,gait:distance,walkPath:sequence,gateCarry,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
+    tick:actor.tick+time,exitAge:time,gait:distance,walkPath:sequence,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
     onPodium:sequence.leader&&last,trainingPodium:sequence.trainingPodium,hidden:!sequence.leader&&time>=sequence.duration};
 }
 function updateFootprints(actor,sequence) {
@@ -7464,11 +7488,13 @@ function simulatedJump(athlete,stage,hill,playerForm=null) {
     fallChance=.009;
     styleBase=playerForm?47:50;
   }
-  const distance=Math.round(2*(hill.k+hillMargin*reach
+  const gateSpeedDelta=competition.gateSpeedDelta??0;
+  const gateDistance=gateSpeedDelta*.8*hill.hs/referenceInrunSpeed(hill);
+  const distance=Math.round(2*(hill.k+hillMargin*reach+gateDistance
     +(random()+random()-1)*spread*(playerForm?.stability??1)-windPoints/metre))/2;
   const fall=random()<(playerForm?.fall??fallChance);
   const style=Math.round(Math.min(60,fall?27+random()*8:styleBase+8*ability+random()*4+(playerForm?.style??0))*2)/2;
-  const takeoffSpeed=referenceInrunSpeed(hill)+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
+  const takeoffSpeed=referenceInrunSpeed(hill)+gateSpeedDelta+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
   return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
 }
 function rankScores(rows,offset=0) {
@@ -8140,8 +8166,9 @@ function continueOrderedRound(stamp=null) {
   const {takeoffSpeed}=row;
   const horizontalSpeed=takeoffSpeed*Math.cos(angle);
   const flight=clamp(end/horizontalSpeed,1,9.3);
-  const approach=1.64*(-initialX)/horizontalSpeed;
-  cpuShow={row,index,time:0,end,approach,flight,takeoffSpeed,angle,duration:approach+flight+2.35,
+  const gate=selectedGate(),startX=startGateX(gate);
+  const approach=1.64*(-startX)/horizontalSpeed;
+  cpuShow={row,index,time:0,end,approach,flight,takeoffSpeed,angle,startX,gate,duration:approach+flight+2.35,
     windTarget:leadTargetReference(row.bib),appearance:competitionAppearance(row)};
   $('cpu-name').textContent=`${eventRoundName()} · Nr ${row.startNumber} · ${row.name} · ${row.country}`;
   $('cpu-score').textContent=`${index+1} / ${competition.order.length}`;
@@ -8169,13 +8196,13 @@ function skipCpuJump(toPlayer=false) {
   continueOrderedRound();
 }
 function cpuActor() {
-  const {row,time,end,approach,flight,appearance,takeoffSpeed,angle}=cpuShow;
-  const launchSpeed=end/flight,base={tick:time,z:0,yaw:0,wind:row.wind,windSide:0,pitch:idealFlightPitch,vz:0,
+  const {row,time,end,approach,flight,appearance,takeoffSpeed,angle,startX,gate}=cpuShow;
+  const launchSpeed=end/flight,base={gate,tick:time,z:0,yaw:0,wind:row.wind,windSide:0,pitch:idealFlightPitch,vz:0,
     appearance,landingTime:null,windTarget:cpuShow.windTarget,flightWind:row.wind*clamp(time-approach,0,flight),
     timing:1,takeoffTime:approach-.02,takeoffAngle:angle,lipTime:approach,flightStart:approach};
   if(time<approach) {
-    const u=clamp(time/approach,0,1),x=mix(initialX,0,u**1.64);
-    const vx=(-initialX/approach)*1.64*u**.64;
+    const u=clamp(time/approach,0,1),x=mix(startX,0,u**1.64);
+    const vx=(-startX/approach)*1.64*u**.64;
     return {...base,state:'inrun',x,y:ramp(x),vx,vy:slope(ramp,x)*vx,v:vx*Math.hypot(1,slope(ramp,x))};
   }
   if(time<approach+flight) {
@@ -8986,17 +9013,6 @@ for(let x=-103;x<-78;x++) {
   if(x%2===0) box(x,y+.18,-3.67,.07,.87,.09,steel);
   strip(x,x+1,-3.69,-3.58,q=>ramp(q)+.94,'#778b98');
 }
-{
-  const gateX=initialX-.26, y=ramp(gateX);
-  for(const side of [-1,1]) {
-    box(gateX-.13,y,side*1.25-.072,.17,.62,.14,steel);
-    box(gateX-.25,y+.60,side*1.25-.12,.46,.083,.24,red);
-  }
-  box(gateX-.16,y+.53,-1.32,.24,.11,2.64,['#586b7c','#344858','#293644']);
-  box(gateX-.14,y+.631,-1.27,.20,.015,2.54,['#a2bbc6','#566b7a','#465768']);
-  box(gateX+.25,y+.87,-2.02,.22,.47,.27,steel);
-  box(gateX+.20,y+1.19,-2.01,.055,.085,.245,['#80f9ba','#2bbc77','#246850']);
-}
 const towerConcrete=['#c4cbd0','#a5aeb6','#85919e'];
 paletteFinish.set(towerConcrete,finishes.concrete);
 function startHouse(into,tower) {
@@ -9057,7 +9073,7 @@ for(let x=0;x<runoutEnd;x+=2) {
   }
   if(x<takeoffClearance) continue;
   for(const sign of [-1,1]) {
-    const sections=sign<0?[[x,b]]:[[x,Math.min(b,baseExitX-exitHalfGap)],[Math.max(x,baseExitX+exitHalfGap),b]];
+    const sections=sign<0?[[x,b]]:[[x,Math.min(b,baseExitX-exitOpeningBefore)],[Math.max(x,baseExitX+exitOpeningAfter),b]];
     for(const [a,end] of sections) {
       if(a>=end) continue;
       const z=landingWidth(a)*sign,n=landingWidth(end)*sign,y=terrain(a),yn=terrain(end);
@@ -9687,6 +9703,7 @@ for(const side of [-1,1]) {
   for(let i=0;i<6;i++) {
     const x=201+i*6.4,z=side*(landingWidth(x)+.51),y=terrain(x)+.38;
     if(x+5.7>runoutEnd) break;
+    if(side>0&&x+5.7>baseExitX-exitOpeningBefore&&x<baseExitX+exitOpeningAfter) continue;
     box(x,y,z-.025,5.7,.69,.083,i%2?steel:red);
     box(x+.12,y+.09,z+(side>0?-.038:.073),5.46,.51,.018,i%2?hallColors:['#df443c','#c63735','#c63735']);
   }
@@ -9808,9 +9825,9 @@ function sponsorLogo(origin,axis,width,lean=0,into=worldFaces) {
   };
   for(const [a,b,c,d] of sponsorArt.rectangles) face([p(a,b),p(c,b),p(c,d),p(a,d)],sponsorArt.color,into);
 }
-function insertLogo(origin,axis,width,maxHeight,lean=0) {
+function insertLogo(origin,axis,width,maxHeight,lean=0,into=worldFaces) {
   if(!insertArt) {
-    letters('InsERT',origin,axis,width/43,'#0171b7',worldFaces,lean);
+    letters('InsERT',origin,axis,width/43,'#0171b7',into,lean);
     return;
   }
   const [x,y,z]=origin,[dx,dz]=axis;
@@ -9819,7 +9836,7 @@ function insertLogo(origin,axis,width,maxHeight,lean=0) {
     const u=(a-insertArt.width/2)*scale;
     return [x+dx*u,y+(insertArt.height/2-b)*scale+lean*u,z+dz*u];
   });
-  for(const triangle of insertArt.triangles) face(triangle.map(i=>points[i]),insertArt.color,worldFaces);
+  for(const triangle of insertArt.triangles) face(triangle.map(i=>points[i]),insertArt.color,into);
 }
 function resultsVenue() {
   const x=baseExitX*hillScale,y=terrain(x),z=landingWidth(x);
@@ -9832,12 +9849,25 @@ function compactLabel(label,x,y,z,axis,width,size,color,into=worldFaces) {
   const text=label.slice(0,24);
   letters(text,[x,y,z],axis,Math.min(size,width/Math.max(1,text.length*6)),color,into);
 }
-const startBackdrop=[];
+let startBackdrop=[],startBench=[],startBenchHill=null,startBenchGate=null;
 let podiumStageStart=0,podiumStageEnd=0;
-function buildEventVenue(hill) {
-  const axis=[-1,0],backAxis=[0,-1],lx=initialX-1.82,ly=ramp(lx)+.86;
-  const venueName=hill.id==='zakopane'?'ZAKOPANE':hill.name;
-  startBackdrop.length=0;
+function buildStartBench(gate) {
+  if(startBenchHill===activeHill&&startBenchGate===gate) return;
+  startBenchHill=activeHill;
+  startBenchGate=gate;
+  startBackdrop=[];
+  startBench=[];
+  const x=startGateX(gate),backAxis=[0,-1],lx=x-1.82,ly=ramp(lx)+.86;
+  const venueName=activeHill.id==='zakopane'?'ZAKOPANE':activeHill.name;
+  const gateX=x-.26,y=ramp(gateX);
+  for(const side of [-1,1]) {
+    box(gateX-.13,y,side*1.25-.072,.17,.62,.14,steel,startBench);
+    box(gateX-.25,y+.60,side*1.25-.12,.46,.083,.24,red,startBench);
+  }
+  box(gateX-.16,y+.53,-1.32,.24,.11,2.64,['#586b7c','#344858','#293644'],startBench);
+  box(gateX-.14,y+.631,-1.27,.20,.015,2.54,['#a2bbc6','#566b7a','#465768'],startBench);
+  box(gateX+.25,y+.87,-2.02,.22,.47,.27,steel,startBench);
+  box(gateX+.20,y+1.19,-2.01,.055,.085,.245,['#80f9ba','#2bbc77','#246850'],startBench);
   eventPanel([lx,ly,0],backAxis,2.45,1.61,bandInk,startBackdrop);
   eventPanel([lx+.025,ly-.052,0],backAxis,2.31,.83,eventWhite,startBackdrop);
   eventPanel([lx+.025,ly-.624,0],backAxis,2.31,.18,'#224769',startBackdrop);
@@ -9847,9 +9877,12 @@ function buildEventVenue(hill) {
   for(const z of [-1.14,1.14]) {
     box(lx-.08,ly-.88,z-.045,.084,1.40,.09,steel,startBackdrop);
   }
-  const signalY=ramp(initialX-.26)+1.095;
-  eventPanel([initialX-.018,signalY,-1.887],[0,1],.236,.134,eventWhite);
-  insertLogo([initialX-.024,signalY,-1.887],[0,1],.207,.108);
+  const signalY=y+1.095;
+  eventPanel([x-.018,signalY,-1.887],[0,1],.236,.134,eventWhite,startBench);
+  insertLogo([x-.024,signalY,-1.887],[0,1],.207,.108,0,startBench);
+}
+function buildEventVenue(hill) {
+  const axis=[-1,0],venueName=hill.id==='zakopane'?'ZAKOPANE':hill.name;
   for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-36,1,1.5,'InsERT']]) {
     const x=ref*hillScale,y=ramp(x)+.52,z=side*2.22,dir=[-side,0],lean=slope(ramp,x)*dir[0];
     eventPanel([x,y,z],dir,width,.50,bandInk,worldFaces,lean);
@@ -9859,20 +9892,12 @@ function buildEventVenue(hill) {
     else letters(brand,[x,y+.113,z-side*.031],dir,.031,'#eaf3f8',worldFaces,lean);
   }
   const {x,y,z,gap,prop}=resultsVenue();
-  const gateZ=z+.26,gateTop=2.60*Math.max(.91,prop),post=Math.min(.20*prop,gap*.24);
+
   face([[x-8.2*prop,y-.09,z+.27],[x+7.3*prop,y-.09,z+.27],
     [x+7.3*prop,y-.09,z+10.7*prop],[x-8.2*prop,y-.09,z+10.7*prop]],'#d6e1e8',worldFaces);
-  for(const sign of [-1,1]) {
-    const edge=x+sign*(gap-post/2);
-    box(edge-post/2,y-.13,gateZ-.04,post,gateTop+.13,.42*prop,steel,worldFaces);
-    box(edge-post*.61,y+.27,gateZ-.101,post*1.22,1.23*prop,.21*prop,['#3b82ae','#276c9d','#1d567e'],worldFaces);
-  }
-  box(x-gap,y+gateTop-.36*prop,gateZ-.04,gap*2,.36*prop,.41*prop,['#5c819c','#295373','#254963'],worldFaces);
-  eventPanel([x,y+gateTop-.18*prop,gateZ-.055],axis,gap*2-.12,.31*prop,eventWhite);
-  sponsorLogo([x,y+gateTop-.18*prop,gateZ-.064],axis,Math.min(.94*prop,gap*1.38));
   face([[x-gap,y+.039,z-.46],[x+gap,y+.039,z-.46],[x+gap,y-.06,z+6.18*prop],[x-gap,y-.06,z+6.18*prop]],'#bbcdd9',worldFaces);
   for(const [i,sign] of [-1,1].entries()) {
-    const bx=x+sign*(gap+1.40*prop),bz=gateZ+.56,by=y+1.46*prop;
+    const bx=x+sign*(gap+1.40*prop),bz=z+.82,by=y+1.46*prop;
     box(bx-.064,y-.25,bz,.128,1.45*prop+.25,.18,steel,worldFaces);
     box(bx-1.13*prop,by-.57*prop,bz,2.26*prop,1.20*prop,.16,steel,worldFaces);
     eventPanel([bx,by,bz-.024],axis,2.16*prop,1.08*prop,'#142b3d');
@@ -9883,7 +9908,7 @@ function buildEventVenue(hill) {
 
   for(const side of [-1,1]) for(const [i,back] of [23,18,13,4.8].entries()) {
     const bx=runoutEnd-back*hillScale,by=terrain(bx),bz=side*(landingWidth(bx)-.18),dir=[-side,0];
-    if(side>0&&Math.abs(bx-x)<gap+1.6*prop) continue;
+    if(side>0&&bx>x-exitOpeningBefore*hillScale-1.3*prop&&bx<x+exitOpeningAfter*hillScale+1.3*prop) continue;
     const bandWidth=2.4*prop;
     eventPanel([bx,by+.68*prop,bz],dir,bandWidth,1.24*prop,bandInk);
     eventPanel([bx,by+.49*prop,bz-side*.021],dir,bandWidth-.12,.68*prop,i%2?eventWhite:'#e7eef1');
@@ -10732,7 +10757,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
   }
   if(actor.state==='flight') return airPose(actor,technique);
   if(actor.exitAge!==undefined) {
-    const age=actor.exitAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount,gate=actor.gateCarry||0;
+    const age=actor.exitAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount;
     const stride=Math.sin(phase*Math.PI*2)*amount;
     const key=(phase%1)*walkBody.length,index=Math.floor(key);
     const [hipSway,bob,chestSway,twist]=walkBody[index].map((value,i)=>
@@ -10744,13 +10769,8 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     pose.hip[2]+=hipSway;
     pose.shoulder[2]+=chestSway;
     pose.head[2]+=chestSway*.65;
-    pose.head[0]+=.09*gate;
-    pose.head[1]-=.095*gate;
-    pose.shoulder[1]-=.060*gate;
-    pose.elbow[1]-=.14*gate;
-    pose.hand[1]-=.23*gate;
     return {...pose,angle:0,walkCycle:stride,walkPhase:phase,
-      headTurn:(actor.lookTurn||0)*amount,torsoTurn:twist*(1-gate*.7)};
+      headTurn:(actor.lookTurn||0)*amount,torsoTurn:twist};
   }
   if(actor.state==='outrun'||actor.state==='result') {
     const age=actor.tick-actor.outStart;
@@ -10917,9 +10937,8 @@ function skier(actor=s,rig=null,skiTips=null) {
     }
     const twist=point[2]*side*Math.sin(pose.torsoTurn||0);
     if(actor.exitAge===undefined) return [point[0]-twist,point[1],point[2]*side];
-    const gate=actor.gateCarry||0,gait=(pose.walkCycle||0)*side,closeness=1-gate*.50;
-    return [point[0]-twist-swing*gait*(1-gate*.64),point[1]+.028*gait,
-      point[2]*side*closeness+pose.shoulder[2]*.48];
+    const gait=(pose.walkCycle||0)*side;
+    return [point[0]-twist-swing*gait,point[1]+.028*gait,point[2]*side+pose.shoulder[2]*.48];
   }
   function limb(p,q,r,c,d,widthScale=1,sides=8,material=5) {
     const axis=normalize(subtract(q,p)), side=normalize(cross(axis,[0,0,1])), fwd=normalize(cross(side,axis));
@@ -10966,9 +10985,9 @@ function skier(actor=s,rig=null,skiTips=null) {
       }
       if(actor.exitAge===undefined) return position;
       const lift=side<0?smooth(.69,1.54,actor.exitAge):smooth(1.08,1.97,actor.exitAge);
-      const hand=armPoint(pose.hand,side,.132),gate=actor.gateCarry||0;
-      const gripRock=.034*Math.sin(2*Math.PI*(pose.walkPhase||0)+side*.45)*(actor.gaitAmount||0)*(1-gate);
-      const incline=clamp(Math.min((hand[1]-.065)/.89,mix(.76+.05*side,.17,gate)+gripRock),.045,.88);
+      const hand=armPoint(pose.hand,side,.132);
+      const gripRock=.034*Math.sin(2*Math.PI*(pose.walkPhase||0)+side*.45)*(actor.gaitAmount||0);
+      const incline=clamp(Math.min((hand[1]-.065)/.89,.76+.05*side+gripRock),.045,.88);
       const carried=[hand[0]+length*Math.sqrt(1-incline*incline)+z,hand[1]+length*incline,hand[2]+side*.026+up];
       return position.map((value,i)=>mix(value,carried[i],lift));
     }
@@ -11607,7 +11626,9 @@ function render(elapsed,blend=1,visualTime=0) {
   visibleLeadFaces.length=0;
   if(afterJump&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces);
-  const overlays=[recordFaces,visibleLeadFaces,eye[0]>initialX-1.81&&actor.x<initialX+26?startBackdrop:emptyOverlay,
+  const gate=actor.gate??defaultGate,benchX=startGateX(gate);
+  buildStartBench(gate);
+  const overlays=[recordFaces,visibleLeadFaces,startBench,eye[0]>benchX-1.81&&actor.x<benchX+26?startBackdrop:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of overlays) model.push(...faces);
   const contact=skiContact(actor),shadow=jumperShadow(actor);
@@ -12037,6 +12058,8 @@ $('career-replay-best').addEventListener('click',()=>chooseCareerReplay('best'))
 $('reset').addEventListener('click',resetAttempt);
 $('return-menu').addEventListener('click',returnToMenu);
 function updateModeMenu() {
+  $('start-gate-choice').hidden=!Object.hasOwn(startGates,modeChoice);
+  $('start-gate').value=String(startGates[modeChoice]??defaultGate);
   $('cup-settings').hidden=modeChoice!=='cup';
   $('cup-difficulty').value=cupDifficulty;
   $('cup-players').textContent=`Gracze lokalni (${cupProfiles().length})`;
@@ -12056,8 +12079,27 @@ function updateModeMenu() {
   $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour';
   $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:'4 skocznie';
 }
+$('start-gate').innerHTML=gateNumbers.map(gate=>
+  `<option value="${gate}">${gate}${gate===defaultGate?' · domyślna':''}</option>`).join('');
+$('start-gate').value=String(startGates[modeChoice]);
+$('start-gate').addEventListener('change',e=>{
+  const gate=Number(e.target.value);
+  if(!Object.hasOwn(startGates,modeChoice)||!gateNumbers.includes(gate)||s.state!=='ready') return;
+  startGates[modeChoice]=gate;
+  remember(startGateKey,startGates);
+  s.gate=gate;
+  s.x=startGateX(gate);
+  s.y=ramp(s.x);
+  cameraReset=true;
+});
 $('game-mode').addEventListener('change',e=>{
   if(Object.hasOwn(modeNames,e.target.value)) modeChoice=e.target.value;
+  if(s.state==='ready') {
+    s.gate=selectedGate();
+    s.x=startGateX(s.gate);
+    s.y=ramp(s.x);
+    cameraReset=true;
+  }
   updateModeMenu();
 });
 $('trial-jump').addEventListener('change',e=>{trialChoice=e.target.checked;});

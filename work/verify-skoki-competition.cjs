@@ -53,6 +53,36 @@ const select = (value, trial) => {
   el('trial-jump').events.change({target: {checked: trial}});
   click('start');
 };
+function chooseGate(gate) {
+  el('start-gate').events.change({target:{value:String(gate)}});
+}
+assert.equal(el('start-gate').value,'8');
+const gateSpeeds=[1,8,12].map(gate=>{
+  chooseGate(gate);
+  click('start');
+  assert.equal(run('s.gate'),gate);
+  assert(run('s.x===startGateX(s.gate)'));
+  assert(el('start-hill').textContent.endsWith('Belka '+gate));
+  run("s.baseWind=s.wind=0;s.windSide=s.baseWindSide=0;s.variableWind=false;action();");
+  const speed=run("for(let i=0;s.state==='inrun'&&i<4000;i++) simulate(step);s.takeoffSpeed");
+  run('returnToMenu()');
+  return speed;
+});
+assert(gateSpeeds[0]<gateSpeeds[1]&&gateSpeeds[1]<gateSpeeds[2]);
+assert(Math.abs(gateSpeeds[1]-25)<1);
+el('game-mode').events.change({target:{value:'contest'}});
+assert.equal(el('start-gate').value,'8');
+chooseGate(12);
+click('start');
+assert(run('competition.gate===12&&competition.gateSpeedDelta>0&&(!cpuShow||cpuActor().x===startGateX(12))'));
+finishCpu();
+assert(run('s.gate===12&&s.x===startGateX(12)'));
+assert.deepEqual(JSON.parse(storage.get('podmuch-start-gates')),{training:12,contest:12});
+run('returnToMenu()');
+chooseGate(8);
+el('game-mode').events.change({target:{value:'training'}});
+chooseGate(8);
+
 assert(html.includes('<title>SKOKI 2027</title>'));
 assert.equal(run('metreValue(70)'), 2.2);
 assert.equal(run('metreValue(135)'), 1.6);
@@ -640,39 +670,27 @@ const walkCheck=run(`
 `);
 assert(walkCheck.slide<.001,'Stopa przesuwa się w płaskiej fazie podparcia.');
 assert(walkCheck.peakLift>.055,'Brak uniesienia buta w fazie przenoszenia.');
-const gateClearance = run(`
+const exits = run(`
   [45,82,140,250].map(hs=>{
-    prepareHill({id:'gate-test',name:'Test bramki',k:Math.round(hs*.89),hs});
-    const venue=resultsVenue(),gateZ=venue.z+.26;
-    const underside=venue.y+2.60*Math.max(.91,venue.prop)-.36*venue.prop;
-    const openHalf=venue.gap-Math.min(.20*venue.prop,venue.gap*.24);
-    let maxHeight=-Infinity,maxWidth=0,overlap=0;
-    for(const side of [-1,1]) {
-      const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:side*2.6,yaw:side*.83,tick:15};
-      const walk=exitSequence(jumper,true);
+    prepareHill({id:'exit-test',name:'Test dojścia',k:Math.round(hs*.89),hs});
+    const venue=resultsVenue();
+    const barrierColors=['#b74342','#7899b1','#c94634','#a8312e','#84272d','#5c819c','#295373','#254963','#df443c','#c63735'];
+    const openingBlocked=worldFaces.some(face=>barrierColors.includes(face.color)&&face.list.some(([x,y,z])=>
+      x>venue.x-7.5*hillScale&&x<venue.x+3.6*hillScale&&Math.abs(z-venue.z)<.95*hillWidth&&y>venue.y+.05));
+    const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:2.6,yaw:.83,tick:15};
+    const walk=exitSequence(jumper,true,true);
+    updateFootprints(exitActor(jumper,walk),walk);
+    if(walk.footprints.length) throw Error('Ślady przed rozpoczęciem chodu');
+    for(let t=2.5;t<walk.duration;t+=.032) {
+      walk.time=t;
       updateFootprints(exitActor(jumper,walk),walk);
-      if(walk.footprints.length) throw Error('Ślady przed rozpoczęciem chodu');
-      for(let t=2.5;t<walk.duration;t+=.032) {
-        walk.time=t;
-        const actor=exitActor(jumper,walk);
-        updateFootprints(actor,walk);
-        if(Math.abs(actor.z-gateZ)>2.25) continue;
-        for(const face of skier(actor,{})) for(const [x,y,z] of face.list) {
-          if(z<gateZ-.065||z>gateZ+.41*venue.prop) continue;
-          overlap++;
-          maxHeight=Math.max(maxHeight,y-underside);
-          maxWidth=Math.max(maxWidth,Math.abs(x-venue.x));
-        }
-      }
-      const count=walk.footprints.length;
-      updateFootprints(exitActor(jumper,walk),walk);
-      if(count<2||walk.footprints.length!==count||walk.footprints.some(mark=>mark.list.flat().some(v=>!Number.isFinite(v)))) {
-        throw Error('Nieprawidłowe ślady butów');
-      }
     }
-    return {hs,overlap,maxHeight,maxWidth,openHalf};
+    walk.time=walk.duration;
+    const actor=exitActor(jumper,walk),podium=leaderPodium(venue);
+    return {hs,openingBlocked,arrived:actor.onPodium&&actor.x===podium.x,
+      footprints:walk.footprints.length};
   })
 `);
-console.log('Prześwit nart pod bramkami:', gateClearance);
-assert(gateClearance.every(gate=>gate.overlap>0&&gate.maxHeight<-.1&&gate.maxWidth<gate.openHalf+.015));
+assert(exits.every(exit=>!exit.openingBlocked&&exit.arrived&&exit.footprints>=2));
+console.log('Otwarte dojście do podium na skoczniach HS45–250:',exits);
 console.log('Puchar Świata o 27 etapach, przeglądanie skoków CPU, podium i pozostałe tryby.');
