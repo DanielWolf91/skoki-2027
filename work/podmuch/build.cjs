@@ -16,7 +16,7 @@ const multiplayerCode=esbuild.buildSync({
   format:'iife',target:'es2020',charset:'utf8',write:false
 }).outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const careerImage=fs.readFileSync(path.join(root,'career-hill.webp')).toString('base64');
-const careerGear=fs.readFileSync(path.join(root,'career-gear.webp')).toString('base64');
+const careerGear=fs.readFileSync(path.join(root,'career-gear-variants.webp')).toString('base64');
 const careerStyle=fs.readFileSync(path.join(root,'career.css'),'utf8');
 const packed=esbuild.buildSync({
   entryPoints:[path.join(root,'render3d.mjs')],

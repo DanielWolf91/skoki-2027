@@ -4728,18 +4728,21 @@ const skiGeometry=Object.fromEntries(Object.entries(skiProfiles).map(([model,pro
 function equipmentSections(model) {
   return Object.hasOwn(skiGeometry,model)?skiGeometry[model]:skiGeometry.club;
 }
-function drawSkiBody(sections,transform,draw,color,textured,sponsor) {
+function drawSkiBody(sections,transform,draw,color,textured,sponsor,accent) {
   let back=sections[0].section.map(point=>transform(...point));
   draw(back.slice().reverse(),'#26343f',5);
   for(let i=1;i<sections.length;i++) {
     const a=sections[i-1],b=sections[i];
     const front=b.section.map(point=>transform(...point));
-    const fallbackInk=!textured&&((a.u+b.u)*.5<.19||a.u>.88);
+    const u=(a.u+b.u)*.5;
+    const fallbackInk=!textured&&(u<.19||a.u>.88);
+    const accentBand=u<.16||(u>.63&&u<.73)||u>.90;
+    const topsheet=accent?(accentBand?accent:color):fallbackInk?'#142329':color;
     for(let edge=0;edge<8;edge++) {
       const next=(edge+1)%8;
       const paint=edge===4,steel=edge===1||edge===7;
-      const ink=paint?(fallbackInk?'#142329':color):steel?'#8a9ba8':edge===0?'#142027':'#26343f';
-      draw([back[edge],back[next],front[next],front[edge]],ink,paint?7:steel?8:edge===0?0:5,
+      const ink=paint?topsheet:steel?'#8a9ba8':edge===0?'#142027':'#26343f';
+      draw([back[edge],back[next],front[next],front[edge]],ink,paint?(accent?9:7):steel?8:edge===0?0:5,
         paint?[a.uv[edge],a.uv[next],b.uv[next],b.uv[edge]]:null);
     }
     back=front;
@@ -4963,7 +4966,7 @@ function podiumEquipment(actor,grip,draw,geometry,world,textured) {
   for(const offset of [-.062,.062]) {
     const side=actor.skiHand*.35+offset;
     drawSkiBody(sections,(x,y,z)=>[.17+y-.045,.025+(x-tail)*.89,side-z],
-      draw,actor.appearance.skis||skiLime,textured,actor.appearance.sponsor);
+      draw,actor.appearance.skis||skiLime,textured,actor.appearance.sponsor,actor.appearance.skiAccent);
   }
   const shade=actor.rank===1?['#ab6d1e','#e5b54c','#ffe596']:actor.rank===2?
     ['#647c90','#afc1cc','#edf5fc']:['#804726','#bc7748','#efb481'];
@@ -5137,7 +5140,7 @@ function skier(actor=s,rig=null,skiTips=null) {
     if(skiTips) {
       skiTips.push(world(skiPoint(sections[0].x,.020,0)),world(skiPoint(sections.at(-1).x,.020,0)));
     }
-    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor);
+    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
     const heelCos=Math.cos(heelAngle),heelSin=Math.sin(heelAngle);
@@ -5162,7 +5165,7 @@ function skier(actor=s,rig=null,skiTips=null) {
         localFace([cap[i],cap[j],skiPoint(corners[j][0],.046,corners[j][1]),skiPoint(x,.046,z)],color,6);
       }
     }
-    plate(frontPin-.037,frontPin+.046,.047,.058,outfit.bindings??defaultAthlete.bindings);
+    plate(frontPin-.037,frontPin+.046,.047,.058,outfit.bindingAccent??outfit.bindings??defaultAthlete.bindings);
     plate(binding[0]-.151,binding[0]-.078,.035,.054,outfit.bindings??defaultAthlete.bindings);
     const skiAnchor=skiPoint(binding[0]-.133,.058,side*.028);
     const shoeAnchor=bootPoint(binding[0]-.088,.080,side*.032);

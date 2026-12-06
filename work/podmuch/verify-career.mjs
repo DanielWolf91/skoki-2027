@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,eventFor,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,scheduleFor,storageKey,tourStanding} from './career.mjs';
-import {gear,slots,gearUnlocked,loadout,simulateKit} from './career-workshop.mjs';
+import {gear,slots,gearUnlocked,gearFinish,gearAppearance,loadout,simulateKit} from './career-workshop.mjs';
 import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {careerStories} from './career-stories.mjs';
 import {currentStory} from './career-story-state.mjs';
@@ -274,9 +274,21 @@ assert.equal(loadout(test).boots,'rass');
 for(const slot of Object.keys(slots)) {
   const entries=Object.entries(gear).filter(([,item])=>item.slot===slot);
   assert.deepEqual(entries.map(([,item])=>item.rank),[1,2,3,4,5,6,7,8,9,10]);
+  assert.equal(new Set(entries.map(([id])=>gearFinish(id).join('/'))).size,10);
   assert.equal(gearUnlocked({chapter:0,owned:[]},entries.at(-1)[0]),false);
   assert.equal(gearUnlocked({chapter:5,owned:[]},entries.at(-1)[0]),true);
 }
+const raceKit={skis:'flightElite',boots:'rass',bindings:'cupLock'};
+const stock=gearAppearance(raceKit,{});
+assert.deepEqual([stock.skis,stock.skiAccent],gearFinish('flightElite'));
+assert.equal(stock.boots,gearFinish('rass')[0]);
+assert.deepEqual([stock.bindings,stock.bindingAccent],gearFinish('cupLock'));
+const personal=gearAppearance(raceKit,{skis:'#fed321',customSkiPaint:true,boots:'#121212',bindings:'#ffffff'});
+assert.equal(personal.skis,'#fed321');
+assert.equal(personal.skiAccent,null);
+assert.equal(personal.boots,'#121212');
+assert.equal(personal.bindings,'#ffffff');
+assert.equal(personal.bindingAccent,null);
 const oldLoan=make();
 oldLoan.fittings.boots='rass';
 oldLoan.loans={boots:'rass'};

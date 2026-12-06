@@ -446,15 +446,19 @@ function equipmentMaterial(skiMap) {
     );
     shader.fragmentShader=(skiMap?'uniform sampler2D skiPrint;\n':'')+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        float lacquer=1.0-smoothstep(.2,.6,abs(kitKind-2.0));
-        float metalEdge=smoothstep(2.5,3.0,kitKind);
+        bool careerPaint=kitKind>3.5;
+        float lacquer=careerPaint?1.0:1.0-smoothstep(.2,.6,abs(kitKind-2.0));
+        float metalEdge=1.0-smoothstep(.2,.6,abs(kitKind-3.0));
         float bindingMask=1.0-smoothstep(.2,.6,abs(kitKind-1.0));
         ${skiMap?`
           vec2 skiDx=dFdx(skiUV),skiDy=dFdy(skiUV);
           if(lacquer>.5) {
             vec3 ink=textureGrad(skiPrint,skiUV,skiDx,skiDy).rgb;
             float pigment=smoothstep(.12,.32,ink.g-ink.b);
-            diffuseColor.rgb=mix(ink,diffuseColor.rgb*(ink.g/.745),pigment);
+            if(careerPaint) {
+              float shade=max(ink.r,max(ink.g,ink.b));
+              diffuseColor.rgb*=mix(.45,1.04,smoothstep(.04,.65,shade));
+            } else diffuseColor.rgb=mix(ink,diffuseColor.rgb*(ink.g/.745),pigment);
           }
         `:''}
       `)

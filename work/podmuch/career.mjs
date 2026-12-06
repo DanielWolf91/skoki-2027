@@ -1,4 +1,4 @@
-import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit} from './career-workshop.mjs';
+import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit,gearFinish,gearAppearance} from './career-workshop.mjs';
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
@@ -781,7 +781,11 @@ function sponsorView(s) {
         ${unavailable?`<p>${unavailable}</p>`:action('Podpisz kontrakt','sponsor',id,{disabled:!!s.pending})}`);
     }).join('')}</div>`;
 }
-const gearArt=id=>`<span class="career-gear-art" data-model="${gear[id].skiShape??id}" data-slot="${gear[id].slot}" aria-hidden="true"></span>`;
+function gearArt(id) {
+  const {slot,rank}=gear[id],index=Object.keys(slots).indexOf(slot)*10+rank-1;
+  return `<span class="career-gear-art" data-model="${id}" data-slot="${slot}"
+    style="--gear-x:${index%5*25}%;--gear-y:${Math.floor(index/5)*20}%" aria-hidden="true"></span>`;
+}
 function gearDetails(s,kit,id,between) {
   const item=gear[id],pending=!!s.pending;
   const owned=s.owned.includes(id),active=kit[item.slot]===id;
@@ -822,19 +826,19 @@ function gearView(s,hillName,activeSlot,selectedGear) {
         `<button class="career-gear-slot" type="button" data-command="slot" data-value="${id}" aria-pressed="${id===activeSlot}">
           ${gearArt(kit[id])}<span><strong>${label}</strong><small>${gear[kit[id]].name} · poz. ${gear[kit[id]].rank}</small></span>
         </button>`).join('')}</div>
-      <figure class="career-gear-stage" data-active-slot="${activeSlot}">
-        <div class="career-gear-display">${Object.keys(slots).map(slot=>gearArt(kit[slot])).join('')}</div>
-        <figcaption><span class="career-kicker">Założone · ${slots[activeSlot]}</span><strong>${gear[currentId].name}</strong></figcaption>
+      <figure class="career-gear-stage" style="--gear-accent:${gearFinish(selected)[1]}">
+        <div class="career-gear-display">${gearArt(selected)}</div>
+        <figcaption><span class="career-kicker">${selected===currentId?'Założone':'Podgląd'} · ${slots[activeSlot]}</span><strong>${gear[selected].name}</strong></figcaption>
       </figure>
+      ${gearDetails(s,kit,selected,between)}
       <section class="career-gear-alternatives" aria-label="Zamienniki">
         <h4>Zamienniki</h4><div class="career-gear-options" data-slot="${activeSlot}">${alternatives.map(([id,item])=>{
           const label=s.owned.includes(id)?'Posiadany':gearUnlocked(s,id)?money(purchasedPrice(s,id)):'Zablokowany';
           return `<button type="button" class="career-gear-option" data-command="gear-item" data-value="${id}" aria-pressed="${id===selected}">
-            ${gearArt(id)}<strong>${item.name}</strong><small>Poziom ${item.rank} · ${label}</small>
+            ${gearArt(id)}<span><strong>${item.name}</strong><small>Poziom ${item.rank} · ${label}</small></span>
           </button>`;
         }).join('')}</div>
       </section>
-      ${gearDetails(s,kit,selected,between)}
     </div>
     <div class="career-gear-bottom">
       ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
@@ -1043,10 +1047,10 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const chapter=chapters[chapterIndex];
     const hill=hillFor(race.hill),training=pending.kind!=='contest'&&!team;
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
-    const {color,gustScale,impulse}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
+    const {gustScale,impulse}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
     const sponsor=careerState.contract?sponsors[careerState.contract.id]:null;
     return {
-      profile:{...careerState.profile,skis:careerState.profile.customSkiPaint?careerState.profile.skis:color,skiModel:gear[pending.kit.skis].skiShape??pending.kit.skis,
+      profile:{...gearAppearance(pending.kit,careerState.profile),
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
       hill,race,date:race.date?raceDate(race):null,format:team?{count:1,qualify:0,rounds:2,final:8}:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
@@ -1173,7 +1177,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       selectedGear=value;
       render();
       if(event.detail>0&&matchMedia('(max-width:740px)').matches) {
-        body.querySelector('#career-gear-details').scrollIntoView({block:'nearest'});
+        body.querySelector('.career-gear-stage').scrollIntoView({block:'start'});
       }
       return;
     } else if(command==='skill-branch'||command==='skill-node') {
@@ -1187,7 +1191,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       return;
     } else if(command==='edit-athlete'&&editProfile&&!state.pending&&state.bench?.runs.length!==1) {
       const {id,profile}=state;
-      const stockSkis=gear[state.equipment].color;
+      const [stockSkis]=gearFinish(state.equipment);
       editProfile({
         profile,
         stockSkis,
