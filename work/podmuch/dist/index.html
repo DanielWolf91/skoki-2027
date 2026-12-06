@@ -2784,7 +2784,7 @@ function skiContact(actor) {
   return {age,impact,skid,fall};
 }
 let flightAudio=null,recordNoticeTimer=null,recordMusic=null;
-const recordClipSeconds=4;
+const recordNoticeSeconds=4,recordClipSeconds=10,recordFadeStart=6;
 function stopRecordMusic() {
   if(recordMusic) {
     recordMusic.stop();
@@ -2804,7 +2804,7 @@ function showRecordNotice(actor) {
   recordNoticeTimer=setTimeout(()=>{
     recordNoticeTimer=null;
     $('record-notice').hidden=true;
-  },recordClipSeconds*1000);
+  },recordNoticeSeconds*1000);
   if(!controls.sound||!flightAudio?.recordBuffer) return;
   const {context,recordBuffer}=flightAudio;
   recordBuffer.then(buffer=>{
@@ -2815,7 +2815,7 @@ function showRecordNotice(actor) {
     source.buffer=buffer;
     gain.gain.setValueAtTime(0,now);
     gain.gain.linearRampToValueAtTime(.48,now+.05);
-    gain.gain.setValueAtTime(.48,now+recordClipSeconds-.12);
+    gain.gain.setValueAtTime(.48,now+recordFadeStart);
     gain.gain.linearRampToValueAtTime(0,now+recordClipSeconds);
     source.connect(gain);gain.connect(context.destination);
     source.onended=()=>{
@@ -3967,6 +3967,10 @@ function resultsVenue() {
   const x=baseExitX*hillScale,y=terrain(x),z=landingWidth(x);
   return {x,y,z,gap:exitHalfGap*hillScale,prop:clamp(hillWidth,.79,1.24)};
 }
+function resultsGate({x,y,z,gap,prop}) {
+  const halfWidth=Math.max(.95,gap),height=3.10*Math.max(.95,prop);
+  return {x,y,z:z+.26,halfWidth,height,post:Math.min(.20*prop,halfWidth*.24),beam:.36*prop};
+}
 function leaderPodium({x,y,z,prop}) {
   return {x:x-4.7*prop,y:y-.13,z:z+5.2*prop};
 }
@@ -4016,10 +4020,19 @@ function buildEventVenue(hill) {
     else if(brand==='InsERT') insertLogo([x,y,z-side*.031],dir,1.20,.335,lean);
     else letters(brand,[x,y+.113,z-side*.031],dir,.031,'#eaf3f8',worldFaces,lean);
   }
-  const {x,y,z,gap,prop}=resultsVenue();
-
+  const venue=resultsVenue(),{x,y,z,gap,prop}=venue;
+  const {z:gateZ,halfWidth,height,post,beam}=resultsGate(venue);
   face([[x-8.2*prop,y-.09,z+.27],[x+7.3*prop,y-.09,z+.27],
     [x+7.3*prop,y-.09,z+10.7*prop],[x-8.2*prop,y-.09,z+10.7*prop]],'#d6e1e8',worldFaces);
+  for(const sign of [-1,1]) {
+    const edge=x+sign*(halfWidth-post/2);
+    box(edge-post/2,y-.13,gateZ-.04,post,height+.13,.42*prop,steel,worldFaces);
+    box(edge-post*.61,y+.27,gateZ-.101,post*1.22,1.23*prop,.21*prop,['#3b82ae','#276c9d','#1d567e'],worldFaces);
+  }
+  box(x-halfWidth,y+height-beam,gateZ-.04,halfWidth*2,beam,.41*prop,['#5c819c','#295373','#254963'],worldFaces);
+  const sign=[x,y+height-beam/2,gateZ-.055];
+  eventPanel(sign,axis,halfWidth*2-.12,beam*.86,eventWhite);
+  sponsorLogo([sign[0],sign[1],sign[2]-.009],axis,Math.min(.94*prop,halfWidth*1.38));
   face([[x-gap,y+.039,z-.46],[x+gap,y+.039,z-.46],[x+gap,y-.06,z+6.18*prop],[x-gap,y-.06,z+6.18*prop]],'#bbcdd9',worldFaces);
   for(const [i,sign] of [-1,1].entries()) {
     const bx=x+sign*(gap+1.40*prop),bz=z+.82,by=y+1.46*prop;

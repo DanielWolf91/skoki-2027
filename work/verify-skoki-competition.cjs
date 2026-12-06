@@ -673,24 +673,37 @@ assert(walkCheck.peakLift>.055,'Brak uniesienia buta w fazie przenoszenia.');
 const exits = run(`
   [45,82,140,250].map(hs=>{
     prepareHill({id:'exit-test',name:'Test dojścia',k:Math.round(hs*.89),hs});
-    const venue=resultsVenue();
-    const barrierColors=['#b74342','#7899b1','#c94634','#a8312e','#84272d','#5c819c','#295373','#254963','#df443c','#c63735'];
+    const venue=resultsVenue(),gate=resultsGate(venue);
+    const barrierColors=['#b74342','#7899b1','#c94634','#a8312e','#84272d','#df443c','#c63735'];
     const openingBlocked=worldFaces.some(face=>barrierColors.includes(face.color)&&face.list.some(([x,y,z])=>
       x>venue.x-7.5*hillScale&&x<venue.x+3.6*hillScale&&Math.abs(z-venue.z)<.95*hillWidth&&y>venue.y+.05));
-    const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:2.6,yaw:.83,tick:15};
-    const walk=exitSequence(jumper,true,true);
-    updateFootprints(exitActor(jumper,walk),walk);
-    if(walk.footprints.length) throw Error('Ślady przed rozpoczęciem chodu');
-    for(let t=2.5;t<walk.duration;t+=.032) {
-      walk.time=t;
+    const archBuilt=worldFaces.some(face=>face.color==='#5c819c'&&face.list.every(([x,y,z])=>
+      Math.abs(x-gate.x)<=gate.halfWidth+.001&&y>=gate.y+gate.height-gate.beam-.001&&Math.abs(z-gate.z)<.55));
+    const passWidth=gate.halfWidth-1.11*gate.post;
+    let crossings=0,clearance=Infinity;
+    for(const side of [-1,1]) {
+      const jumper={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:side*2.6,yaw:side*.83,tick:15};
+      const walk=exitSequence(jumper,true,true);
       updateFootprints(exitActor(jumper,walk),walk);
+      if(walk.footprints.length) throw Error('Ślady przed rozpoczęciem chodu');
+      for(let t=2.5;t<walk.duration;t+=.032) {
+        walk.time=t;
+        const actor=exitActor(jumper,walk);
+        updateFootprints(actor,walk);
+        if(Math.abs(actor.z-gate.z)>2.6) continue;
+        for(const face of skier(actor,{})) for(const [x,y,z] of face.list) {
+          if(z<gate.z-.105||z>gate.z+.45*venue.prop) continue;
+          crossings++;
+          clearance=Math.min(clearance,passWidth-Math.abs(x-gate.x),gate.y+gate.height-gate.beam-y);
+        }
+      }
+      walk.time=walk.duration;
+      const actor=exitActor(jumper,walk),podium=leaderPodium(venue);
+      if(!actor.onPodium||actor.x!==podium.x||walk.footprints.length<2) throw Error('Brak dojścia do podium');
     }
-    walk.time=walk.duration;
-    const actor=exitActor(jumper,walk),podium=leaderPodium(venue);
-    return {hs,openingBlocked,arrived:actor.onPodium&&actor.x===podium.x,
-      footprints:walk.footprints.length};
+    return {hs,openingBlocked,archBuilt,crossings,clearance};
   })
 `);
-assert(exits.every(exit=>!exit.openingBlocked&&exit.arrived&&exit.footprints>=2));
-console.log('Otwarte dojście do podium na skoczniach HS45–250:',exits);
+console.log('Przejście przez bramkę z nartami na skoczniach HS45–250:',exits);
+assert(exits.every(exit=>!exit.openingBlocked&&exit.archBuilt&&exit.crossings>0&&exit.clearance>.03));
 console.log('Puchar Świata o 27 etapach, przeglądanie skoków CPU, podium i pozostałe tryby.');
