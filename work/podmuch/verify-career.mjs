@@ -15,7 +15,7 @@ const report={place:1,points:292,unfinished:false};
 const make=()=>newCareer(profile,'podhale','technique','test-career');
 const selection=make();
 selection.chapter=3;selection.week=scheduleFor(selection).findIndex(race=>race.date==='2027-01-17');
-assert(selection.week>12);
+assert(selection.week>0);
 selection.staffAccepted.push('b');
 selection.history.push({chapter:3,season:1,week:0,place:5,
   rivals:[['POL','Łukasz Łukaszczyk',2],['POL','Szymon Sarniak',9],['AUT','Clemens Aigner',1]],
@@ -334,7 +334,27 @@ for(const [index,chapter] of chapters.entries()) {
 }
 assert.equal(career.chapter,4);
 assert(career.history.some(row=>row.chapter===5&&row.place===1));
-assert.deepEqual(chapters.map(chapter=>chapter.events.length),[4,5,28,33,27,29]);
+assert.deepEqual(chapters.map(chapter=>chapter.events.length),[4,5,10,15,27,29]);
+for(const [chapter,oldCount,newCount] of [[2,28,10],[3,33,15]]) {
+  const unstarted={...make(),chapter,calendarVersion:1};
+  assert.equal(scheduleFor(loadCareer(JSON.stringify(unstarted))).length,newCount);
+  const pending=structuredClone(unstarted);
+  assert(preparation(pending,'staff'));
+  assert(beginAttempt(pending,'contest',42,'old-cup-first'));
+  const restoredPending=loadCareer(JSON.stringify(pending));
+  assert.equal(restoredPending.pending.id,'old-cup-first');
+  assert.equal(scheduleFor(restoredPending).length,oldCount);
+  const started={...unstarted,week:12};
+  const oldRace=scheduleFor(started)[started.week];
+  const restored=loadCareer(JSON.stringify(started));
+  assert.equal(scheduleFor(restored).length,oldCount);
+  assert.equal(eventFor({chapter,week:12,calendarVersion:1}).date,oldRace.date);
+  assert.equal(scheduleFor(restored)[12].date,oldRace.date);
+  restored.week=oldCount-1;
+  restored.report={contest:report};
+  assert.match(nextWeek(restored),/Brak powołania/);
+  assert.equal(scheduleFor(restored).length,newCount);
+}
 assert.deepEqual(chapters.at(-1).events.filter(race=>race.medals).map(race=>race.medals),['world','world']);
 assert.equal(raceFormat(chapters[5],scheduleFor({...career,chapter:5}).find(race=>race.medals==='flying')).rounds,4);
 assert.equal(scheduleFor({...career,chapter:5,championship:2}).filter(race=>race.medals==='olympic').length,2);

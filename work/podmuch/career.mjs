@@ -4,7 +4,7 @@ import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
 import {newStoryState,storyById,currentStory,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
 import {seasonTable,nationalSelection,canGuestStart,losesWorldCupPlace,canTeamStart} from './career-selection.mjs';
-import {schedules,championshipSchedules,championshipEditions,calendarHills,calendarSources} from './career-calendar.mjs';
+import {schedules,fullSchedules,latestCalendarVersion,championshipSchedules,championshipEditions,calendarHills,calendarSources} from './career-calendar.mjs';
 import {coachSuggestion,coachMetric,evaluateCoachPlan} from './career-coach.mjs';
 export {careerPayout} from './career-finance.mjs';
 import {careerVideoLibrary,practiceFor} from './career-video.mjs';
@@ -53,9 +53,13 @@ export const chapters=legacyChapters.map((chapter,index)=>({...chapter,
   ...(index===5?{goal:'Walcz w Pucharze Świata i o medale w bieżącej edycji mistrzowskiej.'}:{})
 }));
 const championshipOf=s=>s.championship??0;
-export const scheduleFor=s=>s.calendarVersion?(s.chapter===5?championshipSchedules[championshipOf(s)]:chapters[s.chapter]?.events):
-  legacyChapters[s.chapter]?.events;
-const maxStarts=Math.max(...schedules.map(events=>events.length),...championshipSchedules.map(events=>events.length));
+const hasShorterSeason=chapter=>chapter===2||chapter===3;
+export function scheduleFor(s) {
+  if(!s.calendarVersion) return legacyChapters[s.chapter]?.events;
+  if(s.chapter===5) return championshipSchedules[championshipOf(s)];
+  return (s.calendarVersion===1?fullSchedules:schedules)[s.chapter];
+}
+const maxStarts=Math.max(...fullSchedules.map(events=>events.length),...championshipSchedules.map(events=>events.length));
 const sources={
   ...calendarSources,
   pzn:['Kalendarz PZN 2026/27','https://www.test.pzn.pl/uploaded_files/1794938406_kalendarz-pzn-skn-zima-2026-2027-z-dn-17112026.pdf'],
@@ -118,7 +122,7 @@ const newWorkshop=()=>({fittings:{boots:starterKit.boots,bindings:starterKit.bin
 export function newCareer(profile,club,coach,id,difficulty='medium') {
   if(!has(clubs,club)||!has(coaches,coach)||!has(difficulties,difficulty)||!cleanName(profile.name)) return null;
   const career={version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,difficulty,
-    chapter:0,week:0,season:1,chapterStart:0,calendarVersion:1,championship:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
+    chapter:0,week:0,season:1,chapterStart:0,calendarVersion:latestCalendarVersion,championship:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
     owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),...newWorkshop()};
   openLedger(career,'Budżet na start');
   book(career,-coaches[coach].fee,'Zatrudnienie · '+coaches[coach].name);
@@ -142,7 +146,8 @@ export function loadCareer(serialized) {
       s.version=version;
     }
     if(!s||s.version!==version||typeof s.id!=='string'||!cleanName(s.profile?.name)||!has(clubs,s.club)||
-      !has(coaches,s.coach)||!isInteger(s.chapter,0,chapters.length-1)||!([undefined,0,1].includes(s.calendarVersion))||
+      !has(coaches,s.coach)||!isInteger(s.chapter,0,chapters.length-1)||
+      (s.calendarVersion!==undefined&&!isInteger(s.calendarVersion,0,latestCalendarVersion))||
       !isInteger(championshipOf(s),0,championshipSchedules.length-1)||!isInteger(s.week,0,scheduleFor(s).length-1)||
       !isInteger(s.season,1,1e6)||!isInteger(s.budget,0,1e9)||!isInteger(s.xp,0,1e9)||!isInteger(s.readiness,0,100)||
       !isInteger(s.remaining,0,3)||!Array.isArray(s.owned)||!s.owned.every(id=>has(gear,id))||
@@ -182,6 +187,9 @@ export function loadCareer(serialized) {
         isInteger(entry.start,0,s.history.length)&&isInteger(entry.season,1,1e6)&&isInteger(entry.week,0,maxStarts-1)&&
         typeof entry.date==='string'&&entry.changes)) return null;
     if(legacyLedger||!Array.isArray(s.finance)) openLedger(s,'Saldo przeniesione z zapisu');
+    if(s.calendarVersion===1&&hasShorterSeason(s.chapter)&&s.week===0&&!s.pending&&!s.report?.contest) {
+      s.calendarVersion=latestCalendarVersion;
+    }
     return s;
   } catch {return null;}
 }
@@ -392,7 +400,7 @@ export function nextWeek(s) {
     s.chapterStart=s.history.length;
     transition='Zakończono sezon mistrzowski. Rozpoczynasz kolejny sezon Pucharu Świata.';
   }
-  if(s.week===0) s.calendarVersion=1;
+  if(s.week===0) s.calendarVersion=latestCalendarVersion;
   s.report=null;
   s.guest=false;
   s.remaining=2+s.story.nextBlocks;
@@ -625,7 +633,10 @@ function calendarView(s,hillName) {
     }).join('')}
     <details class="career-calendar-month"><summary>Ścieżka kariery</summary><ol class="career-list">${chapters.map((chapter,index)=>
       `<li><strong>${chapter.name}</strong><span>${index===s.chapter?'Obecny etap':index<s.chapter||s.history.some(entry=>entry.chapter===index)?'Osiągnięty':'Do zdobycia'}</span></li>`).join('')}</ol></details>
-    <p class="career-sources">${s.calendarVersion?'Terminarz oparty na programach PZN i FIS 2026/27. Kolejne lata powtarzają ten układ, a edycje mistrzowskie się zmieniają.':'Pełny kalendarz włączy się od następnego sezonu.'}</p>
+    <p class="career-sources">${s.calendarVersion===latestCalendarVersion&&hasShorterSeason(s.chapter)?
+      'Wybrane konkursy z terminarza FIS 2026/27.':s.calendarVersion?
+      'Terminarz oparty na programach PZN i FIS 2026/27. Kolejne lata powtarzają ten układ, a edycje mistrzowskie się zmieniają.':
+      'Aktualny kalendarz włączy się od następnego sezonu.'}</p>
   </section>`;
 }
 function standingsView(s,selected) {

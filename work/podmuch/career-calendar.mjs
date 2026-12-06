@@ -61,7 +61,20 @@ export const championshipEditions=[
       count:50,qualify:0})
   ]}
 ];
-export const schedules=[youthCup('career-medium'),juniors,fisCup,continentalCup,worldCup];
+export const fullSchedules=[youthCup('career-medium'),juniors,fisCup,continentalCup,worldCup];
+export const latestCalendarVersion=2;
+function selectStarts(calendar,days) {
+  const dates=new Set(days.map(([month,date])=>day(month,date)));
+  return calendar.filter(race=>dates.has(race.date));
+}
+export const schedules=[
+  fullSchedules[0],
+  juniors,
+  selectStarts(fisCup,[[8,15],[8,23],[9,5],[9,13],[10,4],[12,5],[12,12],[1,17],[2,7],[3,12]]),
+  selectStarts(continentalCup,[[9,19],[9,27],[10,4],[12,9],[12,13],[12,20],[12,28],[1,10],
+    [1,14],[1,17],[1,31],[2,7],[2,21],[2,27],[3,14]]),
+  worldCup
+];
 export const championshipSchedules=championshipEditions.map(({events})=>{
   const medalDays=new Set(events.map(race=>race.date));
   return [...worldCup.filter(race=>!medalDays.has(race.date)),...events].sort((a,b)=>a.date.localeCompare(b.date));
