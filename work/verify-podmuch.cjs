@@ -130,13 +130,14 @@ const landingResults=vm.runInContext(`(() => {
     run(0,true,input,undefined,undefined,countdown);
     return {outcome:s.landing,lead:s.landingLead,style:s.stylePoints,feedback:$('feedback').textContent};
   };
-  return [jump(true,.30),jump(true,.13),jump(true,.50),jump(true,.065),jump(false)];
+  return [jump(true,.30),jump(true,.09),jump(true,.65),jump(true,1.10),jump(true,.04),jump(false)];
 })()`,context);
-assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Telemark','Podparcie','Podparcie','Podparcie']);
+assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Telemark','Telemark','Podparcie','Podparcie','Podparcie']);
 assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
-assert.match(landingResults[2].feedback,/Za wczesne lądowanie/);
-assert.match(landingResults[3].feedback,/Za późne lądowanie/);
-assert.match(landingResults[4].feedback,/Brak reakcji/);
+assert(landingResults.slice(0,3).every(r=>r.style>=51));
+assert.match(landingResults[3].feedback,/Za wczesne lądowanie/);
+assert.match(landingResults[4].feedback,/Za późne lądowanie/);
+assert.match(landingResults[5].feedback,/Brak reakcji/);
 assert(vm.runInContext(`(() => {
   function jump(earlyTelemark) {
     init(0);conditions.weather='clear';start();action();
@@ -190,8 +191,8 @@ assert(vm.runInContext(`
   const balance=flightBalance({tick:2,flightStart:0,vx:25});
   glideError(balance.center,balance)===0&&glideError(balance.center+balance.half+.5,balance)<.07
     &&glideError(openFlightPitch,balance)>.8&&landingQuality(.27)===1
-    &&landingQuality(.03)===0&&landingQuality(.65)===0
-    &&grade(.27)>grade(.16)&&grade(.27)>grade(.37);
+    &&landingQuality(.015)===0&&landingQuality(.95)===0
+    &&grade(.27)>grade(.09)&&grade(.27)>grade(.65);
 `,context),'Łagodna korekta w centrum skali i stopniowane noty za telemark');
 assert(vm.runInContext(`
 init(0);start();action();
@@ -1013,11 +1014,14 @@ const visualTransitions=vm.runInContext(`(()=>{
   const hard={...landing,landing:'Lądowanie obunóż',landingImpact:14,touchdownPose:poses.approach};
   const recovery={...hard,tick:.77},braking={...clean,tick:1.3,brake:.85};
   const cleanPose=jumperPose(clean),hardPose=jumperPose(hard);
+  const heldTelemark=jumperPose({...clean,tick:.63});
+  const standing=jumperPose({...clean,tick:1.62});
   const particles=actor=>{const faces=[];snowSpray(actor,faces,skiContact(actor));return faces.length;};
   const powder=landingPowder(clean,.12,skiContact(clean).impact,2);
   const heights=powder.map(({x,y})=>y-terrain(x));
   return {spread,lipMatches:atLip.hip.every((value,i)=>Math.abs(value-poses.release.hip[i])<1e-8),
     lateSpread:noPush.spread,stride:cleanPose.stride,hardStride:hardPose.stride,
+    heldStride:heldTelemark.stride,standingStride:standing.stride,
     cleanHip:cleanPose.hip[1],hardHip:hardPose.hip[1],recoveredHip:jumperPose(recovery).hip[1],
     impacts:[skiContact(clean).impact,skiContact(hard).impact],brake:skiContact(braking).skid,
     stopped:skiContact({...braking,v:0}).skid,particles:[particles(clean),particles(braking),particles({...braking,v:0})],
@@ -1028,6 +1032,8 @@ assert(visualTransitions.lipMatches&&visualTransitions.spread[0]===0&&visualTran
 assert(visualTransitions.spread.slice(2).every((value,i)=>value>visualTransitions.spread[i+1]));
 assert(visualTransitions.lateSpread<visualTransitions.spread[3]&&visualTransitions.spread.at(-1)>.24);
 assert(visualTransitions.stride>.25&&visualTransitions.hardStride===0);
+assert(visualTransitions.heldStride>.29&&visualTransitions.standingStride===0,
+  'Telemark utrzymuje rozstaw po kontakcie i płynnie wraca do równoległego ustawienia');
 assert(visualTransitions.hardHip+.15<visualTransitions.cleanHip&&visualTransitions.recoveredHip>.85);
 assert(visualTransitions.impacts[1]>visualTransitions.impacts[0]*1.8);
 assert(visualTransitions.brake>.9&&visualTransitions.stopped===0);

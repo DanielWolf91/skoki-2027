@@ -1009,7 +1009,7 @@ function steerRunout(dt,age,remaining) {
 }
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.14;
-const telemarkEarly=.33,telemarkLate=.18;
+const telemarkEarly=.37,telemarkLate=.13;
 const flightArcUnitsPerDegree=.02;
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
@@ -1087,20 +1087,23 @@ function steerWithMouse(dy) {
   }
 }
 function landingQuality(lead) {
-  return smooth(.045,telemarkLate,lead)*(1-smooth(telemarkEarly,.47,lead));
+  return smooth(.020,telemarkLate,lead)*(1-smooth(telemarkEarly,.94,lead));
 }
 function landingPreparation(actor) {
-  return actor.landingTime==null?0:smooth(0,.22,actor.tick-actor.landingTime);
+  return actor.landingTime==null?0:smooth(0,.32,actor.tick-actor.landingTime);
 }
 const minLandingReadiness=style=>style==='both'?.36:.43;
 const landingSetupTime=style=>style==='both'?.065:0;
-function resolveLanding(lead,style,closing,pitchError) {
+function normalLandingSpeed(actor) {
+  return (actor.landingImpact??0)*Math.cos(actor.touchdownAngle??0);
+}
+function resolveLanding(lead,style,impact,pitchError) {
   // A parallel landing needs less time to set the skis than a telemark.
   const parallel=style==='both',quality=lead===null?0:landingQuality(lead+landingSetupTime(style));
   const braced=quality>=minLandingReadiness(style);
   const impactLimit=mix(12,parallel?17:16,quality);
-  if(closing>impactLimit||pitchError>(parallel&&braced?22:20)) return {outcome:'Upadek',quality:0};
-  if(!braced||closing>mix(9,parallel?15:14,quality)||pitchError>(parallel?15:11)) return {outcome:'Podparcie',quality:0};
+  if(impact>impactLimit||pitchError>(parallel&&braced?22:20)) return {outcome:'Upadek',quality:0};
+  if(!braced||impact>mix(10,parallel?15:14,quality)||pitchError>(parallel?15:11)) return {outcome:'Podparcie',quality:0};
   return {outcome:parallel?'Lądowanie obunóż':'Telemark',quality};
 }
 function addTakeoffImpulse(delta) {
@@ -1226,16 +1229,16 @@ function simulate(stepSize) {
       s.distance=Math.round(distanceAtX(s.x)*2)/2;
       const contactTime=s.tick-dt*(1-contact);
       const lead=s.landingTime===null?null:contactTime-s.landingTime;
-      const landing=resolveLanding(lead,s.landingStyle,closing,Math.abs(s.pitch-balance.center));
+      s.landingImpact=Math.max(0,closing);
+      s.touchdownAngle=Math.atan(slope(terrain,s.x));
+      const landing=resolveLanding(lead,s.landingStyle,normalLandingSpeed(s),Math.abs(s.pitch-balance.center));
       s.landingLead=lead;
       s.landingQuality=landing.quality;
       s.landing=landing.outcome;
       const fall=s.landing==='Upadek';
       s.crowdRecord=isHillRecord(s);
       s.distancePoints=distancePoints(activeHill,s.distance);
-      s.landingImpact=Math.max(0,closing);
       s.flightLength=age;
-      s.touchdownAngle=Math.atan(slope(terrain,s.x));
       s.touchdownPose=airPose({...s,tick:contactTime,landCountdown:0},recording?.athlete?.technique);
       s.touchdownX=s.x;
       s.touchdownZ=s.z;
@@ -1269,7 +1272,7 @@ function judgeJump(actor) {
   const stability=actor.flightError/Math.max(actor.flightLength,.01);
   const landingDeduction=actor.landing==='Upadek'?10.5:actor.landing==='Telemark'?
     mix(2.35,.55,actor.landingQuality??1):actor.landing==='Podparcie'?5.5:2.55;
-  const base=20-landingDeduction-stability*2.9-clamp((actor.landingImpact-5)*.16,0,1.8);
+  const base=20-landingDeduction-stability*2.9-clamp((normalLandingSpeed(actor)-5)*.16,0,1.8);
   const offsets=[.35,.05,-.55,-.15,.65];
   const marks=judgePanel.map((code,i)=>({code,score:Math.round(2*clamp(base+offsets[i],0,20))/2,excluded:false}));
   return trimmedJudgeMarks(marks);
@@ -2695,7 +2698,7 @@ function crowdReaction(actor) {
   return strength*smooth(0,.21,age)*(1-smooth(2.1,5.4,age));
 }
 function landingShock(actor) {
-  const speed=(actor.landingImpact??0)*Math.cos(actor.touchdownAngle??0);
+  const speed=normalLandingSpeed(actor);
   const control=actor.landing==='Telemark'?mix(1,.70,actor.landingQuality??1):1;
   return smooth(2,13,speed)*control;
 }
@@ -4765,7 +4768,8 @@ function airPose(actor,technique) {
   air.elbow[2]+=armsWidth*.8;
   air.hand[2]+=armsWidth;
   air.spread=radians(initialV+steadyV+(technique?.flightV??0)*.5*styleWeight);
-  const prepare=Math.max(landingPreparation(actor),1-smooth(.015,.70,actor.landCountdown??Infinity));
+  const approach=1-smooth(.015,.70,actor.landCountdown??Infinity);
+  const prepare=mix(landingPreparation(actor),1,approach);
   const slopeAngle=Math.atan(slope(terrain,actor.x));
   // Angle of attack uses the direction of motion relative to the air.
   const relativePath=Math.atan2(actor.vy,actor.vx+actor.wind+gust);
@@ -4776,8 +4780,10 @@ function airPose(actor,technique) {
   const motion=smooth(.055,.44,age)*(1-prepare);
   const balance=flightBalance(actor);
   const wobble=mix(.32,1,smooth(balance.half,13,Math.abs(actor.pitch-balance.center)));
-  const pose=blendPose(air,preparedLandingPose(actor),prepare);
-  return {...pose,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,angle:mix(skiAngle,slopeAngle,prepare),motion,gust,age,wobble};
+  const landingPose=preparedLandingPose(actor);
+  const pose=blendPose(air,landingPose,prepare);
+  return {...pose,stride:landingPose.stride,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,
+    angle:mix(skiAngle,slopeAngle,approach),motion,gust,age,wobble};
 }
 function jumperPose(actor,technique=actor.appearance?.technique) {
   if(actor.outfitPreview) {
@@ -4824,24 +4830,21 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     const shock=landingShock(actor);
     const support=actor.landing==='Podparcie';
     const target=fall?poses.fall:support?poses.support:telemark?poses.telemark:poses.absorb;
-    const contact=blendPose(actor.touchdownPose,target,smooth(0,fall?.31:mix(.19,.10,shock),age));
-    const standing=fall?contact:blendPose(contact,poses.upright,smooth(telemark?.43:support?.29:.22,telemark?1.26:support?1.03:.86,age));
+    const absorbTime=telemark?mix(.34,.26,shock):fall?.31:mix(.19,.10,shock);
+    const contact=blendPose(actor.touchdownPose,target,smooth(0,absorbTime,age));
+    const standing=fall?contact:blendPose(contact,poses.upright,smooth(telemark?.65:support?.29:.22,telemark?1.62:support?1.03:.86,age));
     const settle=actor.runout&&age>1.1?smooth(1.1,1.7,age):0;
     const drift=settle*smooth(1,7,actor.v)*Math.sin(age*2.4+(actor.runout?.turn||0));
     const brake=actor.brake||0,plow=actor.runout?.plow;
     const posture=blendPose(standing,poses.absorb,brake*.64);
-    const load=smooth(0,.10,age)*(1-smooth(.11,fall?.28:.42,age))*mix(.26,1,shock);
+    const load=telemark?smooth(0,.18,age)*(1-smooth(.23,.56,age))*mix(.20,.75,shock):
+      smooth(0,.10,age)*(1-smooth(.11,fall?.28:.42,age))*mix(.26,1,shock);
     posture.hip[1]-=.129*load;
     posture.knee[0]+=.103*load;
     posture.knee[1]-=.061*load;
     posture.shoulder[1]-=.104*load;
     posture.head[1]-=.092*load;
-    posture.hip[0]+=posture.stride*(telemark?.24*smooth(0,.14,age)+.32*load:.23*load);
-    if(telemark) {
-      const compression=smooth(0,.15,age)*(1-smooth(.25,.50,age));
-      posture.knee[0]+=.06*compression;
-      posture.hip[1]-=.047*compression;
-    }
+    posture.hip[0]+=posture.stride*(telemark?.24*smooth(0,.30,age)+.32*load:.23*load);
     const roll=posture.roll+radians(drift*1.4+(plow?0:brake*(actor.runout?.brakeSide||0)*-12));
     const sway=drift*.025;
     return {...posture,roll,torsoTurn:plow?0:-(actor.yaw||0)*brake*.48,spread:posture.spread-(plow?.235:0)*brake,stanceGain:brake*(plow?.16:.035),
