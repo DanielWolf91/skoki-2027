@@ -4454,6 +4454,7 @@ function createRenderer() {
     in vec4 lightClip;
     flat in float m;
     uniform vec3 eye,sun,jumper;
+    uniform vec4 jumperShadow;
     uniform sampler2D shadowMap;
     uniform float shadowTexel;
     out vec4 outColor;
@@ -4497,6 +4498,10 @@ function createRenderer() {
       vec2 footprint=(world.xz-jumper.xz)/vec2(1.34,.57);
       float contact=exp(-dot(footprint,footprint)*1.2)*(1.0-smoothstep(.27,2.0,abs(world.y-jumper.y)));
       if(m>.5&&m<2.5) lighting*=1.0-.26*contact;
+      if(m>1.5&&m<2.5&&jumperShadow.w>0.0) {
+        vec2 print=(world.xz-jumperShadow.xy)/(vec2(1.75,.69)*jumperShadow.z);
+        lighting*=1.0-jumperShadow.w*exp(-1.6*dot(print,print));
+      }
       float fog=1.0-exp(-pow(d*.00138,1.22));
       outColor=vec4(mix(surface*lighting,vec3(.705,.802,.868),fog*.91),1.0);
     }`;
@@ -4579,7 +4584,7 @@ function createRenderer() {
     gl.uniform2f(p.u('scale'),2*focal/width,2*focal/height);
     gl.uniform2f(p.u('offset'),2*centerX/width-1,1-2*centerY/height);
   }
-  function frame(camera,model,actor) {
+  function frame(camera,model,actor,_rig,_settings,_weather,_time,{shadow}) {
     const data=bake(model);
     gl.bindBuffer(gl.ARRAY_BUFFER,athlete.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
     athlete.count=data.length/10;
@@ -4601,6 +4606,7 @@ function createRenderer() {
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(landscape.id);uniforms(landscape,camera);
     gl.uniform3fv(landscape.u('eye'),eye);gl.uniform3fv(landscape.u('sun'),sun);gl.uniform3f(landscape.u('jumper'),actor.x,actor.y,0);
+    gl.uniform4f(landscape.u('jumperShadow'),shadow?.x??0,shadow?.z??0,shadow?.spread??1,shadow?.opacity??0);
     gl.uniformMatrix4fv(landscape.u('lightMatrix'),false,matrix);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,map);
     gl.uniform1i(landscape.u('shadowMap'),0);gl.uniform1f(landscape.u('shadowTexel'),quality>0?1/mapSize:0);
@@ -5594,6 +5600,45 @@ function drawSkiTraces(actor,into) {
 }
 const visibleLeadFaces=[];
 const emptyOverlay=[];
+function jumperShadow(actor) {
+  if(actor.hidden||actor.x<0||actor.exitAge!==undefined) return null;
+  if(actor.state==='outrun') {
+    const fade=1-smooth(0,.27,actor.tick-actor.outStart);
+    return fade>0?{x:actor.x,z:actor.z,spread:1,opacity:.54*fade}:null;
+  }
+  if(actor.state!=='flight') return null;
+  const height=Math.max(0,actor.y-terrain(actor.x));
+  const soft=smooth(.12,7,height);
+  const opacity=mix(.54,.18,soft)*smooth(0,3.8,actor.x);
+  return opacity>0?{x:actor.x+Math.min(1.2,height*.13),z:actor.z+Math.min(.85,height*.16),
+    spread:mix(1,2.1,soft),opacity}:null;
+}
+function canvasShadow(shadow,view) {
+  const {x,z,spread,opacity}=shadow;
+  function groundPoint(x,z) {
+    const offset=subtract([x,terrain(x),z],view.eye),depth=dot(offset,view.forward);
+    if(depth<.35) return null;
+    return [view.centerX+view.focal*dot(offset,view.right)/depth,view.centerY-view.focal*dot(offset,view.up)/depth];
+  }
+  const center=groundPoint(x,z),along=groundPoint(x+1.75*spread,z),across=groundPoint(x,z+.69*spread);
+  if(!center||!along||!across) return null;
+  return screen=>{
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(...screen[0]);
+    for(let i=1;i<screen.length;i++) ctx.lineTo(...screen[i]);
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(along[0]-center[0],along[1]-center[1],across[0]-center[0],across[1]-center[1],...center);
+    const gradient=ctx.createRadialGradient(0,0,0,0,0,1.65);
+    for(const [stop,amount] of [[0,1],[.35,.76],[.65,.32],[.87,.08],[1,0]]) {
+      gradient.addColorStop(stop,`rgba(35,51,70,${opacity*amount})`);
+    }
+    ctx.fillStyle=gradient;
+    ctx.fillRect(-1.65,-1.65,3.3,3.3);
+    ctx.restore();
+  };
+}
 function render(elapsed,blend=1,visualTime=0) {
   if(width<1||height<1) return;
   const outfitPreview=draftOutfit&&s.state==='ready';
@@ -5690,7 +5735,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const overlays=[recordFaces,visibleLeadFaces,eye[0]>initialX-1.81&&actor.x<initialX+26?startBackdrop:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of overlays) model.push(...faces);
-  const contact=skiContact(actor);
+  const contact=skiContact(actor),shadow=jumperShadow(actor);
   if(!rig) snowSpray(actor,model,contact);
   else if(contact.impact&&!contact.fall&&contact.skid<=.055) {
     contact.powder=landingPowder(actor,contact.age,contact.impact,cameraSettings.quality);
@@ -5698,7 +5743,7 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
-    try {gpu.frame(viewFrame,model,actor,rig,cameraSettings,weather,visualTime,{view,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact});return;}
+    try {gpu.frame(viewFrame,model,actor,rig,cameraSettings,weather,visualTime,{view,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
     catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();
@@ -5706,7 +5751,8 @@ function render(elapsed,blend=1,visualTime=0) {
     }
   }
   const polygons=[];
-  for(const [index,{list,color}] of [...worldFaces,...model].entries()) {
+  const paintShadow=shadow&&canvasShadow(shadow,viewFrame);
+  for(const [index,{list,color,material}] of [...worldFaces,...model].entries()) {
     const projected=list.map(p=>{const v=p.map((n,i)=>n-eye[i]);return [dot(v,right),dot(v,up),dot(v,forward)];});
     const near=.35;
     if(projected.every(p=>p[2]<near)) continue;
@@ -5721,11 +5767,16 @@ function render(elapsed,blend=1,visualTime=0) {
     const depth=clip.reduce((sum,p)=>sum+p[2],0)/clip.length;
     // The canvas painter sorts whole faces, including snow tiles larger than the stage.
     const foreground=actor.ceremony&&(index>=worldFaces.length||index>=podiumStageStart&&index<podiumStageEnd);
-    polygons.push({screen,color,depth,foreground:Number(foreground)});
+    const receivesShadow=paintShadow&&material===2&&list.some(([x])=>
+      Math.abs(x-shadow.x)<3*shadow.spread+3);
+    polygons.push({screen,color,depth,foreground:Number(foreground),receivesShadow});
   }
   sky();
   polygons.sort((a,b)=>a.foreground-b.foreground||b.depth-a.depth);
-  for(const poly of polygons) path(poly.screen,poly.color);
+  for(const poly of polygons) {
+    path(poly.screen,poly.color);
+    if(poly.receivesShadow) paintShadow(poly.screen);
+  }
 }
 const flakes=Array.from({length:348},(_,i)=>{
   const hash=k=>{const value=Math.sin((i+31)*(k+9)*78.233)*43758.5453;return value-Math.floor(value);};

@@ -113,6 +113,11 @@ export function makeSnowMaterial(style,detail,shadows) {
       float groom=${f(tracks)}*remaining*mix(.36,.93,smoothstep(-.83,.78,wind+.19*drift))*(1.0-compact);
       float grooves=sin(ridges)*groom;
       diffuseColor.rgb*=1.0+${f(variation)}*(grain.a-.50)+.033*drift+.023*wind-.033*grooves;
+      if(snowLanding.w>0.0) {
+        vec2 footprint=(ground-snowLanding.xy)/(vec2(1.75,.69)*snowLanding.z);
+        float shade=exp(-1.6*dot(footprint,footprint))*snowLanding.w;
+        diffuseColor.rgb*=1.0-vec3(1.28,1.18,1.05)*shade;
+      }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-${f(tracks)}*compact*.12,.16,.97);
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -125,10 +130,6 @@ export function makeSnowMaterial(style,detail,shadows) {
         vec2 body=snowPoint.xz-snowContact.xz;
         float under=.057*exp(-dot(body,body)*1.35);
         contactShade-=(max(skiShade(snowSkis[0],snowPoint),skiShade(snowSkis[1],snowPoint))+under)*snowContact.w;
-      }
-      if(snowLanding.w>0.0) {
-        vec2 footprint=(snowPoint.xz-snowLanding.xz)/vec2(1.48,.78);
-        contactShade*=1.0-exp(-2.0*dot(footprint,footprint))*snowLanding.w;
       }
       reflectedLight.indirectDiffuse*=contactShade;
       reflectedLight.directDiffuse*=mix(1.0,contactShade,.58);

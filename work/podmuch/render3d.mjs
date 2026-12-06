@@ -718,9 +718,8 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
         shadows.skis[i].set(path.x,path.y,path.z,path.angle);
       }
     }
-    const finalApproach=actor.state==='flight'?clamp(1-(actor.landCountdown??Infinity)/.95,0,1):0;
-    const touchdown=actor.state==='outrun'?clamp(1-(actor.tick-actor.outStart)/.20,0,1):0;
-    shadows.landing.set(actor.x,0,actor.z,Math.max(finalApproach,touchdown)*.32);
+    const shadow=hill.shadow;
+    shadows.landing.set(shadow?.x??0,shadow?.z??0,shadow?.spread??1,shadow?.opacity??0);
     dynamic.write(kitFaces);
     if(hill.overlays.some((faces,i)=>faces[0]!==previousOverlays[i]?.first||faces.length!==previousOverlays[i]?.length)) {
       overlayBuffer.write(hill.overlays.flat());
