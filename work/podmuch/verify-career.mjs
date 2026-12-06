@@ -192,22 +192,27 @@ assert.deepEqual(migrated.pending.kit,{skis:'stable',boots:'clubBoots',bindings:
 assert.deepEqual(migrated.owned,['club','balanced','clubBoots','clubBindings']);
 
 const skillCareer=make();
-skillCareer.xp=20;
-assert(!preparation(skillCareer,'unlock','odbicie'));
-recordSkillJump(skillCareer,jump,'contest');
-assert(preparation(skillCareer,'unlock','rytm'));
+skillCareer.xp=14;
 const starter=loadout(skillCareer);
 for(let level=1;level<=5;level++) {
-  const {needed,streak}=nextSkill(skillCareer,'odbicie');
-  if(streak) {
+  const {cost,progress}=nextSkill(skillCareer,'odbicie');
+  assert.equal(cost,level);
+  assert.equal(progress,0);
+  if(level===5) {
+    assert(!preparation(skillCareer,'unlock','odbicie'));
+    assert.equal(skillCareer.xp,4);
     recordSkillJump(skillCareer,jump,'contest');
+    assert.equal(nextSkill(skillCareer,'odbicie').progress,1);
     recordSkillJump(skillCareer,{...jump,timing:.8},'contest');
     assert.equal(nextSkill(skillCareer,'odbicie').progress,0);
+    skillCareer.xp++;
   }
-  for(let i=0;i<needed;i++) recordSkillJump(skillCareer,jump,'contest');
+  const points=skillCareer.xp;
   assert(preparation(skillCareer,'unlock','odbicie'));
-  assert.equal(skillCareer.skills.odbicie,level);
+  assert.equal(skillCareer.xp,points-level);
+  assert.deepEqual(skillCareer.skills,{odbicie:level});
 }
+assert.equal(skillCareer.xp,0);
 assert.equal(simulateKit(starter,skillCareer.skills).impulse,1.02);
 assert(!preparation(skillCareer,'unlock','odbicie'));
 assert.deepEqual(loadCareer(JSON.stringify(skillCareer)),skillCareer);

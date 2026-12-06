@@ -1,5 +1,3 @@
-const costs=[1,1,1,2,2];
-
 export const skills={
   rytm:{name:'Rytm progu',branch:'Wybicie',metric:'takeoff',effect:level=>[
     'Odprawa pokazuje moment wybicia względem krawędzi.',
@@ -8,7 +6,7 @@ export const skills={
     'Odprawa podaje błąd wybicia z dokładnością do 5 ms.',
     'Odprawa podaje dokładny czas wybicia w milisekundach.'
   ][level-1]},
-  odbicie:{name:'Czyste odbicie',branch:'Wybicie',metric:'takeoff',needs:'rytm',
+  odbicie:{name:'Czyste odbicie',branch:'Wybicie',metric:'takeoff',
     effect:level=>`Do +${format(100*impulseBonus(level))}% impulsu przy dobrym wybiciu.`},
   analiza:{name:'Czytanie wiatru',branch:'Lot',metric:'flight',effect:level=>[
     'Odprawa pokazuje średni błąd lotu.',
@@ -17,7 +15,7 @@ export const skills={
     'Odprawa pokazuje zapas do progu zaliczenia ćwiczenia.',
     'Odprawa pokazuje wynik lotu z dokładnością do 0,001.'
   ][level-1]},
-  pozycja:{name:'Stabilna sylwetka',branch:'Lot',metric:'flight',needs:'analiza',
+  pozycja:{name:'Stabilna sylwetka',branch:'Lot',metric:'flight',
     effect:level=>`Wpływ podmuchów na sylwetkę mniejszy o ${level}%.`},
   telemark:{name:'Rytm telemarku',branch:'Lądowanie',metric:'landing',effect:level=>[
     'Odprawa pokazuje, kiedy przygotowano lądowanie.',
@@ -26,11 +24,11 @@ export const skills={
     'Odprawa pokazuje czas reakcji z dokładnością do 10 ms.',
     'Odprawa podaje dokładny czas reakcji w milisekundach.'
   ][level-1]},
-  balans:{name:'Kontrola odjazdu',branch:'Lądowanie',metric:'landing',needs:'telemark',
+  balans:{name:'Kontrola odjazdu',branch:'Lądowanie',metric:'landing',
     effect:level=>`Telemark w konkursie odzyskuje ${level} pkt proc. gotowości.`},
   serwis:{name:'Oko serwisanta',branch:'Przygotowanie',metric:'test',
     effect:level=>`Sprzęt tańszy o ${level*2}% przy zakupie.`},
-  regeneracja:{name:'Plan regeneracji',branch:'Przygotowanie',metric:'test',needs:'serwis',
+  regeneracja:{name:'Plan regeneracji',branch:'Przygotowanie',metric:'test',
     effect:level=>`Regeneracja przywraca dodatkowe ${format(recoveryBonus(level))} pkt proc. gotowości.`}
 };
 
@@ -59,16 +57,15 @@ export function nextSkill(state,id) {
     landing:level?`Telemark z reakcją ${minLead}–${maxLead} ms przed kontaktem`:'Telemark',
     test:level<2?'Lądowanie bez upadku':'Telemark lub lądowanie obunóż'
   }[metric];
-  const cost=costs[level];
-  const blocked=skill.needs&&!state.skills[skill.needs]?`Wymaga „${skills[skill.needs].name}”`:
-    progress<needed?'Dokończ wyzwanie':state.xp<cost?`Brakuje ${cost-state.xp} pkt umiejętności`:'';
+  const cost=level+1;
+  const blocked=state.xp<cost?`Brakuje ${cost-state.xp} pkt umiejętności`:'';
   return {level:level+1,goal,needed,progress,streak,cost,blocked};
 }
 
 export function recordSkillJump(state,jump,kind) {
-  for(const [id,{metric,needs}] of Object.entries(skills)) {
+  for(const [id,{metric}] of Object.entries(skills)) {
     const next=nextSkill(state,id);
-    if(!next||(needs&&!state.skills[needs])||next.progress>=next.needed) continue;
+    if(!next||next.progress>=next.needed) continue;
     if(kind!=='contest'&&kind!==metric&&!(kind==='test'&&next.level===1)) continue;
     const rank=next.level-1,[minLead,maxLead]=telemarkWindow[rank];
     const met={

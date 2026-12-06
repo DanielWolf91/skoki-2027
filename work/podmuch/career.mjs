@@ -709,7 +709,7 @@ const skillIcons={
   balans:'M4 7l12 12M20 7 8 19M3 19h4m10 0h4',
   regeneracja:'M9 3a8 8 0 1 0 12 12A9 9 0 0 1 9 3Zm7 3h4m-2-2v4',
   lock:'M7 11h10v9H7zm2 0V7a3 3 0 0 1 6 0v4',
-  check:'m5 12 4 4L19 6',ready:'m12 4 8 8-8 8-8-8z',progress:'M6 4h12v16H6zm3 6h6m-6 4h4'
+  check:'m5 12 4 4L19 6',ready:'m12 4 8 8-8 8-8-8z'
 };
 const skillIcon=id=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${skillIcons[id]}"/></svg>`;
 function skillMarks(level,next) {
@@ -728,9 +728,8 @@ function skillView(s,selected) {
   }).join('');
   const tiles=skillBranches[branch].map(id=>{
     const node=skills[id],rank=s.skills[id]??0,upgrade=nextSkill(s,id);
-    const [status,icon]=!upgrade?['Poziom maksymalny','check']:node.needs&&!s.skills[node.needs]?['Zablokowany','lock']:
-      upgrade.progress<upgrade.needed?['Wyzwanie w toku','progress']:upgrade.blocked?['Brakuje punktów','lock']:
-      s.pending?['Po zakończeniu próby','lock']:['Do odblokowania','ready'];
+    const [status,icon]=!upgrade?['Poziom maksymalny','check']:upgrade.blocked?['Brakuje punktów','lock']:
+      s.pending?['Po zakończeniu próby','lock']:[`Ulepsz za ${upgrade.cost} pkt`,'ready'];
     return `<button class="career-skill-tile" type="button" data-command="skill-node" data-value="${id}" data-status="${icon}" aria-pressed="${id===selected}">
       <span class="career-skill-tile-top"><span class="career-skill-icon">${skillIcon(id==='serwis'?'test':id)}</span><span class="career-skill-state">${skillIcon(icon)}</span></span>
       <strong>${node.name}</strong>${skillMarks(rank,upgrade)}<small><b>${rank}/5</b> · ${status}</small>
@@ -748,7 +747,7 @@ function skillView(s,selected) {
         ${skillMarks(level,next)}<p>Poziom ${level}/5${next?'':' · Poziom maksymalny'}</p>
         ${level?`<div><h5>Aktualny efekt</h5><p>${effect(level)}</p></div>`:''}
         ${next?`<div><h5>Efekt poziomu ${next.level}</h5><p>${effect(next.level)}</p></div>
-        <div><h5>Wyzwanie</h5><p>${next.goal}</p>
+        <div><h5>Opcjonalne wyzwanie treningowe</h5><p>${next.goal}</p>
           <div class="career-skill-progress"><progress value="${next.progress}" max="${next.needed}" aria-label="Postęp wyzwania"></progress><small>${next.progress}/${next.needed}${next.streak?' z rzędu':''}</small></div>
         </div><div class="career-skill-cost">
           ${next.blocked?`<b>Koszt · ${next.cost} pkt</b><p>${next.blocked}</p>`:

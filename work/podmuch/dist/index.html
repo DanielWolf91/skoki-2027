@@ -2863,23 +2863,27 @@ function updateFlightAudio(actor,playing) {
     applause.gain.setTargetAtTime(clapLevel*.48,context.currentTime,.10);
     flightAudio.crowdLevel=crowdLevel;flightAudio.clapLevel=clapLevel;
   }
-  if(playing&&controls.sound&&actor.state==='outrun') {
+  let skiLevel=0,skiPitch=flightAudio.skiPitch;
+  const inrun=playing&&controls.sound&&actor.state==='inrun';
+  if(inrun) {
+    const speed=smooth(.3,27,actor.v??0);
+    skiLevel=.13*speed;
+    skiPitch=mix(640,1780,speed);
+  } else if(playing&&controls.sound&&actor.state==='outrun') {
     const {age,impact,skid}=skiContact(actor);
     const strike=smooth(0,.017,age)*(1-smooth(.055,actor.landing==='Upadek'?.43:.32,age))*impact;
-    const level=Math.round((strike*.115+skid*.094)*1000)/1000;
-    const color=Math.round((mix(1150,580,clamp(impact-.6,0,1))*(1-smooth(0,.20,age))+
-      mix(770,1640,skid)*smooth(0,.20,age))/25)*25;
-    if(level!==flightAudio.skiLevel) {
-      skiGain.gain.setTargetAtTime(level,context.currentTime,.018);
-      flightAudio.skiLevel=level;
-    }
-    if(level&&color!==flightAudio.skiPitch) {
-      skiFilter.frequency.setTargetAtTime(color,context.currentTime,.045);
-      flightAudio.skiPitch=color;
-    }
-  } else if(flightAudio.skiLevel) {
-    skiGain.gain.setTargetAtTime(0,context.currentTime,.025);
-    flightAudio.skiLevel=0;
+    skiLevel=strike*.115+skid*.094;
+    skiPitch=mix(1150,580,clamp(impact-.6,0,1))*(1-smooth(0,.20,age))+mix(770,1640,skid)*smooth(0,.20,age);
+  }
+  skiLevel=Math.round(skiLevel*1000)/1000;
+  skiPitch=Math.round(skiPitch/25)*25;
+  if(skiLevel!==flightAudio.skiLevel) {
+    skiGain.gain.setTargetAtTime(skiLevel,context.currentTime,inrun?.035:skiLevel?.018:.025);
+    flightAudio.skiLevel=skiLevel;
+  }
+  if(skiLevel&&skiPitch!==flightAudio.skiPitch) {
+    skiFilter.frequency.setTargetAtTime(skiPitch,context.currentTime,.045);
+    flightAudio.skiPitch=skiPitch;
   }
   const active=controls.sound&&playing&&actor.state==='flight'&&actor.tick-actor.flightStart>=takeoffExtensionTime;
   if(!active&&!flightAudio.active) return;
