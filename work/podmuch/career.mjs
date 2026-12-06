@@ -765,7 +765,28 @@ function sponsorView(s) {
         ${unavailable?`<p>${unavailable}</p>`:action('Podpisz kontrakt','sponsor',id,{disabled:!!s.pending})}`);
     }).join('')}</div>`;
 }
-function gearView(s,hillName,activeSlot) {
+const gearArt=id=>`<span class="career-gear-art" data-model="${id}" data-slot="${gear[id].slot}" aria-hidden="true"></span>`;
+function gearDetails(s,kit,id,between) {
+  const item=gear[id],pending=!!s.pending;
+  const owned=s.owned.includes(id),loan=s.loans[item.slot]===id,active=kit[item.slot]===id;
+  const price=purchasedPrice(s,id),unlocked=gearUnlocked(s,id);
+  return `<section class="career-card career-gear-details" id="career-gear-details" aria-labelledby="career-gear-model">
+    <h4 id="career-gear-model">${item.name}</h4>
+    ${item.detail?`<p>${item.detail} · <a href="${item.url}" target="_blank" rel="noopener">Katalog producenta</a></p>`:''}
+    ${active?'<p class="career-gear-equipped">Założony</p>':''}
+    ${loan?'<p>Wypożyczony do końca tygodnia</p>':owned&&!active?'<p>W wyposażeniu</p>':''}
+    <dl class="career-metrics"><div><dt>Stabilizacja</dt><dd>${number((item.control??0)*100)}%</dd></div>
+      <div><dt>Impuls</dt><dd>+${number((item.launch??0)*100)}%</dd></div></dl>
+    ${!unlocked?`<p>Dostęp od etapu ${chapters[item.level].name}.</p>`:!owned&&s.budget<price?'<p>Za mało środków na zakup.</p>':''}
+    <div class="career-actions">
+      ${!active&&(owned||loan)?action('Załóż','equip',id,{primary:true,disabled:pending}):''}
+      ${!owned?action('Kup · '+money(price),'buy',id,{primary:true,disabled:pending||!unlocked||s.budget<price}):''}
+      ${!owned&&!loan&&item.loan?action('Wypożycz · '+money(item.loan),'borrow',id,{disabled:pending||!unlocked||!!s.loans[item.slot]||s.budget<item.loan}):''}
+      ${!active||kit.tune!=='neutral'?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
+    </div>
+  </section>`;
+}
+function gearView(s,hillName,activeSlot,selectedGear) {
   const kit=loadout(s),bench=s.bench,between=bench?.runs.length===1;
   const pending=!!s.pending;
   const compare=bench?card(`<h4>Test A/B · ${hillName(bench.hill)}</h4>
@@ -774,28 +795,40 @@ function gearView(s,hillName,activeSlot) {
     <p>B · ${Object.keys(slots).map(slot=>gear[bench.b[slot]].name).join(' / ')} · ${tuning[bench.b.tune].name}</p>
     <ol class="career-list">${bench.runs.map((jump,i)=>`<li>${i===0?'A':'B'} · ${number(jump.distance)} m · wybicie ${number(jump.timing*100,0)}% · błąd lotu ${number(jump.flight,2)} · ${escapeHTML(jump.landing)}</li>`).join('')}</ol>
     ${between?action('Skocz na zestawie B','bench',bench.item,{primary:true,disabled:pending||!!s.report?.contest}):''}`):'';
-  return `<h3 class="career-section">Warsztat · ${money(s.budget)}</h3><div class="career-actions career-after">${action('Kreator skoczka','edit-athlete','',{disabled:pending||between})}</div>
-    ${between?`<div class="career-after">${compare}</div>`:''}<div class="career-board">
-    ${card(`<h4>Założone wyposażenie</h4><p>${Object.keys(slots).map(slot=>gear[kit[slot]].name).join(' · ')}</p><p>Wypożyczenia wygasają po tym tygodniu. Dane producentów są podane przy modelach.</p>`)}
-    ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><p>Ustawienie warsztatu zmienia reakcję zestawu w symulacji.</p><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
-      action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
-    </div>${compare&&!between?`<div class="career-after">${compare}</div>`:''}<nav class="career-tabs career-subtabs" aria-label="Kategorie sprzętu">${Object.entries(slots).map(([id,label])=>
-      `<button type="button" data-command="slot" data-value="${id}"${id===activeSlot?' aria-current="page"':''}>${label}</button>`).join('')}</nav>
-    <div class="career-split">${Object.entries(gear).filter(([,item])=>item.slot===activeSlot).map(([id,item])=>{
-      const owned=s.owned.includes(id),loan=s.loans[item.slot]===id,active=kit[item.slot]===id,price=purchasedPrice(s,id),unlocked=gearUnlocked(s,id);
-      return card(`<h4>${item.name}</h4>
-        ${item.slot==='skis'?`<div class="career-ski-preview" data-model="${id}" style="--ski-color:${item.color}" aria-hidden="true"></div>`:''}
-        ${item.detail?`<p>${item.detail} · <a href="${item.url}" target="_blank" rel="noopener">Katalog</a></p>`:''}
-        <p>W grze · stabilizacja ${number((item.control??0)*100)}% · impuls +${number((item.launch??0)*100)}%</p>
-        ${unlocked?'':`<p>Dostęp od etapu ${chapters[item.level].name}.</p>`}
-        ${active?'<p class="career-metric">Założony</p>':''}${loan?'<p>Wypożyczenie na ten tydzień</p>':''}
-        <div class="career-actions">
-          ${!active&&(owned||loan)?action('Załóż','equip',id,{disabled:pending}):''}
-          ${!owned?action('Kup · '+money(price),'buy',id,{disabled:pending||!unlocked||s.budget<price}):''}
-          ${!owned&&!loan&&item.loan?action('Wypożycz · '+money(item.loan),'borrow',id,{disabled:pending||!unlocked||!!s.loans[item.slot]||s.budget<item.loan}):''}
-          ${!active||kit.tune!=='neutral'?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
-        </div>`,active);
-    }).join('')}</div>`;
+  const currentId=kit[activeSlot],selected=selectedGear??currentId;
+  const alternatives=Object.entries(gear).filter(([id,item])=>item.slot===activeSlot&&id!==currentId);
+  return `<section aria-labelledby="career-gear-title">
+    <header class="career-gear-header"><h3 id="career-gear-title">Zestaw skoczka</h3>
+      <div class="career-actions"><span class="career-gear-budget">${money(s.budget)}</span>${action('Kreator skoczka','edit-athlete','',{disabled:pending||between})}</div>
+    </header>
+    ${between?`<div class="career-after">${compare}</div>`:''}
+    <div class="career-loadout">
+      <div class="career-gear-slots" role="group" aria-label="Kategorie sprzętu">${Object.entries(slots).map(([id,label])=>
+        `<button class="career-gear-slot" type="button" data-command="slot" data-value="${id}" aria-pressed="${id===activeSlot}">
+          ${gearArt(kit[id])}<span><strong>${label}</strong><small>${gear[kit[id]].name}</small></span>
+        </button>`).join('')}</div>
+      <figure class="career-gear-stage" data-active-slot="${activeSlot}">
+        <div class="career-gear-display">${Object.keys(slots).map(slot=>gearArt(kit[slot])).join('')}</div>
+        <figcaption><span class="career-kicker">Założone · ${slots[activeSlot]}</span><strong>${gear[currentId].name}</strong></figcaption>
+      </figure>
+      <section class="career-gear-alternatives" aria-label="Zamienniki">
+        <h4>Zamienniki</h4><div class="career-gear-options">${alternatives.map(([id,item])=>{
+          const label=s.owned.includes(id)?'Posiadany':s.loans[item.slot]===id?'Wypożyczony':
+            gearUnlocked(s,id)?money(purchasedPrice(s,id)):'Zablokowany';
+          return `<button type="button" class="career-gear-option" data-command="gear-item" data-value="${id}" aria-pressed="${id===selected}">
+            ${gearArt(id)}<strong>${item.name}</strong><small>${label}</small>
+          </button>`;
+        }).join('')}</div>
+      </section>
+    </div>
+    <div class="career-gear-bottom">
+      ${gearDetails(s,kit,selected,between)}
+      ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
+        action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
+    </div>
+    ${compare&&!between?`<div class="career-after">${compare}</div>`:''}
+    <p class="career-gear-credit"><a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Skan buta · TAHTO</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
+  </section>`;
 }
 function coachView(s) {
   const staff=staffFor(s);
@@ -868,7 +901,7 @@ function historyView(s) {
 
 export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,simulateContest,button,resetButton,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
-  let activeSlot='skis',activeSkill='rytm',review;
+  let activeSlot='skis',selectedGear=null,activeSkill='rytm',review;
   let resetOrigin=null,menuControl=button;
   const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??calendarHills[id]??findHill(id);
@@ -936,7 +969,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
        <div class="career-content">${active?`<nav class="career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
        ${({plan:()=>planView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
-         gear:()=>gearView(state,hillName,activeSlot),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
+         gear:()=>gearView(state,hillName,activeSlot,selectedGear),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Ustawienia kariery</h3>
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>
            <p>Łatwy osłabia rywali. Na Trudnym skaczą dalej, zdobywają lepsze noty i rzadziej upadają. Zmiana obowiązuje od następnego startu.</p>
@@ -1095,6 +1128,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
           review=undefined;
           standingsSeason='';
           activeSlot='skis';
+          selectedGear=null;
           activeSkill='rytm';
           page='plan';
           notice='Zapis kariery usunięty. Możesz utworzyć nowego zawodnika.';
@@ -1111,7 +1145,17 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       page=value;
       if(page==='video') loadVideo();
     } else if(command==='slot') {
+      if(page!=='gear'||!Object.hasOwn(slots,value)) return;
       activeSlot=value;
+      selectedGear=null;
+    } else if(command==='gear-item') {
+      if(page!=='gear'||!Object.hasOwn(gear,value)||gear[value].slot!==activeSlot) return;
+      selectedGear=value;
+      render();
+      if(event.detail>0&&matchMedia('(max-width:740px)').matches) {
+        body.querySelector('#career-gear-details').scrollIntoView({block:'nearest'});
+      }
+      return;
     } else if(command==='skill-branch'||command==='skill-node') {
       if(page!=='skills'||!Object.hasOwn(skills,value)) return;
       if(command==='skill-branch'&&skills[value].branch===skills[activeSkill].branch) return;
@@ -1163,6 +1207,12 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(command==='buy') notice='Zakupiono '+gear[value].name+'. Możesz założyć sprzęt w tym widoku.';
       if(command==='equip') notice='Założono '+gear[value].name+'.';
       if(command==='borrow') notice='Wypożyczono i założono '+gear[value].name+' na ten tydzień.';
+      if(command==='buy'||command==='equip'||command==='borrow') {
+        render();
+        (body.querySelector('[data-command="gear-item"][aria-pressed="true"]')??
+          body.querySelector('[data-command="slot"][aria-pressed="true"]'))?.focus({preventScroll:true});
+        return;
+      }
       if(command==='tune') notice='Ustawiono dopasowanie '+tuning[value].name+'.';
       if(command==='staff') {notice='Powołanie przyjęte. Dodatkowy trening jest dostępny w planie.';page='plan';}
       if(command==='unlock') {
