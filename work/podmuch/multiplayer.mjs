@@ -6,12 +6,12 @@ const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&l
 const decimal=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('');
 
-export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveEnd}) {
+export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveFinish,onLiveEnd}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
   let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
   let session=null,shownEvent=null,editingSettings=false;
-  let liveView=null,liveTimer,liveSending=false,liveFrames=[],lastLiveTick=-1,lastLiveSend=0;
+  let liveView=null,liveTimer,liveSending=false,liveFrames=[],lastLiveTick=-1,lastLiveSend=0,lastLivePhase=null;
   try {session=JSON.parse(localStorage.getItem(savedSessionKey));} catch {}
   const invited=new URL(location.href).searchParams.get('pokoj')?.toUpperCase()??'';
   if(!roomCode.test(session?.code??'')||!/^[a-f0-9]{48}$/.test(session?.token??'')) session=null;
@@ -239,7 +239,6 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     if(!profile) {stopLiveView();return;}
     const sameHill=liveView.hill===room.hill.id;
     liveView.turn=room.turn;
-    liveView.endedAt=null;
     liveView.hill=room.hill.id;
     onLiveStart(room,profile,sameHill);
     void refreshLive(liveView);
@@ -258,18 +257,14 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     roomScreen();
   }
   async function refreshLive(view) {
+    const started=performance.now();
     try {
       const current=await request(`/${session.code}/live?turn=${view.turn}`);
       if(liveView!==view) return;
       if(current.turn===view.turn) {
         if(current.frames.length) onLiveFrames(unpackLiveFrames(current.frames));
       } else {
-        view.endedAt??=Date.now();
-        if(Date.now()-view.endedAt<850) {
-          liveTimer=setTimeout(()=>void refreshLive(view),460);
-          return;
-        }
-        const updated=await request(`/${session.code}`);
+        const [updated]=await Promise.all([request(`/${session.code}`),onLiveFinish()]);
         if(liveView!==view) return;
         room=updated;
         if(!watchable()) {stopLiveView();return;}
@@ -280,23 +275,26 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       if(liveView!==view) return;
       if([401,404,405].includes(error.status)) {stopLiveView();showMessage(error.message);return;}
     }
-    if(liveView===view) liveTimer=setTimeout(()=>void refreshLive(view),520);
+    if(liveView===view) liveTimer=setTimeout(()=>void refreshLive(view),Math.max(120,390-(performance.now()-started)));
   }
   function sendLive(actor,time) {
     if(!jump||!room?.live) return;
-    if(actor.tick-lastLiveTick>=.08||liveFrames.length===0&&lastLiveTick<0) {
+    const phaseChanged=actor.state!==lastLivePhase;
+    if(phaseChanged||actor.tick-lastLiveTick>=.059) {
       const frame=packLiveFrame(actor);
       if(!frame) return;
       lastLiveTick=actor.tick;
+      lastLivePhase=actor.state;
       liveFrames.push(frame);
       if(liveFrames.length>12) liveFrames.shift();
     }
-    if(liveSending||time-lastLiveSend<500||!liveFrames.length) return;
-    const frames=liveFrames;
-    liveFrames=[];
+    if(liveSending||time-lastLiveSend<380||!liveFrames.length) return;
+    const frames=liveFrames.slice(),sentJump=jump;
     lastLiveSend=time;
     liveSending=true;
-    void request(`/${session.code}/live`,session.token,{...jump,frames}).catch(()=>{}).finally(()=>{liveSending=false;});
+    void request(`/${session.code}/live`,session.token,{...jump,frames}).then(()=>{
+      if(jump===sentJump) liveFrames=liveFrames.filter(frame=>frame[1]>frames.at(-1)[1]);
+    }).catch(()=>{}).finally(()=>{liveSending=false;});
   }
   function paintRoom() {
     if(!isOpen()||!$('online-standings')) return;
@@ -363,6 +361,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
         jump=data;
         liveFrames=[];
         lastLiveTick=-1;
+        lastLivePhase=null;
         lastLiveSend=0;
         nextClaim=null;
         watching=false;

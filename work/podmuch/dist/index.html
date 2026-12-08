@@ -2458,7 +2458,7 @@ function captureCareerClip(jump) {
   return {jump,summary,recording:{...recording,frames:compact}};
 }
 const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown','inrunLean'];
-function replayFrame(time,frames=recording.frames) {
+function replayFrame(time,frames=recording.frames,smoothFlight=false) {
   let low=0,high=frames.length-1;
   while(high-low>1) {
     const middle=(low+high)>>1;
@@ -2470,6 +2470,13 @@ function replayFrame(time,frames=recording.frames) {
   const t=clamp((time-a.tick)/(b.tick-a.tick),0,1),actor={...a,tick:time};
   for(const key of replayFields) {
     if(Number.isFinite(a[key])&&Number.isFinite(b[key])) actor[key]=mix(a[key],b[key],t);
+  }
+  if(smoothFlight&&a.state==='flight'&&b.state==='flight'&&b.tick-a.tick<=.28) {
+    const interval=b.tick-a.tick,weight=t*t*(3-2*t);
+    for(const axis of ['x','y','z']) {
+      const along=t*(1-t)*interval;
+      actor[axis]=mix(a[axis],b[axis],weight)+along*((1-t)*a['v'+axis]-t*b['v'+axis]);
+    }
   }
   return actor;
 }
@@ -2540,7 +2547,7 @@ function startOnlineLive(room,profile,sameHill) {
   enableFlightAudio();
   if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
   const appearance=normalizeAthlete(profile);
-  onlineLive={previousHill,appearance,frames:[],time:null,actor:{
+  onlineLive={previousHill,appearance,frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
     ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance
   }};
   $('intro').hidden=true;
@@ -2549,9 +2556,9 @@ function startOnlineLive(room,profile,sameHill) {
   $('online-live-panel').hidden=false;
   cameraReset=true;
 }
-function addOnlineLiveFrames(frames) {
+function addOnlineLiveFrames(frames,arrived=performance.now()) {
   if(!onlineLive) return;
-  const {appearance}=onlineLive,buffer=onlineLive.frames;
+  const live=onlineLive,{appearance,frames:buffer}=live;
   const last=buffer.at(-1)?.tick??-1;
   for(const frame of frames) {
     if(frame.tick<=last) continue;
@@ -2559,22 +2566,65 @@ function addOnlineLiveFrames(frames) {
     if(actor.state==='outrun') actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
     buffer.push(actor);
   }
-  if(buffer.length>72) buffer.splice(0,buffer.length-72);
-  if(buffer.length&&onlineLive.time===null) onlineLive.time=Math.max(buffer[0].tick,buffer.at(-1).tick-.8);
+  if(buffer.at(-1)?.tick>last) {
+    if(live.lastArrival!==undefined) {
+      const gap=(arrived-live.lastArrival)/1000;
+      const target=clamp(.65+gap,1.15,2.1);
+      live.bufferTarget=mix(live.bufferTarget,target,target>live.bufferTarget?.52:.10);
+    } else {
+      $('online-live-phase').textContent='Przygotowanie obrazu…';
+    }
+    live.lastArrival=arrived;
+  }
+  if(buffer.length>90) buffer.splice(0,buffer.length-90);
 }
 function advanceOnlineLive(elapsed) {
-  const {frames,time}=onlineLive;
-  if(time===null||!frames.length) return;
-  const end=frames.at(-1).tick;
-  onlineLive.time=clamp(time+elapsed*(end-time>1.3?1.12:1),frames[0].tick,end);
-  const actor=replayFrame(onlineLive.time,frames);
-  onlineLive.actor=actor;
+  const live=onlineLive,{frames}=live;
+  if(!frames.length) return;
+  const first=frames[0].tick,end=frames.at(-1).tick;
+  if(live.buffering) {
+    const start=Math.max(first,live.time??first);
+    if(!live.draining&&end-start<live.bufferTarget) return;
+    if(live.time===null||live.time<first) cameraReset=true;
+    live.time=live.time===null?Math.max(first,end-live.bufferTarget):start;
+    live.buffering=false;
+  }
+  const reserve=end-live.time;
+  if(reserve<=0) {
+    if(live.draining) live.onDrained?.();
+    else {
+      live.buffering=true;
+      $('online-live-phase').textContent='Wznawianie transmisji…';
+    }
+    return;
+  }
+  // The viewer eases toward the target buffer as packets arrive in batches.
+  const rate=live.draining?1.08:clamp(1+.26*(reserve-live.bufferTarget+.18),.78,1.17);
+  live.rate=mix(live.rate,rate,-Math.expm1(-elapsed/.36));
+  live.time=clamp(live.time+elapsed*live.rate,first,end);
+  const actor=replayFrame(live.time,frames,true);
+  live.actor=actor;
   const label={inrun:'Rozbieg',flight:'Lot',outrun:actor.landing??'Odjazd'}[actor.state];
   const phase=`${label} · ${actor.distance?num(actor.distance)+' m':Math.round(actor.v*3.6)+' km/h'}`;
   if($('online-live-phase').textContent!==phase) $('online-live-phase').textContent=phase;
 }
+function finishOnlineLive() {
+  const live=onlineLive;
+  if(!live?.frames.length) return Promise.resolve();
+  live.draining=true;
+  const remaining=live.frames.at(-1).tick-(live.time??live.frames[0].tick);
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>live.onDrained(),clamp((remaining+.4)*1000,350,2700));
+    live.onDrained=()=>{
+      clearTimeout(timer);
+      live.onDrained=null;
+      resolve();
+    };
+  });
+}
 function endOnlineLive() {
   const {previousHill}=onlineLive;
+  onlineLive.onDrained?.();
   onlineLive=null;
   $('online-live-panel').hidden=true;
   useHill(previousHill,false);
@@ -6967,7 +7017,7 @@ function frame(time) {
     athletePreview.dirty=false;
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
-    render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,replay?.actor.tick??time*.001);
+    render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,onlineLive?.actor.tick??replay?.actor.tick??time*.001);
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
   }
@@ -6999,7 +7049,7 @@ roomGame=window.PodmuchMultiplayer?.setup({
   hills:()=>[...starterHills,...savedHills],
   activeHill:()=>activeHill.id,
   onReplay:startOnlineReplay,
-  onLiveStart:startOnlineLive,onLiveFrames:addOnlineLiveFrames,onLiveEnd:endOnlineLive,
+  onLiveStart:startOnlineLive,onLiveFrames:addOnlineLiveFrames,onLiveFinish:finishOnlineLive,onLiveEnd:endOnlineLive,
   onPodium:openOnlinePodium,
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
