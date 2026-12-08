@@ -9253,6 +9253,7 @@ const phoneResultLayout=window.matchMedia?.(
   '(pointer: coarse) and (hover: none) and (orientation: portrait) and (max-width: 540px), '+
   '(pointer: coarse) and (hover: none) and (orientation: landscape) and (max-height: 540px)');
 function selectPhoneResultTab(tab) {
+  if(!phoneResultActive) return;
   $('result').dataset.resultTab=tab;
   $('phone-result-judges').setAttribute('aria-pressed',String(tab==='judges'));
   $('phone-result-standings').setAttribute('aria-pressed',String(tab==='standings'));
@@ -9271,6 +9272,7 @@ function updatePhoneResultLayout() {
   if(active) {
     content.append(judges,details,standings);
     $('phone-result-menu').append(...actionIds.filter(id=>id!=='again'&&id!=='watch-replay').map($));
+    selectPhoneResultTab('judges');
   } else {
     $('final-result').before(judges);
     $('phone-result-tabs').before(details);
