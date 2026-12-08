@@ -418,6 +418,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     if(!pending) return;
     sending=request(`/${snapshot.code}/result`,snapshot.token,pending).then(state=>{
       if(session===snapshot) {room=state;storeSession({code:snapshot.code,token:snapshot.token});}
+      return state;
     }).catch(error=>{
       if(session===snapshot&&[400,409].includes(error.status)) storeSession({code:snapshot.code,token:snapshot.token});
       throw error;
@@ -448,12 +449,26 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
   if(roomCode.test(invited)) {void open(invited);updateTimer();}
   return {
     sendLive,stopLiveView,
-    finish(result,summary,frames) {
+    finish(result,summary,frames,onStandings) {
       if(!jump) return;
       const replay=room.replays?packReplay(summary,frames):null;
+      const {round,event=0,you}=room;
       storeSession({...session,pending:{...jump,result,...(replay?{replay}:{})}});
       jump=null;
-      void flush().catch(()=>{});
+      const standings=state=>{
+        const complete=eventComplete(state,event);
+        const rows=eventStandings(state,event).filter(row=>row.competed&&
+          (complete||row.jumps.some(jump=>jump.round===round&&!jump.missed)));
+        const ranked=rows.map(({id,profile,points},index)=>({
+          bib:id,name:profile?.name,country:profile?.country,points,
+          place:1+(index>0&&rows[index-1].points===points?rows.findIndex(row=>row.points===points):index)
+        }));
+        onStandings(ranked,you,complete);
+      };
+      if(round>0&&onStandings) standings({...room,results:[...room.results,{...result,player:you,round,event}]});
+      void flush().then(state=>{
+        if(state&&round>0&&onStandings) standings(state);
+      }).catch(()=>{});
     },
     openRoom() {watching=false;void open();updateTimer();}
   };

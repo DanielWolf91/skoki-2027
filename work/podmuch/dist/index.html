@@ -250,6 +250,49 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .gate-leader,.gate-own,#gate-standings-more summary{padding:5px 6px}}
 @media(max-width:485px){#gate-standings{top:192px}}
 @media(max-height:500px) and (orientation:landscape){#gate-standings{top:139px;max-height:calc(100% - 235px)}}
+.jump-results{position:absolute;z-index:2;inset:auto clamp(10px,2.4vw,36px) 42px;display:grid;
+  grid-template-columns:minmax(0,600px) minmax(190px,262px);justify-content:space-between;align-items:end;gap:12px;pointer-events:none}
+.jump-results [hidden],.jump-results:has(#result[hidden]){display:none}
+.jump-results>*{pointer-events:auto;min-width:0;max-height:calc(100dvh - 112px);overflow:auto;overscroll-behavior:contain}
+.jump-results .broadcast-result{position:static;width:auto;transform:none}
+.tv-result-totals{grid-row:auto;grid-template-columns:repeat(3,minmax(0,1fr));border:0;padding:7px 10px 5px}
+.tv-total{background:#dceee9}
+.tv-total strong{font-size:clamp(1.05rem,3vw,1.55rem)}
+.tv-result-meta{white-space:normal;text-align:right}
+.tv-judges-compact{padding:0 10px 3px}
+.tv-judges-compact h2{margin:0 0 3px;font-size:.64rem;letter-spacing:.055em;text-transform:uppercase}
+.tv-judges-compact .tv-judge{display:flex;justify-content:center;align-items:center;padding:4px 3px;gap:4px}
+.tv-judges-compact .tv-judge small{display:none}
+.tv-judges-compact .tv-judge strong{font-size:.84rem}
+.tv-judges-compact .flag{width:15px;height:10px}
+.tv-result-details{padding:3px 12px 6px}
+.tv-result-details summary{width:fit-content;cursor:pointer;font-size:.75rem;font-weight:750}
+.tv-judging{padding-top:6px}
+.tv-judging #feedback{margin:4px 0 0;font-size:.7rem}
+.tv-result-actions{flex-wrap:wrap;justify-content:flex-start;border-top:1px solid #d2e7e1}
+.tv-result-actions #career-save-status:not([hidden]){display:block;flex-basis:100%}
+#result-standings{border:1px solid #57888e;border-radius:9px;background:#08333bf7;color:#edf9f7;
+  box-shadow:0 7px 25px #051824a6}
+#result-standings .gate-leader{grid-template-columns:1fr auto;align-items:baseline}
+#result-standings .gate-leader span{text-align:right}
+#result-standings tbody tr:first-child td:last-child{background:none;font-weight:inherit}
+#result-standings tr[data-player]{background:#b8f4e5;color:#08333b;font-weight:850}
+.result-standings-you{white-space:nowrap;font-size:.69rem}
+#result-standings :is(td,th):last-child{width:65px}
+#result-standings-more summary{padding:6px 9px;border-top:1px solid #4f777d;cursor:pointer;font-size:.75rem;font-weight:750}
+#result-standings:has(details[open]) #result-standings-top{display:none}
+#result-standings-more .gate-table td,#result-standings-more .gate-table th{padding-block:7px}
+.game[data-touch-controls] .jump-results{bottom:var(--controls-bottom)}
+@media(max-width:650px) and (orientation:portrait){
+  .jump-results{bottom:52px;grid-template-columns:minmax(0,1fr);gap:7px}
+  .jump-results #result{grid-row:2;max-height:44dvh}
+  #result-standings{justify-self:end;width:min(250px,100%);max-height:25dvh}
+  .tv-total span{font-size:.59rem}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .jump-results{grid-template-columns:minmax(0,1fr) minmax(175px,30%);gap:8px}
+  .jump-results #result,.jump-results #result-standings{max-height:calc(100dvh - 88px)}
+}
 .tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
 #result-speed{white-space:nowrap;font-size:clamp(.79rem,2.4vw,1.08rem)}
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
@@ -273,7 +316,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #game-header{z-index:3}
 #camera{background:#c8f0ec;color:#163838}
 #camera:hover{background:#e6fbf6}
-body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.broadcast-result,.hud,.touch,.metrics,.replay-panel,#gate-standings){visibility:hidden}
+body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.jump-results,.hud,.touch,.metrics,.replay-panel,#gate-standings){visibility:hidden}
 body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
 #online-lobby-options{margin:12px 0}
 #online-save-settings{margin:8px 0 0;display:block}
@@ -371,16 +414,26 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </div></section>
     <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
   </section>
-  <section class="broadcast-result" id="result" aria-label="Wynik skoku" hidden>
-    <div class="tv-result-head"><div class="tv-name"><span class="flag" id="result-flag" aria-hidden="true"></span><small id="result-country"></small><strong id="result-athlete"></strong></div><div class="tv-result-meta"><span id="landing"></span><span>Wybicie <b id="timing"></b></span></div></div>
-    <div class="tv-result-summary">
-      <div class="tv-judging"><h2>Noty sędziowskie</h2><ul class="tv-judges" id="judges"></ul><p class="tv-style">Skrajne noty odrzucone · Styl <b id="style-points"></b></p><p class="tv-components" id="score-breakdown"></p></div>
+  <div class="jump-results">
+    <section class="broadcast-result" id="result" aria-label="Wynik skoku" hidden>
+      <div class="tv-result-head"><div class="tv-name"><span class="flag" id="result-flag" aria-hidden="true"></span><small id="result-country"></small><strong id="result-athlete"></strong></div><div class="tv-result-meta"><span id="landing"></span></div></div>
       <div class="tv-result-totals"><div class="tv-total"><span>Odległość</span><strong id="distance"></strong></div><div class="tv-total"><span>Punkty</span><strong id="points"></strong></div><div class="tv-total"><span>Prędkość na progu</span><strong id="result-speed"></strong></div></div>
-    </div>
-    <div class="tv-final-result" id="final-result" hidden></div>
-    <div class="competition-note" id="competition-note" hidden></div>
-    <div class="tv-result-actions"><p id="feedback"></p><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Klasyfikacja</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
-  </section>
+      <div class="tv-judges-compact"><h2>Noty sędziowskie</h2><ul class="tv-judges" id="judges"></ul></div>
+      <div class="tv-final-result" id="final-result" hidden></div>
+      <div class="competition-note" id="competition-note" hidden></div>
+      <details class="tv-result-details" id="result-details"><summary>Szczegóły punktacji i wybicia</summary>
+        <div class="tv-judging"><p class="tv-style">Skrajne noty odrzucone · Styl <b id="style-points"></b></p><p class="tv-components" id="score-breakdown"></p><p id="feedback"></p><p class="tv-style">Wybicie <b id="timing"></b></p></div>
+      </details>
+      <div class="tv-result-actions"><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Tabele zawodów</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
+    </section>
+    <aside id="result-standings" aria-label="Klasyfikacja po skoku" tabindex="0" hidden>
+      <div class="gate-leader"><strong id="result-standings-title">Po Twoim skoku</strong><span id="result-standings-round"></span></div>
+      <table class="gate-table" id="result-standings-top" aria-label="Czołówka i Twoje miejsce"><thead><tr><th scope="col">M.</th><th scope="col">Zawodnik</th><th scope="col">Pkt</th></tr></thead><tbody id="result-standings-top-rows"></tbody></table>
+      <details id="result-standings-more"><summary>Pełna klasyfikacja</summary>
+        <table class="gate-table" aria-label="Pełna klasyfikacja po skoku"><thead><tr><th scope="col">M.</th><th scope="col">Zawodnik</th><th scope="col">Pkt</th></tr></thead><tbody id="result-standings-all-rows"></tbody></table>
+      </details>
+    </aside>
+  </div>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
     <div class="replay-heading"><strong id="replay-title">Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
     <div class="replay-phase" id="replay-phase"></div>
@@ -804,11 +857,13 @@ function leadTargetReference(active=competition?.active.bib) {
   if(!competition||competition.stage==='trial') return best?{record:best}:null;
   return finalLead(localRoundField(active));
 }
-function renderGateRows(id,rows) {
+function renderGateRows(id,rows,active) {
   const body=$(id);
   body.textContent='';
   for(const row of rows) {
     const line=document.createElement('tr');
+    const isPlayer=active!==undefined&&row.bib===active;
+    if(isPlayer) line.dataset.player='';
     const place=document.createElement('td'),name=document.createElement('th'),points=document.createElement('td');
     place.textContent=row.place;
     name.scope='row';
@@ -820,6 +875,12 @@ function renderGateRows(id,rows) {
       name.append(flag);
     }
     name.append(row.name??'Zawodnik');
+    if(isPlayer) {
+      const marker=document.createElement('span');
+      marker.className='result-standings-you';
+      marker.textContent=' · Ty';
+      name.append(marker);
+    }
     points.textContent=num(row.points);
     line.append(place,name,points);
     body.append(line);
@@ -840,6 +901,33 @@ function paintGateStandings(field) {
   more.hidden=rivals.length<=3;
   renderGateRows('gate-standings-top-rows',rivals.slice(0,3));
   renderGateRows('gate-standings-all-rows',rivals);
+}
+function paintResultStandings(rows,active,round,complete=false) {
+  $('result-standings').hidden=!rows.length;
+  if(!rows.length) return;
+  $('result-standings-title').textContent=complete?'Wyniki końcowe':'Po Twoim skoku';
+  $('result-standings-round').textContent=round;
+  const top=rows.slice(0,3),own=rows.find(row=>row.bib===active);
+  if(own&&!top.includes(own)) top.push(own);
+  renderGateRows('result-standings-top-rows',top,active);
+  renderGateRows('result-standings-all-rows',rows,active);
+  $('result-standings-more').hidden=rows.length<=top.length;
+}
+function paintLocalResultStandings() {
+  if(!competition||competition.stage==='trial') return;
+  const {events,index,jumps,stage,active}=competition,event=events[index];
+  if(event.team) {
+    const teams=event.result??event.teamFirst;
+    paintResultStandings(teams,teams.find(row=>row.human).bib,eventRoundName(),Boolean(event.result));
+    return;
+  }
+  const rows=[...jumps.values()];
+  const scores=stage==='qual'?event.qual??rankScores(rows):
+    stage==='first'?event.first??rankScores(rows):
+    stage==='second'?event.dayOne??combinedRoundScores(rows,[event.first]):
+    stage==='third'?combinedRoundScores(event.third??rows,[event.first,event.second]):
+    event.result??combinedFinalScores(event,rows);
+  paintResultStandings(scores,active.bib,eventRoundName(),stage==='final'&&Boolean(event.result));
 }
 function targetDistance(actor,hill=activeHill) {
   const target=actor.windTarget;
@@ -937,6 +1025,9 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
   $('result').hidden=true;
+  $('result-details').open=false;
+  $('result-standings').hidden=true;
+  $('result-standings-more').open=false;
   $('career-save-status').hidden=true;
   $('final-result').hidden=true;
   $('competition-note').hidden=true;
@@ -1498,12 +1589,17 @@ function finish() {
   $('result').hidden=false;
   updateEventScreens(s);
   updateCompetitionResult(s);
+  paintLocalResultStandings();
   showFinalResult($('final-result'),s,competition?.events[competition.index].result);
   if(careerAttempt) settleCareerAttempt();
   if(onlineJump) {
     $('again-label').textContent='Wróć do pokoju';
     $('return-menu').textContent='Pokój online';
-    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing},s,recording?.frames??[]);
+    const actor=s,round=onlineJump.round;
+    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing},s,recording?.frames??[],
+      (rows,active,complete)=>{
+        if(s===actor) paintResultStandings(rows,active,`${round}. seria`,complete);
+      });
   }
   if(canWalk) {
     const event=competition?.events[competition.index];
@@ -6238,7 +6334,7 @@ window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.ctrlKey||e.metaKey) return;
   if(replay&&e.code==='Escape') {closeReplay();return;}
   if(ceremony&&e.code==='Escape') {closePodium();return;}
-  if(e.target?.matches?.('input,select,textarea,[contenteditable]')||e.target?.closest?.('#gate-standings')) return;
+  if(e.target?.matches?.('input,select,textarea,[contenteditable]')||e.target?.closest?.('#gate-standings,#result-standings,#result-details')) return;
   if(controlKeys[e.code]){e.preventDefault();down.add(controlKeys[e.code]);}
   if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){
     e.preventDefault();
