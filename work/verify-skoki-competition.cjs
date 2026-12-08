@@ -8,6 +8,7 @@ const createElement = () => ({
   events: {}, style: {}, dataset: {}, clientWidth: 1280, clientHeight: 720,
   addEventListener(name, handler) { this.events[name] = handler; },
   getContext() { return null; }, setAttribute() {}, append(...children) { this.children.push(...children); }, focus() {},
+  prepend(...children) { this.children.unshift(...children); },
   children: [], _text: '',
   set textContent(value) { this._text = value; this.children.length = 0; },
   get textContent() { return this._text; },
@@ -325,6 +326,7 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
         assert.equal(el('panel-title').textContent,'Kwalifikacje');
         const player=el('competition-rows').children.find(row=>row.className==='player');
         assert.equal(player.children[3].textContent,'90,0');
+        assert.equal(player.children[4].textContent,run('num(s.stylePoints)'));
         assert(el('competition-rows').children.some(row=>row.className!== 'player'&&/^\d+,\d$/.test(row.children[3].textContent)));
         click('round-details');
         assert.equal(el('panel').open,false);
@@ -562,7 +564,9 @@ for(let i=4;i>0;i--) {
 }
 assert.equal(run('competition.next'),'end');
 assert.equal(el('panel-title').textContent,'Wyniki konkursu');
-assert.match(el('round-player-breakdown').textContent,/Konkurs · \d+\. miejsce/);
+const finalPlayerRow=el('competition-rows').children.find(row=>row.className==='player');
+assert.equal(finalPlayerRow.children[0].textContent,run("competition.events[0].result.find(row=>row.human).place+'.'"));
+assert.doesNotMatch(el('panel-body').innerHTML,/round-player-breakdown|round-final-result/);
 assert.match(el('round-career-save-status').textContent,/Nie zapisano wyniku/);
 assert.equal(run('finalSaves'),1);
 click('round-continue');

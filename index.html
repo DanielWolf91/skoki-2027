@@ -142,15 +142,49 @@ body:has(.game[data-touch-controls]) dialog{max-height:calc(100dvh - 24px);overf
 .cup-players{display:grid;gap:9px;margin:14px 0}
 .cup-players label{display:flex;align-items:center;gap:8px}
 .competition-scroll{overflow:auto}.competition-table :is(th,td):nth-child(n+3){white-space:nowrap}
-dialog[data-kind="round-results"]{width:min(820px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(12px,2.8vw,26px);overflow:hidden}
-dialog[data-kind="round-results"][open],dialog[data-kind="round-results"] #panel-body{display:flex;flex-direction:column;min-height:0}
-dialog[data-kind="round-results"] h2{margin-bottom:3px}
-dialog[data-kind="round-results"] .competition-scroll{margin-top:12px;border:1px solid var(--line);border-radius:9px;overscroll-behavior:contain}
-dialog[data-kind="round-results"] .competition-table{margin:0}
-dialog[data-kind="round-results"] .competition-table :is(th,td){padding:.6em clamp(.32em,1vw,.9em)}
-dialog[data-kind="round-results"] .competition-table th{position:sticky;top:0;background:#234650;z-index:1}
-dialog[data-kind="round-results"] .competition-table td:nth-child(2){overflow-wrap:anywhere}
-dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):not(.player){background:#ffffff06}
+dialog[data-kind^="round-"]{--round-gutter:clamp(8px,2vw,16px);--round-line:#c2dcd7;--round-header:#0b4c54;
+  width:min(820px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden;
+  color-scheme:light;color:#173b42;background:#eefaf7;border-color:var(--round-line)}
+dialog[data-kind^="round-"][open],dialog[data-kind^="round-"] #panel-body{display:flex;flex-direction:column;min-height:0}
+dialog[data-kind^="round-"] h2{margin:0;padding:12px var(--round-gutter) 3px;background:var(--round-header);color:#f4fffd}
+dialog[data-kind^="round-"] #panel-body{padding:0 var(--round-gutter) 12px}
+dialog[data-kind^="round-"] :is(#competition-table-title,#team-round-summary){margin-inline:calc(-1 * var(--round-gutter));
+  padding:0 var(--round-gutter) 10px;background:var(--round-header);color:#d5eeeb}
+dialog[data-kind^="round-"] .setting-note:not(#competition-table-title,#team-round-summary){margin-top:6px;color:#315b63}
+dialog[data-kind^="round-"] .competition-scroll{margin-top:10px;border:1px solid var(--round-line);border-radius:8px;overscroll-behavior:contain}
+dialog[data-kind^="round-"] .competition-table{margin:0}
+dialog[data-kind^="round-"] .competition-table :is(th,td){padding:5px clamp(4px,1vw,10px);border-color:#d2e7e1}
+dialog[data-kind^="round-"] .competition-table thead th{position:sticky;top:0;z-index:1;background:#d4ede8}
+dialog[data-kind^="round-"] .competition-table th small{display:block;color:#315b63;font-size:.68rem}
+dialog[data-kind^="round-"] .competition-table .round-short{display:none}
+dialog[data-kind^="round-"] .competition-table :is(th,td):first-child{text-align:center}
+dialog[data-kind^="round-"] .competition-table :is(th,td):nth-child(2){overflow-wrap:anywhere}
+dialog[data-kind^="round-"] .competition-table :is(th,td):nth-child(n+3){text-align:right;white-space:normal}
+dialog[data-kind^="round-"] .competition-table tbody tr:nth-child(even):not(.player){background:#e3f1ef}
+dialog[data-kind^="round-"] .competition-table tr.player{background:#b8f4e5;font-weight:750}
+dialog[data-kind^="round-"] .competition-table .round-notes{color:#0c5e65;font-weight:750}
+dialog[data-kind^="round-"] .competition-table tbody td:last-child{font-weight:800}
+dialog[data-kind^="round-"] .competition-table .flag{width:15px;height:10px;margin-right:5px}
+dialog[data-kind^="round-"] button{background:#d4ede8;border-color:#b9d8d1;color:#173b42}
+dialog[data-kind^="round-"] button:hover{background:#b8f4e5}
+dialog[data-kind^="round-"] button:focus-visible{outline-color:#11616a;outline-offset:2px}
+dialog[data-kind^="round-"] button.primary{background:var(--round-header);color:#f4fffd}
+dialog[data-kind^="round-"] button.primary:hover{background:#0d6269}
+dialog[data-kind="round-preview"] #panel-dismiss{padding:0 var(--round-gutter) 10px;text-align:right}
+dialog[data-kind="round-preview"] #panel-close{margin:0}
+@media(max-width:520px){
+  dialog[data-kind^="round-"]{width:calc(100% - 16px);max-width:calc(100% - 16px)}
+  dialog[data-kind^="round-"] .competition-table{font-size:.73rem}
+  dialog[data-kind^="round-"] .competition-table :is(th,td){padding-inline:2px}
+  dialog[data-kind^="round-"] .competition-table:has(#table-distance:not([hidden])){table-layout:fixed}
+  dialog[data-kind^="round-"] .competition-table:has(#table-distance:not([hidden])) thead th:first-child{width:7%}
+  dialog[data-kind^="round-"] .competition-table:has(#table-distance:not([hidden])) thead th:nth-child(n+3){width:11.5%}
+  dialog[data-kind^="round-"] .competition-table:has(#table-distance:not([hidden])) thead th:last-child{width:13%}
+  dialog[data-kind^="round-"] .competition-table .round-long{display:none}
+  dialog[data-kind^="round-"] .competition-table .round-short{display:inline}
+  dialog[data-kind^="round-"] .competition-table .flag{width:12px;height:8px;margin-right:3px}
+  dialog[data-kind^="round-"] button{padding:7px 9px;font-size:.77rem}
+}
 .round-results-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap}
 .round-results-actions button{margin:0;min-height:44px}
 .event-panel-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -316,7 +350,6 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   #result-speed{font-size:.7rem}
 }
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
-#round-player-breakdown{color:#bde5e3}
 #replay-error:not([hidden]){color:#ffe3a5}
 @media(prefers-reduced-motion:no-preference){.metrics{transition:top 280ms ease-out,right 280ms ease-out}}
 .game:has(#intro:not([hidden])) .metrics{display:none}
@@ -8284,46 +8317,55 @@ function showCompetitionTable() {
   const title=event.result?'Wyniki konkursu':provisional?'Klasyfikacja tymczasowa':eventRoundName();
   const canReplay=(!cpuShow||cpuShow.summary)&&s.state==='result'&&recording?.frames.length;
   showPanel(complete||provisional?title:modeNames[competition.mode],`
-    <p id="competition-table-title" class="setting-note"></p><p id="round-player-breakdown" class="setting-note"></p>
-    <p id="round-final-result" class="setting-note" hidden></p>
+    <p id="competition-table-title" class="setting-note"></p>
     ${careerAttempt?.saveFailed?'<p id="round-career-save-status" class="setting-note" role="status"></p>':''}
     ${tabs?`<div class="settings-buttons"><button id="table-event">${title}</button><button id="table-general">Generalka</button></div>`:''}
-    <div class="competition-scroll" id="competition-scroll" tabindex="0" role="region" aria-label="Tabela wyników"><table class="competition-table"><thead><tr><th scope="col">Miejsce</th><th scope="col">Zawodnik</th><th id="table-distance" scope="col">Odległość</th><th id="table-speed" scope="col">Próg (km/h)</th><th id="table-wind" scope="col">Wiatr (pkt)</th><th scope="col">Punkty</th></tr></thead><tbody id="competition-rows"></tbody></table></div>
+    <div class="competition-scroll" id="competition-scroll" tabindex="0" role="region" aria-label="Tabela wyników"><table class="competition-table"><thead><tr>
+      <th scope="col" aria-label="Miejsce">M.</th><th scope="col">Zawodnik</th>
+      <th id="table-distance" scope="col" aria-label="Odległość w metrach"><span class="round-long">Odległość</span><span class="round-short">Odl.</span><small>m</small></th>
+      <th id="table-speed" scope="col" aria-label="Prędkość na progu w kilometrach na godzinę"><span class="round-long">Prędkość</span><span class="round-short">Pręd.</span><small>km/h</small></th>
+      <th id="table-notes" scope="col" aria-label="Punkty za noty sędziowskie">Noty<small>pkt</small></th>
+      <th id="table-wind" scope="col" aria-label="Punkty za wiatr">Wiatr<small>pkt</small></th>
+      <th scope="col" aria-label="Punkty łącznie"><span class="round-long">Punkty</span><span class="round-short">Pkt</span></th></tr></thead><tbody id="competition-rows"></tbody></table></div>
     ${complete?`<div class="round-results-actions">${competition.next==='end'?'':'<button id="round-menu">Menu główne</button>'}
       ${canReplay?'<button id="round-replay">Powtórka</button>':''}
       ${cpuShow?'':'<button id="round-details">Szczegóły skoku</button>'}
       ${event.result?'<button id="round-podium">Podium</button>':''}
-      <button class="primary" id="round-continue">${nextRoundLabel()}</button></div>`:''}`,complete?'round-results':'info');
+      <button class="primary" id="round-continue">${nextRoundLabel()}</button></div>`:''}`,complete?'round-results':'round-preview');
   const paint=general=>{
     const rows=general?competitionStandings():round;
     $('competition-table-title').textContent=general?`Klasyfikacja generalna · ${competition.history.length}/${competition.events.length} konkursów`:
       `${activeHill.name}${complete?' · '+modeNames[competition.mode]+' · '+rows.length+' zawodników':' · '+title}`;
-    let playerSummary='';
-    if(!general) {
-      if(s.state==='result'&&Number.isFinite(s.stylePoints)) {
-        playerSummary=`${num(s.distance)} m · ${jumpScoreDescription(s,stage!=='trial')} · ${$('competition-note').textContent}`;
-      } else if(competition.finalJump&&event.result) playerSummary=$('competition-note').textContent;
-    }
-    $('round-player-breakdown').textContent=playerSummary;
-    const finalResult=$('round-final-result');
-    finalResult.hidden=general||s.state!=='result'||$('final-result').hidden;
-    finalResult.textContent=finalResult.hidden?'':$('final-result').textContent;
     $('competition-rows').textContent='';
-    for(const id of ['table-distance','table-speed','table-wind']) $(id).hidden=general;
+    for(const id of ['table-distance','table-speed','table-notes','table-wind']) $(id).hidden=general;
     for(const row of rows) {
       const tr=document.createElement('tr');
       tr.className=row.human?'player':'';
       const jumps=row.jumps||[row];
-      const details=general?[]:[jumps.map(jump=>`${num(jump.distance)} m`).join(' / '),
+      const details=general?[]:[jumps.map(jump=>num(jump.distance)).join(' / '),
         jumps.map(jump=>Number.isFinite(jump.takeoffSpeed)?num(jump.takeoffSpeed*3.6):'—').join(' / '),
+        jumps.map(jump=>Number.isFinite(jump.stylePoints)?num(jump.stylePoints):'—').join(' / '),
         jumps.map(jump=>`${jump.windPoints>0?'+':''}${num(jump.windPoints)}`).join(' / ')];
       const hasCut=stage==='second'||(stage==='first'&&event.rounds!==4);
       const advanced=stage==='qual'?event.entry:hasCut?event.finalists:null;
       const status=!general&&!event.result&&advanced&&row.human?
         (advanced.some(entry=>entry.bib===row.bib)?' · Awans':' · Brak awansu'):'';
-      for(const value of [`${row.place}.`,`${row.name} · ${row.country}${status}`,...details,num(row.points,general&&competition.mode==='cup'?0:1)]) {
-        const td=document.createElement('td');
-        td.textContent=value;tr.append(td);
+      const values=[`${row.place}.`,`${row.name} · ${row.country}${status}`,...details,num(row.points,general&&competition.mode==='cup'?0:1)];
+      for(const [index,value] of values.entries()) {
+        const cell=document.createElement(index===1?'th':'td');
+        cell.textContent=value;
+        if(index===1) {
+          cell.scope='row';
+          if(Object.hasOwn(countries,row.country)) {
+            const flag=document.createElement('span');
+            flag.className='flag';
+            flag.dataset.flag=row.country;
+            flag.setAttribute('aria-hidden','true');
+            cell.prepend(flag);
+          }
+        }
+        if(!general&&index===4) cell.className='round-notes';
+        tr.append(cell);
       }
       $('competition-rows').append(tr);
     }
