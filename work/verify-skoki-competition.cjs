@@ -142,7 +142,9 @@ run(`(() => {
   if(onlineRoundField({...room,round:0})) throw Error('Cel w treningu');
 })()`);
 assert.equal(el('start-lead-distance').textContent,'≈ 125,5 m');
-assert.equal(el('start-final-leader').textContent,'Lider: a');
+assert.equal(el('gate-leader-name').textContent,'a');
+assert.equal(el('gate-standings-top-rows').children.length,1);
+assert.equal(el('gate-own-points').textContent,'0,0 pkt');
 run(`(() => {
   const jump={bib:1,name:'Rywal',points:117};
   const earlier=[{bib:0,points:112},{bib:1,points:120}];
@@ -354,7 +356,7 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
     assert(el('competition-rows').children.some(tr=>tr.className==='player'&&tr.children[1].textContent.includes('Awans')));
     next();
     finishCpu();
-    assert.match(el('start-final-leader').textContent,/^Lider:/);
+    assert.match(el('gate-leader-points').textContent,/^Lider · /);
     assert.match(el('wind-target-value').textContent,/^≈ .* m$/);
     run('complete(activeHill.hs+20)');
     finishCpu();
