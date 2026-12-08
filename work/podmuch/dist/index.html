@@ -198,28 +198,28 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 @media(max-width:485px){.metrics{top:96px;right:max(10px,env(safe-area-inset-right))}}
 @media(any-pointer:coarse) and (max-height:500px) and (orientation:landscape){.metrics{top:57px;right:max(11px,env(safe-area-inset-right))}}
 .game:not([data-broadcast="start"]):has(#intro[hidden]) .metrics{top:max(12px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
-.game[data-metrics="compact"] .metrics{width:174px;grid-template-columns:minmax(0,1fr) auto}
-.game[data-metrics="compact"] .metrics :is(.wind-cell,.speed-cell){grid-column:auto;display:flex;align-items:center;padding:5px 8px}
+.game[data-metrics="compact"] .metrics{
+  width:272px;max-width:calc(100% - max(10px,env(safe-area-inset-right)) - max(10px,env(safe-area-inset-left)));
+  grid-template-columns:minmax(max-content,1fr) max-content;border-radius:12px
+}
+.game[data-metrics="compact"] .metrics :is(.wind-cell,.speed-cell){grid-column:auto;padding:7px 10px}
 .game[data-metrics="compact"] .wind-cell{border-bottom:0}
-.game[data-metrics="compact"] .speed-cell{border-left:1px solid #aecfd2}
-.game[data-metrics="compact"] .wind-reading{gap:7px}
-.game[data-metrics="compact"] .wind-vector-slot{width:29px;height:29px;border-radius:8px}
-.game[data-metrics="compact"] .wind-vector{width:18px;height:18px}
-.game[data-metrics="compact"] #wind{font-size:1.08rem}
-.game[data-metrics="compact"] .wind-value small{font-size:.68rem}
-.game[data-metrics="compact"] .metrics-value{font-size:.81rem}
-.game[data-metrics="compact"] .metrics-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.game[data-metrics="compact"] .speed-cell{min-width:116px;border-left:1px solid #aecfd2;text-align:right}
+.game[data-metrics="compact"] .wind-vector-slot{width:37px;height:37px}
+.game[data-metrics="compact"] .wind-vector{width:25px;height:25px}
+.game[data-metrics="compact"] #wind{font-size:1.45rem;font-weight:800;letter-spacing:-.02em}
+.game[data-metrics="compact"] .wind-level{height:4px}
+.game[data-metrics="compact"] .metrics-value{font-size:1.12rem;font-weight:800}
+.game[data-metrics="compact"] .metrics-label{font-size:.72rem}
 .game[data-metrics="compact"] .metrics :is(.wind-target,#takeoff-result){display:none}
-@media(max-width:650px){.game[data-metrics="compact"] .metrics{width:min(205px,56vw)}}
-.game[data-metrics="compact"] .metrics:has(.speed-cell[data-locked]){width:min(199px,62vw)}
-.game[data-metrics="compact"] .speed-cell[data-locked]{flex-direction:column;justify-content:center;align-items:flex-end}
-.game[data-metrics="compact"] .speed-cell[data-locked] .metrics-label{position:static;width:auto;height:auto;clip-path:none;font-size:.61rem;white-space:normal;text-align:right}
-.game[data-touch-controls][data-metrics="compact"] .metrics{width:max-content;max-width:calc(100% - max(10px,env(safe-area-inset-right)) - max(10px,env(safe-area-inset-left)));grid-template-columns:max-content minmax(0,max-content)}
-@media(orientation:portrait){
-  .game[data-touch-controls][data-metrics="compact"] .metrics:has(.speed-cell[data-locked]){min-width:110px;grid-template-columns:minmax(0,1fr)}
-  .game[data-touch-controls][data-metrics="compact"] .metrics:has(.speed-cell[data-locked]) .wind-cell{border-bottom:1px solid #598a95}
-  .game[data-touch-controls][data-metrics="compact"] .speed-cell[data-locked]{border-left:0;align-items:flex-start}
-  .game[data-touch-controls][data-metrics="compact"] .speed-cell[data-locked] .metrics-label{text-align:left}
+@media(max-width:420px){
+  .game[data-metrics="compact"] .metrics{width:268px}
+  .game[data-metrics="compact"] #wind{font-size:1.35rem}
+}
+@media(max-width:290px){
+  .game[data-metrics="compact"] .metrics{width:max-content;grid-template-columns:minmax(0,1fr)}
+  .game[data-metrics="compact"] .wind-cell{border-bottom:1px solid #598a95}
+  .game[data-metrics="compact"] .speed-cell{border-left:0;text-align:left}
 }
 .tv-result-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
 #start-lead-target{margin-top:4px;padding:4px 6px;border-radius:5px;background:#204969;color:#ecf7ff}
@@ -968,11 +968,11 @@ function expandMetrics() {
 }
 function compactMetrics() {
   const panel=$('jump-metrics');
-  const height=panel.offsetHeight,width=panel.offsetWidth;
+  const height=panel.offsetHeight;
   stage.dataset.metrics='compact';
   if(panel.offsetHeight<height) {
     metricsAnimation=panel.animate?.({
-      height:[`${height}px`,`${panel.offsetHeight}px`],width:[`${width}px`,`${panel.offsetWidth}px`]
+      height:[`${height}px`,`${panel.offsetHeight}px`]
     },{duration:210,easing:'ease-out'});
   }
 }
