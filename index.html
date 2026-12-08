@@ -222,8 +222,8 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   .game[data-touch-controls][data-metrics="compact"] .speed-cell[data-locked] .metrics-label{text-align:left}
 }
 .tv-result-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
-#start-online-target{margin-top:4px;padding:4px 6px;border-radius:5px;background:#204969;color:#ecf7ff}
-#start-online-distance{white-space:nowrap;font-variant-numeric:tabular-nums}
+#start-lead-target{margin-top:4px;padding:4px 6px;border-radius:5px;background:#204969;color:#ecf7ff}
+#start-lead-distance{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tv-id .tv-final-leader{color:var(--tv-mint);font-weight:750}
 .tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
 #result-speed{white-space:nowrap;font-size:clamp(.79rem,2.4vw,1.08rem)}
@@ -571,7 +571,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   </div>
   <section class="broadcast-start" id="broadcast-start" aria-label="Informacje przed startem" hidden>
     <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p><p class="tv-final-leader" id="start-final-leader" hidden></p></div>
-    <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div><div class="tv-metric" id="start-online-target" title="Szacowana odległość przy 57 pkt za styl i aktualnej kompensacji wiatru" hidden><span>Do prowadzenia</span><strong id="start-online-distance"></strong></div></div>
+    <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div><div class="tv-metric" id="start-lead-target" title="Szacowana odległość przy 57 pkt za styl i aktualnej kompensacji wiatru" hidden><span>Do prowadzenia</span><strong id="start-lead-distance"></strong></div></div>
   </section>
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
@@ -6625,11 +6625,20 @@ function finalLead(field) {
 function leadTargetReference(active=competition?.active.bib) {
   if(!competition||competition.stage==='trial') return best?{record:best}:null;
   const {stage,index,events,jumps}=competition,event=events[index];
-  if(event.team) return null;
+  if(event.team) {
+    if(active!==competition.active.bib) return null;
+    const teams=careerTeamScores(event);
+    const previous=teams.find(row=>row.human).points;
+    const leader=rankScores(teams.filter(row=>!row.human))[0];
+    return {leader:leader.points,previous,name:leader.name};
+  }
   if(stage==='final') return finalLead(contestFinalField(active));
-  const rivals=[...jumps.values()].filter(row=>row.bib!==active);
-  if(!rivals.length) return null;
-  return {leader:Math.max(...rivals.map(row=>row.points)),previous:0};
+  const earlier=stage==='third'?combinedRoundScores(event.second,[event.first]):stage==='second'?event.first:[];
+  const totals=new Map(earlier.map(row=>[row.bib,row.points]));
+  const rivals=[...jumps.values()].filter(row=>row.bib!==active)
+    .map(row=>({...row,points:tenth(row.points+(totals.get(row.bib)??0))}));
+  const leader=rankScores(rivals)[0];
+  return leader?{leader:leader.points,previous:totals.get(active)??0,name:leader.name}:null;
 }
 function targetDistance(actor,hill=activeHill) {
   const target=actor.windTarget;
@@ -6645,13 +6654,13 @@ function targetDistance(actor,hill=activeHill) {
 }
 function updateWindTarget(actor) {
   const target=$('wind-target'),distance=targetDistance(actor);
-  const onOnlineGate=onlineJump?.round>0&&actor.state==='waiting';
-  $('start-online-target').hidden=!onOnlineGate;
-  if(onOnlineGate) {
+  const onContestGate=actor.state==='waiting'&&(onlineJump?.round>0||competition&&competition.stage!=='trial');
+  $('start-lead-target').hidden=!onContestGate;
+  if(onContestGate) {
     const value=distance===null?'—':`≈ ${num(distance)} m`;
-    if($('start-online-distance').textContent!==value) $('start-online-distance').textContent=value;
+    if($('start-lead-distance').textContent!==value) $('start-lead-distance').textContent=value;
   }
-  target.hidden=distance===null||onOnlineGate;
+  target.hidden=distance===null||onContestGate;
   if(distance===null) return;
   const record=actor.windTarget.record!==undefined;
   const label=record?'Do rekordu':'Do prowadzenia';
@@ -6842,8 +6851,9 @@ function start(stamp=null) {
   $('start-hill').textContent+=' · Belka '+gate;
   $('start-record').textContent=best?`${num(best)} m`:'—';
   const leader=field?.rivals[0];
-  $('start-final-leader').hidden=!field;
-  $('start-final-leader').textContent=leader?`Lider: ${leader.name}`:onlineField?'Brak wyniku do pobicia':'Otwierasz finał';
+  const leaderName=leader?.name??s.windTarget?.name;
+  $('start-final-leader').hidden=!field&&!leaderName;
+  $('start-final-leader').textContent=leaderName?`Lider: ${leaderName}`:onlineField?'Brak wyniku do pobicia':'Otwierasz finał';
   updateWind();
   updateHUD();
 }

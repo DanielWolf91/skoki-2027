@@ -141,8 +141,24 @@ run(`(() => {
   if(finalLead(onlineRoundField({...room,index:0}))) throw Error('Cel przed pierwszym wynikiem');
   if(onlineRoundField({...room,round:0})) throw Error('Cel w treningu');
 })()`);
-assert.equal(el('start-online-distance').textContent,'≈ 125,5 m');
+assert.equal(el('start-lead-distance').textContent,'≈ 125,5 m');
 assert.equal(el('start-final-leader').textContent,'Lider: a');
+run(`(() => {
+  const jump={bib:1,name:'Rywal',points:117};
+  const earlier=[{bib:0,points:112},{bib:1,points:120}];
+  competition={stage:'first',active:{bib:0},index:0,events:[{}],jumps:new Map([[1,jump]])};
+  const actor={state:'waiting',wind:0,windTarget:leadTargetReference()};
+  if(targetDistance(actor)!==125.5) throw Error('Cel w konkursie lokalnym');
+  updateWindTarget(actor);
+  competition.stage='second';
+  competition.events[0].first=earlier;
+  const combined=leadTargetReference();
+  if(combined.leader!==237||combined.previous!==112) throw Error('Cel w wieloseryjnym konkursie kariery');
+  competition=null;
+})()`);
+assert.equal(el('start-lead-target').hidden,false);
+assert.equal(el('start-lead-distance').textContent,'≈ 125,5 m');
+
 assert.equal(run("targetDistance({state:'flight',flightStart:1,tick:2,wind:1,windTarget:{leader:117,previous:0}})"),
   run("targetDistance({wind:1,windTarget:{leader:117,previous:0}})"));
 
