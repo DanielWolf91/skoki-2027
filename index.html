@@ -222,6 +222,8 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
   .game[data-touch-controls][data-metrics="compact"] .speed-cell[data-locked] .metrics-label{text-align:left}
 }
 .tv-result-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+#start-online-target{margin-top:4px;padding:4px 6px;border-radius:5px;background:#204969;color:#ecf7ff}
+#start-online-distance{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tv-id .tv-final-leader{color:var(--tv-mint);font-weight:750}
 .tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
 #result-speed{white-space:nowrap;font-size:clamp(.79rem,2.4vw,1.08rem)}
@@ -569,7 +571,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   </div>
   <section class="broadcast-start" id="broadcast-start" aria-label="Informacje przed startem" hidden>
     <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p><p class="tv-final-leader" id="start-final-leader" hidden></p></div>
-    <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div></div>
+    <div class="tv-start-status"><div class="start-signal" id="start-signal" title="Czas do automatycznego startu" hidden><span>Zielone światło</span><b id="start-seconds"></b></div><div class="tv-metric"><span>Rekord skoczni</span><strong id="start-record"></strong></div><div class="tv-metric" id="start-online-target" title="Szacowana odległość przy 57 pkt za styl i aktualnej kompensacji wiatru" hidden><span>Do prowadzenia</span><strong id="start-online-distance"></strong></div></div>
   </section>
   <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
     <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
@@ -6605,16 +6607,16 @@ function contestFinalField(active) {
   const remaining=Math.max(0,(order?.length??event.finalists.length)-jumps.size-1);
   return finalField(previous.get(active)??0,earlier,rivals,remaining);
 }
-function onlineFinalField(room) {
-  if(room.round!==2) return null;
+function onlineRoundField(room,active=room.you) {
+  if(room.round!==1&&room.round!==2) return null;
   const scores=room.results.filter(row=>(row.event??0)===(room.event??0)&&row.round>0&&!row.missed);
   const first=new Map(scores.filter(row=>row.round===1).map(row=>[row.player,row.points]));
-  const second=new Map(scores.filter(row=>row.round===2).map(row=>[row.player,row.points]));
-  const earlier=[...first.values()].map(points=>({points}));
-  const rivals=room.order.slice(0,room.index).filter(id=>first.has(id)||second.has(id))
-    .map(id=>({bib:id,name:room.players.find(player=>player.id===id).profile.name,
-      points:tenth((first.get(id)??0)+(second.get(id)??0))}));
-  return finalField(first.get(room.you)??0,first.has(room.you)?earlier:[],rivals,room.order.length-room.index-1);
+  const second=room.round===2?new Map(scores.filter(row=>row.round===2).map(row=>[row.player,row.points])):null;
+  const names=new Map(room.players.map(player=>[player.id,player.profile.name]));
+  const rivals=room.order.slice(0,room.index).filter(id=>id!==active&&(first.has(id)||second?.has(id)))
+    .map(id=>({bib:id,name:names.get(id),points:tenth((first.get(id)??0)+(second?.get(id)??0))}));
+  const earlier=second&&first.has(active)?[...first.values()].map(points=>({points})):[];
+  return finalField(second?first.get(active)??0:0,earlier,rivals,room.order.length-room.index-1);
 }
 function finalLead(field) {
   const leader=field?.rivals[0];
@@ -6634,7 +6636,7 @@ function targetDistance(actor,hill=activeHill) {
   if(!target) return null;
   if(target.record!==undefined) return target.record+.5;
   const flightTime=actor.flightLength??(actor.flightStart===undefined?0:actor.tick-actor.flightStart);
-  const wind=flightTime>.03?(actor.flightWind||0)/flightTime:actor.wind;
+  const wind=flightTime>.03&&Number.isFinite(actor.flightWind)?actor.flightWind/flightTime:actor.wind;
   const windPoints=windCompensation(hill,wind);
   const needed=target.leader-target.previous-referenceStylePoints-windPoints;
   const estimate=hill.k+(needed-distancePoints(hill,hill.k))/metreValue(hill.k);
@@ -6643,7 +6645,13 @@ function targetDistance(actor,hill=activeHill) {
 }
 function updateWindTarget(actor) {
   const target=$('wind-target'),distance=targetDistance(actor);
-  target.hidden=distance===null;
+  const onOnlineGate=onlineJump?.round>0&&actor.state==='waiting';
+  $('start-online-target').hidden=!onOnlineGate;
+  if(onOnlineGate) {
+    const value=distance===null?'—':`≈ ${num(distance)} m`;
+    if($('start-online-distance').textContent!==value) $('start-online-distance').textContent=value;
+  }
+  target.hidden=distance===null||onOnlineGate;
   if(distance===null) return;
   const record=actor.windTarget.record!==undefined;
   const label=record?'Do rekordu':'Do prowadzenia';
@@ -6818,8 +6826,10 @@ function start(stamp=null) {
   $('touch').hidden=false;
   s.waited=0;
   s.waitStamp=stamp;
-  s.finalField=onlineJump?.finalField??(competition?.stage==='final'?contestFinalField(competition.active.bib):null);
-  s.windTarget=s.finalField?finalLead(s.finalField):leadTargetReference();
+  const onlineField=onlineJump?.field;
+  s.finalField=onlineJump?.round===2?onlineField:competition?.stage==='final'?contestFinalField(competition.active.bib):null;
+  const field=onlineField??s.finalField;
+  s.windTarget=field?finalLead(field):leadTargetReference();
   setPhase('waiting');
   showAthlete('start',currentJumper());
   const date=competition?.events[competition.index].date;
@@ -6831,9 +6841,9 @@ function start(stamp=null) {
   if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
   $('start-hill').textContent+=' · Belka '+gate;
   $('start-record').textContent=best?`${num(best)} m`:'—';
-  const leader=s.finalField?.rivals[0];
-  $('start-final-leader').hidden=!s.finalField;
-  $('start-final-leader').textContent=leader?`Lider: ${leader.name}`:'Otwierasz finał';
+  const leader=field?.rivals[0];
+  $('start-final-leader').hidden=!field;
+  $('start-final-leader').textContent=leader?`Lider: ${leader.name}`:onlineField?'Brak wyniku do pobicia':'Otwierasz finał';
   updateWind();
   updateHUD();
 }
@@ -8417,9 +8427,9 @@ function startOnlineLive(room,profile,sameHill) {
   const previousHill=onlineLive?.previousHill??activeHill;
   enableFlightAudio();
   if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
-  const appearance=normalizeAthlete(profile);
-  onlineLive={previousHill,appearance,frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
-    ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance
+  const appearance=normalizeAthlete(profile),windTarget=finalLead(onlineRoundField(room,room.current));
+  onlineLive={previousHill,appearance,windTarget,frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
+    ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance,windTarget
   }};
   $('intro').hidden=true;
   $('online-live-name').textContent='Na żywo · '+appearance.name;
@@ -8429,11 +8439,11 @@ function startOnlineLive(room,profile,sameHill) {
 }
 function addOnlineLiveFrames(frames,arrived=performance.now()) {
   if(!onlineLive) return;
-  const live=onlineLive,{appearance,frames:buffer}=live;
+  const live=onlineLive,{appearance,windTarget,frames:buffer}=live;
   const last=buffer.at(-1)?.tick??-1;
   for(const frame of frames) {
     if(frame.tick<=last) continue;
-    const actor={...frame,appearance,windSide:frame.windSide??0,wind:frame.wind??0,landingTime:frame.landingTime??null};
+    const actor={...frame,appearance,windTarget,windSide:frame.windSide??0,wind:frame.wind??0,landingTime:frame.landingTime??null};
     if(actor.state==='outrun') actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
     buffer.push(actor);
   }
@@ -12924,7 +12934,7 @@ roomGame=window.PodmuchMultiplayer?.setup({
   onPodium:openOnlinePodium,
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
-    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,finalField:onlineFinalField(room)};
+    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,field:onlineRoundField(room)};
     useHill(room.hill,false,room.wind,room.sideWind);
     start();
   }

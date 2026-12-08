@@ -117,7 +117,7 @@ assert.equal(run("targetDistance({wind:0,windTarget:{leader:240,previous:123}},z
 assert.equal(run("targetDistance({wind:0,windTarget:{record:139}},zakopane)"),139.5);
 assert(run("targetDistance({wind:1,windTarget:{leader:117,previous:0}})>targetDistance({wind:-1,windTarget:{leader:117,previous:0}})"));
 run(`(() => {
-  const field=onlineFinalField({round:2,event:1,you:'b',index:1,order:['a','b','c'],
+  const field=onlineRoundField({round:2,event:1,you:'b',index:1,order:['a','b','c'],
     players:['a','b','c'].map(id=>({id,profile:{name:id}})),
     results:[{player:'a',round:2,points:333},{event:1,player:'a',round:1,points:120},
       {event:1,player:'a',round:2,points:112.6},{event:1,player:'b',round:1,points:123},
@@ -125,6 +125,27 @@ run(`(() => {
   showFinalResult($('final-result'),{finalField:field,points:111});
 })()`);
 assert.equal(el('final-result').textContent,'Obejmujesz prowadzenie o 1,4 pkt · Z 2. na 1. miejsce · Został 1 skok');
+run(`(() => {
+  const room={round:1,event:1,you:'c',current:'b',index:1,order:['a','b','c'],
+    players:['a','b','c'].map(id=>({id,profile:{name:id}})),hill:zakopane,wind:0,
+    results:[{event:0,player:'a',round:1,points:333},{event:1,player:'a',round:1,points:117},
+      {event:1,player:'b',round:0,points:250}]};
+  const field=onlineRoundField(room,'b');
+  onlineJump={round:1,field,previousHill:activeHill};
+  init(0);start();
+  if(s.finalField||targetDistance(s)!==125.5) throw Error('Cel w pierwszej serii online');
+  onlineJump=null;
+  startOnlineLive(room,{name:'b',country:'POL'},true);
+  if(targetDistance(onlineLive.actor)!==125.5) throw Error('Brak celu u widza');
+  endOnlineLive();
+  if(finalLead(onlineRoundField({...room,index:0}))) throw Error('Cel przed pierwszym wynikiem');
+  if(onlineRoundField({...room,round:0})) throw Error('Cel w treningu');
+})()`);
+assert.equal(el('start-online-distance').textContent,'≈ 125,5 m');
+assert.equal(el('start-final-leader').textContent,'Lider: a');
+assert.equal(run("targetDistance({state:'flight',flightStart:1,tick:2,wind:1,windTarget:{leader:117,previous:0}})"),
+  run("targetDistance({wind:1,windTarget:{leader:117,previous:0}})"));
+
 assert(run(`(() => {
   const faces=[];
   drawLeadLine({wind:0,windTarget:{record:130}},faces);
