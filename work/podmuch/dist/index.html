@@ -2817,9 +2817,27 @@ function showRecordNotice(actor) {
     gain.gain.linearRampToValueAtTime(.48,now+.05);
     gain.gain.setValueAtTime(.48,now+recordFadeStart);
     gain.gain.linearRampToValueAtTime(0,now+recordClipSeconds);
-    source.connect(gain);gain.connect(context.destination);
+    const arena=context.createBiquadFilter();
+    arena.type='lowpass';
+    arena.frequency.value=2400;
+    arena.Q.value=.55;
+    const reflections=[[.075,.15],[.147,.085],[.235,.035]].map(([seconds,level])=>{
+      const delay=context.createDelay(.3),reflection=context.createGain();
+      delay.delayTime.value=seconds;
+      reflection.gain.value=level;
+      source.connect(delay);
+      delay.connect(reflection);
+      reflection.connect(arena);
+      return [delay,reflection];
+    });
+    source.connect(gain);
+    arena.connect(gain);
+    gain.connect(context.destination);
     source.onended=()=>{
-      source.disconnect();gain.disconnect();
+      source.disconnect();gain.disconnect();arena.disconnect();
+      for(const [delay,reflection] of reflections) {
+        delay.disconnect();reflection.disconnect();
+      }
       if(recordMusic===source) recordMusic=null;
     };
     recordMusic=source;
@@ -2894,7 +2912,7 @@ function updateFlightAudio(actor,playing) {
   const inrun=playing&&controls.sound&&actor.state==='inrun';
   if(inrun) {
     const speed=smooth(.3,27,actor.v??0);
-    skiLevel=.13*speed;
+    skiLevel=.095*speed;
     skiPitch=mix(640,1780,speed);
   } else if(playing&&controls.sound&&actor.state==='outrun') {
     const {age,impact,skid}=skiContact(actor);
