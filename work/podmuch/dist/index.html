@@ -363,6 +363,10 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </svg>
   </div>
   <section class="hud" id="hud" hidden><div class="phase"><span id="phase" aria-live="polite"></span><button id="reset" class="reset">Od nowa</button></div><p id="instruction"></p></section>
+  <section class="replay-panel" id="online-live-panel" aria-label="Skok na żywo" hidden>
+    <div class="replay-heading"><strong id="online-live-name"></strong><button id="online-live-close" type="button">Wróć do pokoju</button></div>
+    <p class="replay-phase" id="online-live-phase" aria-live="polite"></p>
+  </section>
   <section class="replay-panel" id="cpu-panel" aria-label="Skoki innych zawodników" hidden>
     <div class="replay-heading"><strong id="cpu-name"></strong><output id="cpu-score"></output></div>
     <div class="event-panel-actions"><button id="cpu-skip">Pomiń skok</button><button id="cpu-close">Do mojego skoku</button><button id="cpu-table">Klasyfikacja</button></div>
@@ -633,7 +637,7 @@ function calibrateInrun(target) {
 let s;
 let best=0;
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
-let onlineJump=null,onlineReview=null,roomGame=null;
+let onlineJump=null,onlineReview=null,onlineLive=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
 const startGateKey='podmuch-start-gates';
 const storedGates=stored(startGateKey,{});
@@ -855,7 +859,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearHeldControls();
 }
 function resetAttempt() {
-  if(cpuShow||ceremony||careerAttempt||careerReview||onlineJump) return;
+  if(cpuShow||ceremony||careerAttempt||careerReview||onlineJump||onlineLive) return;
   if(competition&&s.state==='result') return;
   init(s.baseWind,s.baseWindSide,s.variableWind);
   if(competition) start();
@@ -980,7 +984,7 @@ function showTakeoff() {
   $('takeoff-result').textContent=`Wybicie · ${timingPercent()}%${late}`;
   $('takeoff-result').hidden=false;
 }
-function registerTakeoff(now,lead,power) {
+function registerTakeoff(now,lead,power,leg) {
   const timing=takeoffScore(lead)*power;
   if(s.takeoffX!==undefined&&timing<=s.timing) return;
   if(s.takeoffX===undefined) {
@@ -991,11 +995,12 @@ function registerTakeoff(now,lead,power) {
   s.takeoffTime=now;
   s.takeoffLead=lead;
   s.takeoffPower=power;
+  s.takeoffSide=clamp(s.inrunLean*.66+leg*.50,-1,1);
   s.timing=timing;
   if(s.state==='flight') showTakeoff();
 }
-function action(style='telemark',stamp=null,source='keyboard') {
-  if($('panel').open||replay||cpuShow||ceremony) return;
+function action(style='telemark',stamp=null,source='keyboard',leg=0) {
+  if($('panel').open||replay||cpuShow||ceremony||onlineLive) return;
   if(s.state==='waiting') enableFlightAudio();
   if(s.state==='ready'||s.state==='result') start(stamp);
   else if(s.state==='waiting') setPhase('inrun');
@@ -1007,7 +1012,7 @@ function action(style='telemark',stamp=null,source='keyboard') {
     const canTakeoff=s.takeoffX===undefined||chord;
     const power=source==='mouse'&&style!=='both'?.5:1;
     if(s.state==='inrun'||(canTakeoff&&lead> -lateTakeoffWindow)) {
-      if(canTakeoff&&lead> -lateTakeoffWindow&&lead<.68) registerTakeoff(now,lead,power);
+      if(canTakeoff&&lead> -lateTakeoffWindow&&lead<.68) registerTakeoff(now,lead,power,leg);
       return;
     }
     if(chord) return;
@@ -1171,6 +1176,7 @@ function simulate(stepSize) {
       s.vx=speedAlongTable*Math.cos(s.takeoffAngle);
       s.vy=speedAlongTable*Math.sin(s.takeoffAngle);
       addTakeoffImpulse(1.25+playerTakeoffImpulse*s.appliedTiming*(careerAttempt?.impulse??1));
+      s.vz=.88*(s.takeoffSide??0)*s.appliedTiming;
       s.flightStart=s.lipTime;
       s.pitch=openFlightPitch;
       s.flightEntryPitch=openFlightPitch;
@@ -1188,6 +1194,7 @@ function simulate(stepSize) {
       const activeTime=Math.min(dt,s.tick-s.takeoffTime);
       const extra=(s.timing-s.appliedTiming)*(-Math.expm1(-activeTime/.036));
       addTakeoffImpulse(playerTakeoffImpulse*extra*(careerAttempt?.impulse??1));
+      s.vz+=.88*(s.takeoffSide??0)*extra;
       s.appliedTiming+=extra;
     } else if(s.takeoffX===undefined&&s.tick-s.lipTime>=lateTakeoffWindow&&$('takeoff-result').hidden) showTakeoff();
     const up=heldSteering('up'),lower=heldSteering('down');
@@ -1234,12 +1241,13 @@ function simulate(stepSize) {
     const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*mix(1,1.36,preparing);
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
-    s.vz+=(s.windSide-s.vz)*.48*dt;
+    const crosswind=s.windSide*(1+.12*Math.sin(age*3.1)+.07*Math.sin(age*6.4));
+    s.vz+=(crosswind*1.27-s.vz)*.58*dt;
     const previousX=s.x,previousZ=s.z,previousGap=s.y-terrain(s.x);
     s.x+=s.vx*dt;
     s.y+=s.vy*dt;
     s.z+=s.vz*dt;
-    s.yaw=Math.atan2(s.vz,s.vx)*.38;
+    s.yaw=Math.atan2(s.vz,s.vx)*.73;
     s.v=Math.hypot(s.vx,s.vy,s.vz);
     const clearance=s.y-terrain(s.x);
     s.maxClearance=Math.max(s.maxClearance,clearance);
@@ -2450,8 +2458,7 @@ function captureCareerClip(jump) {
   return {jump,summary,recording:{...recording,frames:compact}};
 }
 const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown','inrunLean'];
-function replayFrame(time) {
-  const frames=recording.frames;
+function replayFrame(time,frames=recording.frames) {
   let low=0,high=frames.length-1;
   while(high-low>1) {
     const middle=(low+high)>>1;
@@ -2528,12 +2535,56 @@ function openReplay(record=false,returnToTable=false) {
   $(record?'replay-close':'replay-toggle').focus?.();
   return true;
 }
+function startOnlineLive(room,profile,sameHill) {
+  const previousHill=onlineLive?.previousHill??activeHill;
+  enableFlightAudio();
+  if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
+  const appearance=normalizeAthlete(profile);
+  onlineLive={previousHill,appearance,frames:[],time:null,actor:{
+    ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance
+  }};
+  $('intro').hidden=true;
+  $('online-live-name').textContent='Na żywo · '+appearance.name;
+  $('online-live-phase').textContent='Czekamy na start zawodnika…';
+  $('online-live-panel').hidden=false;
+  cameraReset=true;
+}
+function addOnlineLiveFrames(frames) {
+  if(!onlineLive) return;
+  const {appearance}=onlineLive,buffer=onlineLive.frames;
+  const last=buffer.at(-1)?.tick??-1;
+  for(const frame of frames) {
+    if(frame.tick<=last) continue;
+    const actor={...frame,appearance,windSide:frame.windSide??0,wind:frame.wind??0,landingTime:frame.landingTime??null};
+    if(actor.state==='outrun') actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
+    buffer.push(actor);
+  }
+  if(buffer.length>72) buffer.splice(0,buffer.length-72);
+  if(buffer.length&&onlineLive.time===null) onlineLive.time=Math.max(buffer[0].tick,buffer.at(-1).tick-.8);
+}
+function advanceOnlineLive(elapsed) {
+  const {frames,time}=onlineLive;
+  if(time===null||!frames.length) return;
+  const end=frames.at(-1).tick;
+  onlineLive.time=clamp(time+elapsed*(end-time>1.3?1.12:1),frames[0].tick,end);
+  const actor=replayFrame(onlineLive.time,frames);
+  onlineLive.actor=actor;
+  const label={inrun:'Rozbieg',flight:'Lot',outrun:actor.landing??'Odjazd'}[actor.state];
+  const phase=`${label} · ${actor.distance?num(actor.distance)+' m':Math.round(actor.v*3.6)+' km/h'}`;
+  if($('online-live-phase').textContent!==phase) $('online-live-phase').textContent=phase;
+}
+function endOnlineLive() {
+  const {previousHill}=onlineLive;
+  onlineLive=null;
+  $('online-live-panel').hidden=true;
+  useHill(previousHill,false);
+}
 function startOnlineReplay(room,profile,result,{summary,frames}) {
   onlineReview={hill:activeHill};
-  useHill(room.hill,false,room.wind);
+  useHill(room.hill,false,room.wind,room.sideWind);
   const lastFlight=frames.findLast(frame=>frame.state==='flight');
   const contact=frames.find(frame=>frame.state==='outrun');
-  const skiState={flightStart:summary.flightStart,outStart:summary.outStart,wind:room.wind,windSide:0,
+  const skiState={flightStart:summary.flightStart,outStart:summary.outStart,wind:room.wind,windSide:room.sideWind??0,
     lipTime:summary.flightStart,takeoffAngle:summary.takeoffAngle,landing:result.landing,distance:result.distance,
     landingImpact:summary.landingImpact,landingQuality:summary.landingQuality,touchdownAngle:summary.touchdownAngle,
     touchdownX:contact.x,touchdownZ:contact.z,touchdownYaw:contact.yaw,touchdownSpeed:contact.v,touchdownVZ:lastFlight.vz,
@@ -2730,7 +2781,7 @@ function flightArcPosition(skis,view,span) {
 }
 function renderFlightArc(actor,skis,view,elapsed) {
   const inrun=actor.state==='inrun';
-  const span=clamp(width*.18,92,144);
+  const span=clamp(width*.18,92,144)*(inrun?1.5:1);
   const anchor=inrun?null:flightArcPosition(skis,view,span);
   if(!inrun&&!anchor) {hideFlightArc();return;}
   const arc=$('flight-arc');
@@ -4803,13 +4854,17 @@ function skiDeflection(actor) {
     const lipAge=actor.tick-releaseAt;
     const pressAge=Math.min(actor.tick,releaseAt)-(actor.extensionTime??Infinity);
     const effort=(actor.firstExtensionPower||0)*smooth(0,.032,pressAge);
-    const load=(.020+.011*effort)*smooth(-.17,0,lipAge);
+    const load=(.036+.039*effort)*smooth(-.19,0,lipAge);
     if(actor.state==='inrun'||lipAge<=0) return [load,load*.54];
     // Free vibration decays after release. The tail leaves the table after the binding.
     const tailDelay=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
-    const rebound=time=>Math.exp(-14*time)*(Math.cos(43*time)+14/43*Math.sin(43*time));
-    const settled=1-smooth(.21,.36,lipAge);
-    return [load*rebound(lipAge)*settled,load*.54*rebound(Math.max(0,lipAge-tailDelay))*settled];
+    const rebound=time=>Math.exp(-9*time)*(Math.cos(34*time)+9/34*Math.sin(34*time));
+    const settled=1-smooth(.28,.50,lipAge);
+    // Air pressure keeps a small bend after the release vibration has settled.
+    const airLoad=smooth(.08,.38,lipAge)*clamp((actor.v??actor.takeoffSpeed??0)/26,0,1.3)**2;
+    const flutter=Math.sin(lipAge*19)*.0035*clamp(Math.abs(actor.windSide??0)*.62,0,1);
+    return [load*rebound(lipAge)*settled+airLoad*(.016+flutter),
+      load*.54*rebound(Math.max(0,lipAge-tailDelay))*settled+airLoad*(.008-flutter*.55)];
   }
   if(actor.state==='outrun'&&actor.landing!=='Upadek') {
     const age=actor.tick-actor.outStart;
@@ -5703,14 +5758,14 @@ function render(elapsed,blend=1,visualTime=0) {
   const actor=outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
     appearance:athletePreview.stockSkis&&!draftOutfit.customSkiPaint?{...draftOutfit,skis:athletePreview.stockSkis}:draftOutfit,
     x:previewX,y:terrain(previewX)+(athletePreview.phase==='flight'?.86:0),z:0,yaw:0}:
-    ceremony?podiumActor(ceremony.medallists[0],0):cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
+    ceremony?podiumActor(ceremony.medallists[0],0):onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
     ...s,x:mix(s.previous.x,s.x,blend),y:mix(s.previous.y,s.y,blend),z:mix(s.previous.z,s.z,blend),
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
     vx:mix(s.previous.vx,s.vx,blend),vy:mix(s.previous.vy,s.vy,blend),
     wind:mix(s.previous.wind,s.wind,blend),windSide:mix(s.previous.windSide,s.windSide,blend),
     pitch:mix(s.previous.pitch,s.pitch,blend),inrunLean:mix(s.previous.inrunLean??0,s.inrunLean??0,blend),
     skiPitch:s.skiPitch===undefined?undefined:mix(s.previous.skiPitch??s.takeoffAngle,s.skiPitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
-  }:s);
+  }:s));
   const panorama=menuPanorama();
   const recordReplay=!!replay?.clips;
   const view=panorama?2:cameraSettings.view;
@@ -5773,7 +5828,7 @@ function render(elapsed,blend=1,visualTime=0) {
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
   const rig=gpu?.usesRig?{}:null;
-  const balanceActive=!replay&&!cpuShow&&!ceremony&&!$('panel').open;
+  const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
@@ -6105,7 +6160,7 @@ stage?.addEventListener('mousedown',e=>{
   if(s.state==='waiting'&&e.button===0) {action('telemark',e.timeStamp);return;}
   if(!controls.mouse||(e.button!==0&&e.button!==2)) return;
   const both=(e.buttons&3)===3;
-  if(s.state==='inrun'||s.state==='flight') action(both?'both':'telemark',e.timeStamp,'mouse');
+  if(s.state==='inrun'||s.state==='flight') action(both?'both':'telemark',e.timeStamp,'mouse',both?0:e.button===0?-1:1);
 });
 function zoomCameraWithWheel(e,fromPreview=false) {
   if(e.ctrlKey||e.metaKey||!e.deltaY) return;
@@ -6429,7 +6484,7 @@ function recordsPanel() {
 }
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
-function useHill(hill,savePreference=true,wind) {
+function useHill(hill,savePreference=true,wind,sideWind) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   if(changed) {
     prepareHill(hill);
@@ -6437,7 +6492,7 @@ function useHill(hill,savePreference=true,wind) {
     else if(gpu) {dropRenderer();legacyRenderer();}
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
-  init(wind);
+  init(wind,sideWind);
   if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
@@ -6873,6 +6928,9 @@ function frame(time) {
     }
     if(!cpuShow.summary&&before<cpuShow.duration&&cpuShow.time>=cpuShow.duration) continueOrderedRound();
     accumulator=0;
+  } else if(onlineLive) {
+    advanceOnlineLive(elapsed);
+    accumulator=0;
   } else if(replay) {
     if(replayMoving) {
       replay.time=Math.min(replay.duration,replay.time+elapsed*replay.rate);
@@ -6894,8 +6952,9 @@ function frame(time) {
     updateHUD();
     followUntil=time+680;
   } else accumulator=0;
+  if(onlineJump) roomGame.sendLive(s,time);
   if(resultsPanelOpen()) return;
-  const playScene=!$('panel').open&&(ceremonyMoving||replayMoving||cpuShow&&!cpuShow.summary||
+  const playScene=!$('panel').open&&(onlineLive||ceremonyMoving||replayMoving||cpuShow&&!cpuShow.summary||
     s.state==='inrun'||s.state==='flight'||s.state==='outrun');
   if(cameraSettings.adaptive&&gpu?.usesRig&&playScene) {
     if(renderScale.observe(previousTime?time-previousTime:0)) {
@@ -6904,7 +6963,7 @@ function frame(time) {
   } else renderScale.pause();
   const backgroundMotion=!replay&&gpu?.usesRig&&(s.x>135*hillScale||cameraSettings.view===2);
   const outfitChanged=draftOutfit&&s.state==='ready'&&athletePreview.dirty;
-  if(outfitChanged||cameraReset||s.camReset||((ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
+  if(outfitChanged||cameraReset||s.camReset||((onlineLive||ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
     athletePreview.dirty=false;
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
@@ -6912,7 +6971,7 @@ function frame(time) {
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
   }
-  const shownActor=cpuShow?cpuActor():replay?.actor||s;
+  const shownActor=onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||s);
   if(cpuShow) showSpeed(shownActor);
   updateWind(shownActor);
   updateFlightAudio(shownActor,(!$('panel').open&&!document.hidden)&&(!replay||replayMoving));
@@ -6940,14 +6999,16 @@ roomGame=window.PodmuchMultiplayer?.setup({
   hills:()=>[...starterHills,...savedHills],
   activeHill:()=>activeHill.id,
   onReplay:startOnlineReplay,
+  onLiveStart:startOnlineLive,onLiveFrames:addOnlineLiveFrames,onLiveEnd:endOnlineLive,
   onPodium:openOnlinePodium,
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
     onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,finalField:onlineFinalField(room)};
-    useHill(room.hill,false,room.wind);
+    useHill(room.hill,false,room.wind,room.sideWind);
     start();
   }
 });
+$('online-live-close').addEventListener('click',()=>roomGame?.stopLiveView());
 init();resize();requestAnimationFrame(frame);
 </script>
 </body>

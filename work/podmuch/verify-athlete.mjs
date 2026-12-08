@@ -142,11 +142,13 @@ capturePose('wybicie');
 const atLip=s.lipTime;
 const deflection=(state,offset)=>skiDeflection({...s,state,tick:atLip+offset});
 const [frontLoad,tailLoad]=deflection('flight',0);
-if(frontLoad<.019||frontLoad>.032||tailLoad>=frontLoad) throw Error('Nieprawidłowe ugięcie na progu');
-if(deflection('inrun',-.18)[0]!==0||deflection('inrun',-.08)[0]>=frontLoad) throw Error('Docisk nie narasta do progu');
+if(frontLoad<.036||frontLoad>.077||tailLoad>=frontLoad) throw Error('Nieprawidłowe ugięcie na progu');
+if(deflection('inrun',-.20)[0]!==0||deflection('inrun',-.08)[0]>=frontLoad) throw Error('Docisk nie narasta do progu');
 const [frontRebound,tailRebound]=deflection('flight',.075);
 if(frontRebound>=0||tailRebound<=0) throw Error('Narty nie odciążają się kolejno po wybiciu');
-if(deflection('flight',.4).some(Boolean)) throw Error('Ugięcie nie wygasa w locie');
+const glideBend=deflection('flight',.65);
+if(glideBend[0]<.006||glideBend[0]>=frontLoad*.65||glideBend[1]<=0) throw Error('Brak stabilnego ugięcia pod wpływem nacisku powietrza');
+if(skiDeflection({...s,state:'flight',tick:atLip+.65,v:0}).some(Boolean)) throw Error('Drgania po wybiciu nie zanikły');
 function flyStep() {
   const error=s.pitch-idealFlightPitch;
   down.delete('up');down.delete('down');

@@ -32,6 +32,6 @@ export default {
     if (new URL(request.url).pathname === '/') {
       return new Response('SKOKI 2027 · serwer pokoi', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
-    return roomAPI(d1Rooms(env.DB), { origins: ['https://danielwolf91.github.io'], replays: true })(request);
+    return roomAPI(d1Rooms(env.DB), { origins: ['https://danielwolf91.github.io'], replays: true, live: true })(request);
   }
 };

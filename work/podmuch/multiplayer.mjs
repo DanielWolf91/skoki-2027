@@ -1,4 +1,4 @@
-import { packReplay, unpackReplay } from '../skoki-multiplayer/replay.mjs';
+import { packReplay, unpackReplay, packLiveFrame, unpackLiveFrames } from '../skoki-multiplayer/replay.mjs';
 
 const savedSessionKey='skoki-2027-online-room';
 import { cupStandings, eventComplete, eventStandings, roomCode } from '../skoki-multiplayer/series.mjs';
@@ -6,11 +6,12 @@ const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&l
 const decimal=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('');
 
-export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium}) {
+export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveEnd}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
   let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
   let session=null,shownEvent=null,editingSettings=false;
+  let liveView=null,liveTimer,liveSending=false,liveFrames=[],lastLiveTick=-1,lastLiveSend=0;
   try {session=JSON.parse(localStorage.getItem(savedSessionKey));} catch {}
   const invited=new URL(location.href).searchParams.get('pokoj')?.toUpperCase()??'';
   if(!roomCode.test(session?.code??'')||!/^[a-f0-9]{48}$/.test(session?.token??'')) session=null;
@@ -110,6 +111,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       <div class="settings-buttons"><button type="button" class="primary" id="online-start" hidden>Rozpocznij konkurs</button>
       <button type="button" class="primary" id="online-podium" hidden>Zobacz podium</button>
       <button type="button" id="online-next" hidden>Następny konkurs</button>
+      <button type="button" id="online-watch-live" hidden>Oglądaj na żywo</button>
       <button type="button" class="primary" id="online-jump" hidden>Na belkę</button><button type="button" id="online-skip" hidden>Pomiń trening</button>
       <button type="button" id="online-exit">Wróć do wyboru pokoju</button></div>
       <p id="online-message" class="setting-note" role="status"></p>`,'online');
@@ -128,6 +130,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     $('online-exit').addEventListener('click',()=>entryScreen());
     $('online-start').addEventListener('click',()=>changeRoom('start',{}));
     $('online-jump').addEventListener('click',takeTurn);
+    $('online-watch-live').addEventListener('click',startLiveView);
     $('online-podium').addEventListener('click',()=>{
       const event=shownEvent??room.event;
       if(!eventComplete(room,event)||busy) return;
@@ -221,12 +224,79 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       watching=true;
       panel.close();
       const event=result.event??0;
-      onReplay({...room,hill:room.hills[event],wind:room.winds[event]??room.wind},profile,result,clip);
+      onReplay({...room,hill:room.hills[event],wind:room.winds[event]??room.wind,sideWind:room.sideWinds?.[event]??0},profile,result,clip);
       paintReplayTurn();
     } catch(error) {
       if(watching) {watching=false;roomScreen();}
       showMessage(error.message);
     } finally {busy=false;schedule();}
+  }
+  function watchable() {
+    return room?.live&&room.status==='running'&&room.current&&room.current!==room.you;
+  }
+  function followLive() {
+    const profile=room.players.find(player=>player.id===room.current)?.profile;
+    if(!profile) {stopLiveView();return;}
+    const sameHill=liveView.hill===room.hill.id;
+    liveView.turn=room.turn;
+    liveView.endedAt=null;
+    liveView.hill=room.hill.id;
+    onLiveStart(room,profile,sameHill);
+    void refreshLive(liveView);
+  }
+  function startLiveView() {
+    if(busy||liveView||!watchable()) return;
+    liveView={};
+    panel.close();
+    followLive();
+  }
+  function stopLiveView() {
+    if(!liveView) return;
+    liveView=null;
+    clearTimeout(liveTimer);
+    onLiveEnd();
+    roomScreen();
+  }
+  async function refreshLive(view) {
+    try {
+      const current=await request(`/${session.code}/live?turn=${view.turn}`);
+      if(liveView!==view) return;
+      if(current.turn===view.turn) {
+        if(current.frames.length) onLiveFrames(unpackLiveFrames(current.frames));
+      } else {
+        view.endedAt??=Date.now();
+        if(Date.now()-view.endedAt<850) {
+          liveTimer=setTimeout(()=>void refreshLive(view),460);
+          return;
+        }
+        const updated=await request(`/${session.code}`);
+        if(liveView!==view) return;
+        room=updated;
+        if(!watchable()) {stopLiveView();return;}
+        followLive();
+        return;
+      }
+    } catch(error) {
+      if(liveView!==view) return;
+      if([401,404,405].includes(error.status)) {stopLiveView();showMessage(error.message);return;}
+    }
+    if(liveView===view) liveTimer=setTimeout(()=>void refreshLive(view),520);
+  }
+  function sendLive(actor,time) {
+    if(!jump||!room?.live) return;
+    if(actor.tick-lastLiveTick>=.08||liveFrames.length===0&&lastLiveTick<0) {
+      const frame=packLiveFrame(actor);
+      if(!frame) return;
+      lastLiveTick=actor.tick;
+      liveFrames.push(frame);
+      if(liveFrames.length>12) liveFrames.shift();
+    }
+    if(liveSending||time-lastLiveSend<500||!liveFrames.length) return;
+    const frames=liveFrames;
+    liveFrames=[];
+    lastLiveSend=time;
+    liveSending=true;
+    void request(`/${session.code}/live`,session.token,{...jump,frames}).catch(()=>{}).finally(()=>{liveSending=false;});
   }
   function paintRoom() {
     if(!isOpen()||!$('online-standings')) return;
@@ -269,6 +339,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
     start.disabled=room.players.length<2||editingSettings;
     if(save) save.disabled=!editingSettings;
     button.hidden=!canJump();
+    $('online-watch-live').hidden=!watchable();
     const current=room.players.find(row=>row.id===room.current)?.profile.name;
     const ahead=room.order.indexOf(room.you)-room.index;
     const series=room.round===0?'Trening':`Seria ${room.round}/2`;
@@ -290,6 +361,9 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       room=await request(`/${session.code}/${action}`,session.token,data);
       if(action==='claim') {
         jump=data;
+        liveFrames=[];
+        lastLiveTick=-1;
+        lastLiveSend=0;
         nextClaim=null;
         watching=false;
         clearTimeout(timer);
@@ -374,6 +448,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
   document.getElementById('menu-online').addEventListener('click',()=>{void open();updateTimer();});
   if(roomCode.test(invited)) {void open(invited);updateTimer();}
   return {
+    sendLive,stopLiveView,
     finish(result,summary,frames) {
       if(!jump) return;
       const replay=room.replays?packReplay(summary,frames):null;

@@ -55,3 +55,27 @@ export function unpackReplay(clip) {
     landingStyle:row.at(-1)?'both':'telemark'}));
   return {summary,frames};
 }
+
+const liveFields=[...frameFields,'flightStart','outStart','takeoffAngle','takeoffSpeed','wind','windSide',
+  'inrunLean','landingImpact','landingQuality','touchdownAngle','distance'];
+const liveFlightStart=liveFields.indexOf('flightStart')+1,liveOutStart=liveFields.indexOf('outStart')+1;
+const landingNames=['Telemark','Lądowanie obunóż','Podparcie','Upadek'];
+export function packLiveFrame(actor) {
+  const phase=phases.indexOf(actor.state);
+  if(phase<0) return null;
+  return [phase,...liveFields.map(key=>rounded(actor[key])),landingNames.indexOf(actor.landing),
+    Number(actor.landingStyle==='both')];
+}
+export function validLiveFrames(rows) {
+  return Array.isArray(rows)&&rows.length>0&&rows.length<=12&&rows.every((row,index)=>
+    Array.isArray(row)&&row.length===liveFields.length+3&&phases[row[0]]&&
+    row.slice(1,11).every(validNumber)&&row[1]>=0&&(!index||row[1]>rows[index-1][1])&&
+    row.slice(11,-2).every(value=>value===null||validNumber(value))&&
+    (row[0]===0||validNumber(row[liveFlightStart])&&row[liveFlightStart]<=row[1])&&
+    (row[0]!==2||validNumber(row[liveOutStart])&&row[liveOutStart]<=row[1])&&
+    [-1,0,1,2,3].includes(row.at(-2))&&[0,1].includes(row.at(-1)));
+}
+export function unpackLiveFrames(rows) {
+  return rows.map(row=>({...readFields(row.slice(1,-2),liveFields),state:phases[row[0]],
+    landing:landingNames[row.at(-2)],landingStyle:row.at(-1)?'both':'telemark'}));
+}

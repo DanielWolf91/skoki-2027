@@ -1,4 +1,4 @@
-import { maxReplayBytes, validReplay } from './replay.mjs';
+import { maxReplayBytes, validReplay, validLiveFrames } from './replay.mjs';
 
 import { roomCode } from './series.mjs';
 const playerToken = /^[a-f0-9]{48}$/;
@@ -69,6 +69,7 @@ const roomHills = room => room.hills??[room.hill];
 const currentAttempt = room => ({turn:turnNumber(room),event:eventIndex(room),round:room.round,player:currentPlayer(room)});
 function advance(room, when) {
   room.claim=null;
+  delete room.liveFrames;
   room.index++;
   if(room.index===room.order.length) {
     if(room.round===2) {
@@ -95,18 +96,18 @@ function expireTurns(room, now) {
   return room.results.length!==count;
 }
 const expiredRoom=(room,time)=>Number.isFinite(room.updatedAt)&&time-room.updatedAt>=roomLifetime;
-function roomView(room,player,replays=false) {
-  return {code:room.code,hill:room.hill,wind:room.wind,host:room.host,you:player.id,status:room.status,
-    hills:roomHills(room),event:eventIndex(room),winds:room.winds??[room.wind],training:!!room.training,
+function roomView(room,player,replays=false,live=false) {
+  return {code:room.code,hill:room.hill,wind:room.wind,sideWind:room.sideWind??0,host:room.host,you:player.id,status:room.status,
+    hills:roomHills(room),event:eventIndex(room),winds:room.winds??[room.wind],sideWinds:room.sideWinds??[0],training:!!room.training,
     players:room.players.map(({id,profile})=>({id,profile})),round:room.round,order:room.order,
     index:room.index,current:currentPlayer(room),turn:turnNumber(room),deadline:room.deadline,
-    claimed:Boolean(room.claim),replays,results:room.results.map(({replay,...result})=>replay?{...result,hasReplay:true}:result)};
+    claimed:Boolean(room.claim),replays,live,results:room.results.map(({replay,...result})=>replay?{...result,hasReplay:true}:result)};
 }
 function makePlayer(profile,hash) {
   return {id:randomHex(8),hash,profile:readProfile(profile)};
 }
 
-export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
+export function roomAPI(store,{now=Date.now,origins=[],replays=false,live=false}={}) {
   return async request=>{
     const origin=request.headers.get('Origin');
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
@@ -145,10 +146,10 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
           const code=String(candidate%10_000).padStart(4,'0'),time=now();
           const saved=await store.read(code);
           if(saved&&!expiredRoom(saved.room,time)) continue;
-          const wind=randomWind();
-          const room={...setup,code,id:randomHex(12),wind,winds:[wind],event:0,updatedAt:time,host:host.id,status:'lobby',
+          const wind=randomWind(),sideWind=randomWind();
+          const room={...setup,code,id:randomHex(12),wind,winds:[wind],sideWind,sideWinds:[sideWind],event:0,updatedAt:time,host:host.id,status:'lobby',
             players:[host],round:1,index:0,order:[],results:[],claim:null,deadline:null};
-          if(await store.write(room,saved?.version??null)) return reply(roomView(room,host,replays),201);
+          if(await store.write(room,saved?.version??null)) return reply(roomView(room,host,replays,live),201);
         }
         fail(503,'Spróbuj utworzyć pokój jeszcze raz.');
       }
@@ -162,7 +163,7 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
         let recording;
         let player=room.players.find(row=>row.hash===hash);
         if(isPost&&action==='join') {
-          if(player) return reply(roomView(room,player,replays));
+          if(player) return reply(roomView(room,player,replays,live));
           if(room.status!=='lobby'||room.players.length>=maxPlayers) fail(409,'Pokój jest pełny albo konkurs już trwa.');
           player=makePlayer(data.profile,hash);
           room.players.push(player);
@@ -175,8 +176,13 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
             if(!replay) fail(404,'Powtórka tego skoku jest niedostępna.');
             return reply(replay);
           }
+          if(!isPost&&action==='live'&&live) {
+            const attempt=currentAttempt(room);
+            const frames=attempt.turn===Number(url.searchParams.get('turn'))?room.liveFrames??[]:[];
+            return reply({...attempt,frames});
+          }
           if(!isPost&&!action) {
-            if(!expired||await store.write(room,version)) return reply(roomView(room,player,replays));
+            if(!expired||await store.write(room,version)) return reply(roomView(room,player,replays,live));
             continue;
           }
           if(!isPost) fail(405,'Niedozwolona metoda.');
@@ -186,7 +192,7 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
               if(room.status!=='lobby') fail(409,'Ustawienia są zablokowane po rozpoczęciu zawodów.');
               configureRoom(room,data);
             } else if(action==='start') {
-              if(room.status!=='lobby') return reply(roomView(room,player,replays));
+              if(room.status!=='lobby') return reply(roomView(room,player,replays,live));
               if(room.players.length<2) fail(409,'Poczekaj na drugiego zawodnika.');
               beginEvent(room,time);
             } else {
@@ -195,23 +201,36 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
               room.hill=room.hills[room.event];
               room.wind=randomWind();
               room.winds.push(room.wind);
+              room.sideWinds??=Array(room.event).fill(0);
+              room.sideWind=randomWind();
+              room.sideWinds.push(room.sideWind);
               beginEvent(room,time);
             }
           } else if(action==='skip') {
-            if(room.results.some(row=>row.turn===data.turn&&row.player===player.id&&row.skipped)) return reply(roomView(room,player,replays));
+            if(room.results.some(row=>row.turn===data.turn&&row.player===player.id&&row.skipped)) return reply(roomView(room,player,replays,live));
             if(room.round!==0||currentPlayer(room)!==player.id||turnNumber(room)!==data.turn||room.claim) {
               fail(409,'Trening można pominąć przed własnym skokiem.');
             }
             room.results.push({...currentAttempt(room),missed:true,skipped:true});
             advance(room,time);
+          } else if(action==='live'&&live) {
+            if(currentPlayer(room)!==player.id||turnNumber(room)!==data.turn||
+              !room.claim||room.claim!==data.claim) fail(409,'Kolej tego zawodnika już minęła.');
+            if(!validLiveFrames(data.frames)) fail(400,'Nieprawidłowe ujęcie skoku.');
+            const previous=room.liveFrames??[],last=previous.at(-1)?.[1]??-1;
+            const frames=data.frames.filter(row=>row[1]>last);
+            if(!frames.length) return reply({ok:true});
+            room.liveFrames=[...previous,...frames].slice(-54);
+            if(await store.write(room,version)) return reply({ok:true});
+            continue;
           } else if(action==='claim'||action==='result') {
             if(!claimToken.test(data.claim??'')) fail(400,'Nieprawidłowy zapis podejścia.');
             if(action==='result'&&room.results.some(row=>row.turn===data.turn&&row.player===player.id&&!row.missed)) {
-              return reply(roomView(room,player,replays));
+              return reply(roomView(room,player,replays,live));
             }
             if(currentPlayer(room)!==player.id||turnNumber(room)!==data.turn) fail(409,'Kolej tego zawodnika już minęła.');
             if(action==='claim') {
-              if(room.claim===data.claim) return reply(roomView(room,player,replays));
+              if(room.claim===data.claim) return reply(roomView(room,player,replays,live));
               if(room.claim) fail(409,'Ten skok został już rozpoczęty.');
               room.claim=data.claim;
             } else {
@@ -233,7 +252,7 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false}={}) {
           }
         }
         room.updatedAt=time;
-        if(await store.write(room,version,recording)) return reply(roomView(room,player,replays));
+        if(await store.write(room,version,recording)) return reply(roomView(room,player,replays,live));
       }
       fail(503,'Pokój właśnie się aktualizuje. Spróbuj ponownie.');
     } catch (error) {

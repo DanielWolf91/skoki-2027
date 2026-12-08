@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from './sites-worker.mjs';
 import { cupStandings,eventStandings } from './series.mjs';
-import { packReplay, unpackReplay } from './replay.mjs';
+import { packReplay, unpackReplay, packLiveFrame } from './replay.mjs';
 
 const db = new DatabaseSync(':memory:');
 for(const file of ['0000_rooms','0001_room_replays']) db.exec(readFileSync(new URL('./drizzle/'+file+'.sql',import.meta.url),'utf8'));
@@ -66,8 +66,26 @@ const replay=packReplay(summary,[
 assert(replay);
 assert.equal(unpackReplay(replay).frames[1].state,'flight');
 assert.equal(unpackReplay({...replay,f:[...replay.f].reverse()}),null);
+assert.equal(started.live,true);
+assert(Number.isFinite(started.sideWind));
+const livePath=path+'/live';
+const frames=[
+  packLiveFrame({...baseFrame,tick:2.9,state:'inrun'}),
+  packLiveFrame({...baseFrame,tick:3.1,flightStart:3,state:'flight'})
+];
+await call(livePath,2,{...claim,frames},409);
+await call(livePath,1,{...claim,frames:frames.toReversed()},400);
+await call(livePath,1,{...claim,frames});
+await call(livePath,1,{...claim,frames});
+const live=await call(livePath+'?turn=1',2);
+assert.deepEqual(live.frames,frames);
+assert.equal(live.player,host.you);
+assert.equal(live.claim,undefined);
+await call(livePath+'?turn=1',4,undefined,401);
 await call(path + '/result', 1, { ...claim, result: { distance: 129, points: 131, landing: 'Telemark' }, replay });
 const room=await call(path, 2);
+assert.deepEqual((await call(livePath+'?turn=1',2)).frames,[]);
+await call(livePath,1,{...claim,frames},409);
 assert.equal(room.results[0].distance,129);
 assert.equal(room.results[0].hasReplay,true);
 assert.equal(room.results[0].replay,undefined);
