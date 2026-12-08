@@ -299,7 +299,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     <p id="takeoff-result" aria-live="polite" hidden></p>
   </section>
   <div class="record-notice" role="status" aria-atomic="true">
-    <div class="record-notice-card" id="record-notice" hidden><strong>Nowy rekord skoczni!</strong><span id="record-notice-distance"></span></div>
+    <div class="record-notice-card" id="record-notice" hidden><strong id="record-notice-title">Nowy rekord skoczni!</strong><span id="record-notice-distance"></span></div>
   </div>
   <section class="broadcast-start" id="broadcast-start" aria-label="Informacje przed startem" hidden>
     <div class="tv-id"><div class="tv-name"><span class="flag" id="start-flag" aria-hidden="true"></span><small id="start-country"></small><strong id="start-athlete"></strong></div><p id="start-hill"></p><p class="tv-final-leader" id="start-final-leader" hidden></p></div>
@@ -1265,7 +1265,7 @@ function simulate(stepSize) {
       s.landingQuality=landing.quality;
       s.landing=landing.outcome;
       const fall=s.landing==='Upadek';
-      s.crowdRecord=isHillRecord(s);
+      s.crowdRecord=isHillRecord(s)||isCareerHillRecord(s);
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.flightLength=age;
       s.touchdownPose=airPose({...s,tick:contactTime,landCountdown:0},recording?.athlete?.technique);
@@ -1322,6 +1322,9 @@ function jumpScoreDescription(actor,official) {
 function isHillRecord(actor) {
   return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
 }
+function isCareerHillRecord(actor) {
+  return actor.landing!=='Upadek'&&actor.distance>(careerAttempt?.hillBest?.()??Infinity);
+}
 function celebratesLanding(actor) {
   return actor.landing!=='Upadek'&&(actor.crowdRecord||actor.distance>=activeHill.hs);
 }
@@ -1362,7 +1365,7 @@ function finish() {
     $('menu-hill-record').textContent=`Rekord ${num(best)} m`;
     updateRecordLine();
   }
-  $('landing').textContent=isBest?`${s.landing} · rekord osobisty`:s.landing;
+  $('landing').textContent=isBest||s.crowdRecord?`${s.landing} · rekord osobisty`:s.landing;
   $('distance').textContent=`${num(s.distance)} m`;
   $('points').textContent=num(s.points);
   $('result-speed').textContent=takeoffSpeedLabel(s.takeoffSpeed);
@@ -2799,6 +2802,7 @@ function clearRecordNotice() {
 }
 function showRecordNotice(actor) {
   clearRecordNotice();
+  $('record-notice-title').textContent=careerAttempt?'Nowy rekord kariery na skoczni!':'Nowy rekord skoczni!';
   $('record-notice-distance').textContent=`${num(actor.distance)} m · ${activeHill.name}`;
   $('record-notice').hidden=false;
   recordNoticeTimer=setTimeout(()=>{

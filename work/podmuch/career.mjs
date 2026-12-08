@@ -1079,6 +1079,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     inAttempt=true;
     closePanel();
     startAttempt({...config,
+      hillBest:pending.kind==='contest'?()=>state.mediaBests[race.hill]??0:null,
       onResult(jump,result,checkpoint,clip) {
         if(raw!==expectedRaw||state?.pending?.id!==id) return 'stale';
         if(!store(next=>{
