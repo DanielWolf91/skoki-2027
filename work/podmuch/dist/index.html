@@ -343,6 +343,30 @@ dialog[data-kind="round-preview"] #panel-close{margin:0}
   .jump-results{gap:8px}
   .jump-results #result,.jump-results #result-standings{max-height:calc(100dvh - 88px)}
 }
+.phone-result-tabs,.phone-result-content,.phone-result-more{display:none}
+.jump-results[data-phone-result]{display:block;max-width:520px;margin-inline:auto}
+.jump-results[data-phone-result]>#result{display:flex;flex-direction:column;grid-row:auto;
+  max-height:calc(100dvh - var(--controls-bottom,42px) - 12px);overflow:hidden}
+[data-phone-result] #result>*:not(.phone-result-content){flex:none}
+[data-phone-result] .phone-result-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px 8px}
+[data-phone-result] .phone-result-tabs button{min-height:44px;padding:5px 6px;font-size:.78rem;
+  color:#153c42;background:#dceee9;border-color:#bed8d1}
+[data-phone-result] .phone-result-tabs button[aria-pressed=true]{color:#fff;background:#0b4c54}
+[data-phone-result] .phone-result-content{display:block;min-height:0;overflow:auto;overscroll-behavior:contain}
+[data-phone-result] .phone-result-content #result-standings{position:static;transform:none;width:auto;max-height:none;
+  overflow:visible;contain:none;border-radius:0;box-shadow:none}
+[data-phone-result] [data-result-tab="judges"] #result-standings,
+[data-phone-result] [data-result-tab="standings"] :is(#result-judges,#result-details){display:none}
+[data-phone-result] .tv-result-actions{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;padding:6px 8px}
+[data-phone-result] .tv-result-actions #career-save-status{grid-column:1/-1}
+[data-phone-result] .tv-result-actions #again{grid-column:3;order:3;white-space:normal}
+[data-phone-result] .phone-result-more{display:block;position:relative;grid-column:1;order:1}
+[data-phone-result] #watch-replay{grid-column:2;order:2}
+[data-phone-result] .phone-result-more summary{display:flex;align-items:center;min-height:44px;padding:4px 8px;
+  border-radius:8px;background:#dceee9;cursor:pointer;font-size:.75rem;font-weight:750}
+[data-phone-result] .phone-result-menu{position:absolute;z-index:3;bottom:calc(100% + 4px);left:0;display:grid;gap:4px;
+  max-height:44dvh;overflow:auto;padding:5px;border:1px solid #bed8d1;border-radius:8px;background:#eefaf7;box-shadow:0 6px 16px #08273240}
+[data-phone-result] .phone-result-menu button{min-height:44px}
 .tv-final-result{padding:7px 13px;background:#d3f2ea;color:#083e46;font-size:.81rem;font-weight:750;line-height:1.35}
 #result-speed{white-space:nowrap;font-size:clamp(.75rem,4cqi,1.08rem)}
 @container(max-width:260px){
@@ -476,13 +500,18 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
         <div class="tv-total" id="result-place-tile" hidden><span>Miejsce</span><strong id="result-place"></strong></div>
         <div class="tv-total"><span>Prędkość na progu</span><strong id="result-speed"></strong></div>
       </div>
-      <div class="tv-judges-compact"><h2>Noty sędziowskie</h2><ul class="tv-judges" id="judges"></ul></div>
+      <div class="tv-judges-compact" id="result-judges"><h2>Noty sędziowskie</h2><ul class="tv-judges" id="judges"></ul></div>
       <div class="tv-final-result" id="final-result" hidden></div>
       <div class="competition-note" id="competition-note" hidden></div>
       <details class="tv-result-details" id="result-details"><summary>Szczegóły punktacji i wybicia</summary>
         <div class="tv-judging"><p class="tv-style">Skrajne noty odrzucone · Styl <b id="style-points"></b></p><p class="tv-components" id="score-breakdown"></p><p id="feedback"></p><p class="tv-style">Wybicie <b id="timing"></b></p></div>
       </details>
-      <div class="tv-result-actions"><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Tabele zawodów</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
+      <div id="phone-result-tabs" class="phone-result-tabs" role="group" aria-label="Dane skoku" hidden>
+        <button type="button" id="phone-result-judges" aria-pressed="true" aria-controls="result-judges result-details">Noty sędziowskie</button>
+        <button type="button" id="phone-result-standings" aria-pressed="false" aria-controls="result-standings">Klasyfikacja</button>
+      </div>
+      <div id="phone-result-content" class="phone-result-content"></div>
+      <div class="tv-result-actions" id="result-actions"><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Tabele zawodów</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button><details class="phone-result-more" id="phone-result-more"><summary>Więcej</summary><div id="phone-result-menu" class="phone-result-menu"></div></details></div>
     </section>
     <aside class="broadcast-result" id="result-standings" aria-label="Klasyfikacja po skoku" tabindex="0" hidden>
       <div class="tv-result-head"><div class="tv-name"><strong>Klasyfikacja</strong></div><span class="tv-result-meta" id="result-standings-round"></span></div>
@@ -986,6 +1015,8 @@ function paintResultStandings(rows,active,round) {
   $('result-place-tile').hidden=!(own?.place>0);
   $('result-place').textContent=own?.place>0?`${own.place}.`:'';
   $('result-standings').hidden=!rows.length;
+  $('phone-result-tabs').hidden=!rows.length;
+  if(!rows.length) selectPhoneResultTab('judges');
   if(!rows.length) return;
   $('result-standings-round').textContent=round;
   const top=rows.slice(0,3);
@@ -1117,6 +1148,9 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('result').hidden=true;
   $('result-place-tile').hidden=true;
   $('result-details').open=false;
+  $('phone-result-more').open=false;
+  $('phone-result-tabs').hidden=true;
+  selectPhoneResultTab('judges');
   $('result-standings').hidden=true;
   $('result-standings-more').open=false;
   $('career-save-status').hidden=true;
@@ -3344,6 +3378,42 @@ document.addEventListener?.('visibilitychange',()=>{
 const canvas=$('scene'), ctx=canvas.getContext('2d',{alpha:false});
 const stage=document.querySelector('.game');
 const touchLayout=window.matchMedia?.('(any-pointer: coarse), (max-width: 650px)');
+const phoneResultLayout=window.matchMedia?.(
+  '(pointer: coarse) and (hover: none) and (orientation: portrait) and (max-width: 540px), '+
+  '(pointer: coarse) and (hover: none) and (orientation: landscape) and (max-height: 540px)');
+function selectPhoneResultTab(tab) {
+  $('result').dataset.resultTab=tab;
+  $('phone-result-judges').setAttribute('aria-pressed',String(tab==='judges'));
+  $('phone-result-standings').setAttribute('aria-pressed',String(tab==='standings'));
+  $('phone-result-content').scrollTop=0;
+}
+let phoneResultActive=false;
+function updatePhoneResultLayout() {
+  const active=Boolean(phoneResultLayout?.matches);
+  if(active===phoneResultActive) return;
+  phoneResultActive=active;
+  const result=$('result'),group=result.parentElement,content=$('phone-result-content');
+  const standings=$('result-standings'),judges=$('result-judges'),details=$('result-details');
+  const actions=$('result-actions'),more=$('phone-result-more');
+  const actionIds=['again','competition-table','show-podium','watch-replay','watch-record-replay','show-venue','return-menu'];
+  group.toggleAttribute('data-phone-result',active);
+  if(active) {
+    content.append(judges,details,standings);
+    $('phone-result-menu').append(...actionIds.filter(id=>id!=='again'&&id!=='watch-replay').map($));
+  } else {
+    $('final-result').before(judges);
+    $('phone-result-tabs').before(details);
+    result.after(standings);
+    more.before(...actionIds.map($));
+  }
+}
+phoneResultLayout?.addEventListener?.('change',updatePhoneResultLayout);
+$('phone-result-judges').addEventListener('click',()=>selectPhoneResultTab('judges'));
+$('phone-result-standings').addEventListener('click',()=>selectPhoneResultTab('standings'));
+$('phone-result-menu').addEventListener('click',event=>{
+  if(event.target.closest('button')) $('phone-result-more').open=false;
+});
+updatePhoneResultLayout();
 let touchDetected=(window.navigator?.maxTouchPoints??0)>0;
 function updateTouchLayout() {
   if(!stage) return;
@@ -6435,7 +6505,8 @@ window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.ctrlKey||e.metaKey) return;
   if(replay&&e.code==='Escape') {closeReplay();return;}
   if(ceremony&&e.code==='Escape') {closePodium();return;}
-  if(e.target?.matches?.('input,select,textarea,[contenteditable]')||e.target?.closest?.('#gate-standings,#result-standings,#result-details')) return;
+  if(e.target?.matches?.('input,select,textarea,[contenteditable]')||
+    e.target?.closest?.('#gate-standings,#result-standings,#result-details,#phone-result-tabs,#phone-result-more')) return;
   if(controlKeys[e.code]){e.preventDefault();down.add(controlKeys[e.code]);}
   if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){
     e.preventDefault();
