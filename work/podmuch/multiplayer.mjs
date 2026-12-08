@@ -453,19 +453,25 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       if(!jump) return;
       const replay=room.replays?packReplay(summary,frames):null;
       const {round,event=0,you}=room;
-      storeSession({...session,pending:{...jump,result,...(replay?{replay}:{})}});
+      const attempt=jump;
+      storeSession({...session,pending:{...attempt,result,...(replay?{replay}:{})}});
       jump=null;
       const standings=state=>{
         const complete=eventComplete(state,event);
         const rows=eventStandings(state,event).filter(row=>row.competed&&
           (complete||row.jumps.some(jump=>jump.round===round&&!jump.missed)));
-        const ranked=rows.map(({id,profile,points},index)=>({
-          bib:id,name:profile?.name,country:profile?.country,points,
-          place:1+(index>0&&rows[index-1].points===points?rows.findIndex(row=>row.points===points):index)
-        }));
-        onStandings(ranked,you,complete);
+        const ranked=rows.map(({id,profile,points,jumps},index)=>{
+          const current=jumps.find(jump=>jump.round===round&&!jump.missed);
+          const local=id===you&&current?.turn===attempt.turn?result:null;
+          return {
+            bib:id,name:profile?.name,country:profile?.country,points,distance:current?.distance,
+            stylePoints:current?.stylePoints??local?.stylePoints,takeoffSpeed:current?.takeoffSpeed??local?.takeoffSpeed,
+            place:1+(index>0&&rows[index-1].points===points?rows.findIndex(row=>row.points===points):index)
+          };
+        });
+        onStandings(ranked,you);
       };
-      if(round>0&&onStandings) standings({...room,results:[...room.results,{...result,player:you,round,event}]});
+      if(round>0&&onStandings) standings({...room,results:[...room.results,{...result,player:you,round,event,turn:attempt.turn}]});
       void flush().then(state=>{
         if(state&&round>0&&onStandings) standings(state);
       }).catch(()=>{});

@@ -40,10 +40,12 @@ function readHill(value) {
   return hill;
 }
 function readResult(value, hill) {
-  const {distance,points,landing}=value??{};
+  const {distance,points,landing,stylePoints,takeoffSpeed}=value??{};
   if(!Number.isFinite(distance)||distance<0||distance>hill.hs*1.6||distance*2%1!==0||
     !Number.isFinite(points)||points<0||points>400||!landings.includes(landing)) fail(400,'Nieprawidłowy wynik skoku.');
-  return {distance,points:Math.round(points*10)/10,landing};
+  return {distance,points:Math.round(points*10)/10,landing,
+    ...(Number.isFinite(stylePoints)&&stylePoints>=0&&stylePoints<=60?{stylePoints:Math.round(stylePoints*2)/2}:{}),
+    ...(Number.isFinite(takeoffSpeed)&&takeoffSpeed>=0&&takeoffSpeed<=50?{takeoffSpeed:Math.round(takeoffSpeed*1000)/1000}:{})};
 }
 function configureRoom(room,data) {
   const values=data.hills??[data.hill];

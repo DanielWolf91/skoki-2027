@@ -273,7 +273,7 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 .tv-judging #feedback{margin:4px 0 0;font-size:.7rem}
 .tv-result-actions{flex-wrap:wrap;justify-content:flex-start;border-top:1px solid #d2e7e1}
 .tv-result-actions #career-save-status:not([hidden]){display:block;flex-basis:100%}
-#result-standings:not([hidden]){display:flex;flex-direction:column;contain:size}
+#result-standings:not([hidden]){display:flex;flex-direction:column;contain:size;container-type:inline-size}
 #result-standings .tv-result-head{flex:none}
 #result-standings .gate-table{font-size:clamp(.75rem,1.25vw,.92rem)}
 #result-standings .gate-table :is(td,th){padding-block:7px}
@@ -281,8 +281,18 @@ dialog[data-kind="round-results"] .competition-table tbody tr:nth-child(even):no
 #result-standings tbody tr:first-child td:last-child{background:none;font-weight:inherit}
 #result-standings tr[data-player]{background:#b8f4e5;color:#08333b;font-weight:850}
 .result-standings-you{white-space:nowrap;font-size:.69rem}
-#result-standings :is(td,th):first-child{width:30px}
-#result-standings :is(td,th):last-child{width:65px;padding-right:14px}
+#result-standings :is(td,th):first-child{width:5%}
+#result-standings :is(td,th):nth-child(n+3){width:14%;text-align:right;white-space:nowrap}
+#result-standings :is(td,th):last-child{padding-right:10px}
+#result-standings .gate-table thead small{display:block;font-weight:600;line-height:1}
+#result-standings .gate-table th[scope="row"]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-column-short{display:none}
+@container(max-width:420px){
+  #result-standings .gate-table :is(td,th){padding-inline:3px}
+  #result-standings :is(td,th):nth-child(n+3){width:14%}
+  .result-column-long{display:none}
+  .result-column-short{display:inline}
+}
 #result-standings-top:has(tbody tr:nth-child(3)){flex:1}
 #result-standings-more{margin-top:auto}
 #result-standings-more summary{padding:7px 14px;border-top:1px solid #d2e7e1;cursor:pointer;font-size:.75rem;font-weight:750}
@@ -442,10 +452,22 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <div class="tv-result-actions"><p id="career-save-status" role="status" hidden></p><button class="primary" id="again"><span id="again-label">Skocz ponownie</span> <kbd>Spacja</kbd></button><button id="competition-table" hidden>Tabele zawodów</button><button id="show-podium" hidden>Podium</button><button id="watch-replay" hidden>Powtórka</button><button id="watch-record-replay" hidden>Powtórka rekordu</button><button id="show-venue">Strefa wyników</button><button id="return-menu">Menu główne</button></div>
     </section>
     <aside class="broadcast-result" id="result-standings" aria-label="Klasyfikacja po skoku" tabindex="0" hidden>
-      <div class="tv-result-head"><div class="tv-name"><strong id="result-standings-title">Po Twoim skoku</strong></div><span class="tv-result-meta" id="result-standings-round"></span></div>
-      <table class="gate-table" id="result-standings-top" aria-label="Czołówka i Twoje miejsce"><thead><tr><th scope="col">M.</th><th scope="col">Zawodnik</th><th scope="col">Pkt</th></tr></thead><tbody id="result-standings-top-rows"></tbody></table>
+      <div class="tv-result-head"><div class="tv-name"><strong>Klasyfikacja</strong></div><span class="tv-result-meta" id="result-standings-round"></span></div>
+      <table class="gate-table" id="result-standings-top" aria-label="Czołówka i Twoje miejsce"><thead><tr>
+        <th scope="col">M.</th><th scope="col">Zawodnik</th>
+        <th scope="col" aria-label="Odległość w metrach"><span class="result-column-long">Odległość</span><span class="result-column-short">Odl.</span><small>m</small></th>
+        <th scope="col" aria-label="Punkty za noty sędziowskie">Noty<small>pkt</small></th>
+        <th scope="col" aria-label="Prędkość na progu w kilometrach na godzinę"><span class="result-column-long">Prędkość</span><span class="result-column-short">Pręd.</span><small>km/h</small></th>
+        <th scope="col" aria-label="Punkty łącznie">Pkt</th>
+      </tr></thead><tbody id="result-standings-top-rows"></tbody></table>
       <details id="result-standings-more"><summary>Pełna klasyfikacja</summary>
-        <table class="gate-table" aria-label="Pełna klasyfikacja po skoku"><thead><tr><th scope="col">M.</th><th scope="col">Zawodnik</th><th scope="col">Pkt</th></tr></thead><tbody id="result-standings-all-rows"></tbody></table>
+        <table class="gate-table" aria-label="Pełna klasyfikacja po skoku"><thead><tr>
+          <th scope="col">M.</th><th scope="col">Zawodnik</th>
+          <th scope="col" aria-label="Odległość w metrach"><span class="result-column-long">Odległość</span><span class="result-column-short">Odl.</span><small>m</small></th>
+          <th scope="col" aria-label="Punkty za noty sędziowskie">Noty<small>pkt</small></th>
+          <th scope="col" aria-label="Prędkość na progu w kilometrach na godzinę"><span class="result-column-long">Prędkość</span><span class="result-column-short">Pręd.</span><small>km/h</small></th>
+          <th scope="col" aria-label="Punkty łącznie">Pkt</th>
+        </tr></thead><tbody id="result-standings-all-rows"></tbody></table>
       </details>
     </aside>
   </div>
@@ -897,7 +919,16 @@ function renderGateRows(id,rows,active) {
       name.append(marker);
     }
     points.textContent=num(row.points);
-    line.append(place,name,points);
+    line.append(place,name);
+    if(active!==undefined) {
+      name.title=row.name??'Zawodnik';
+      for(const value of [row.distance,row.stylePoints,row.takeoffSpeed*3.6]) {
+        const detail=document.createElement('td');
+        detail.textContent=Number.isFinite(value)?num(value):'—';
+        line.append(detail);
+      }
+    }
+    line.append(points);
     body.append(line);
   }
 }
@@ -917,13 +948,12 @@ function paintGateStandings(field) {
   renderGateRows('gate-standings-top-rows',rivals.slice(0,3));
   renderGateRows('gate-standings-all-rows',rivals);
 }
-function paintResultStandings(rows,active,round,complete=false) {
+function paintResultStandings(rows,active,round) {
   const own=rows.find(row=>row.bib===active);
   $('result-place-tile').hidden=!(own?.place>0);
   $('result-place').textContent=own?.place>0?`${own.place}.`:'';
   $('result-standings').hidden=!rows.length;
   if(!rows.length) return;
-  $('result-standings-title').textContent=complete?'Wyniki końcowe':'Po Twoim skoku';
   $('result-standings-round').textContent=round;
   const top=rows.slice(0,3);
   if(own&&!top.includes(own)) top.push(own);
@@ -936,7 +966,14 @@ function paintLocalResultStandings() {
   const {events,index,jumps,stage,active}=competition,event=events[index];
   if(event.team) {
     const teams=event.result??event.teamFirst;
-    paintResultStandings(teams,teams.find(row=>row.human).bib,eventRoundName(),Boolean(event.result));
+    const standings=teams.map(team=>{
+      if(stage==='final'&&team.advanced===false) return team;
+      const {jumps}=team;
+      const sum=field=>jumps.every(jump=>Number.isFinite(jump[field]))?
+        jumps.reduce((total,jump)=>total+jump[field],0):undefined;
+      return {...team,distance:sum('distance'),stylePoints:sum('stylePoints'),takeoffSpeed:sum('takeoffSpeed')/jumps.length};
+    });
+    paintResultStandings(standings,teams.find(row=>row.human).bib,`${eventRoundName()} · średnia prędkość`);
     return;
   }
   const rows=[...jumps.values()];
@@ -945,7 +982,9 @@ function paintLocalResultStandings() {
     stage==='second'?event.dayOne??combinedRoundScores(rows,[event.first]):
     stage==='third'?combinedRoundScores(event.third??rows,[event.first,event.second]):
     event.result??combinedFinalScores(event,rows);
-  paintResultStandings(scores,active.bib,eventRoundName(),stage==='final'&&Boolean(event.result));
+  const standings=stage==='final'&&event.result?scores.map(row=>row.jumps?.length===(event.rounds??2)?row:
+    {...row,distance:undefined,stylePoints:undefined,takeoffSpeed:undefined}):scores;
+  paintResultStandings(standings,active.bib,eventRoundName());
 }
 function targetDistance(actor,hill=activeHill) {
   const target=actor.windTarget;
@@ -1615,9 +1654,9 @@ function finish() {
     $('again-label').textContent='Wróć do pokoju';
     $('return-menu').textContent='Pokój online';
     const actor=s,round=onlineJump.round;
-    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing},s,recording?.frames??[],
-      (rows,active,complete)=>{
-        if(s===actor) paintResultStandings(rows,active,`${round}. seria`,complete);
+    roomGame.finish({distance:s.distance,points:s.points,landing:s.landing,stylePoints:s.stylePoints,takeoffSpeed:s.takeoffSpeed},s,recording?.frames??[],
+      (rows,active)=>{
+        if(s===actor) paintResultStandings(rows,active,`${round}. seria`);
       });
   }
   if(canWalk) {
@@ -1839,7 +1878,7 @@ function simulatedJump(athlete,stage,hill,playerForm=null) {
   const fall=random()<(playerForm?.fall??fallChance);
   const style=Math.round(Math.min(60,fall?27+random()*8:styleBase+8*ability+random()*4+(playerForm?.style??0))*2)/2;
   const takeoffSpeed=referenceInrunSpeed(hill)+gateSpeedDelta+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
-  return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
+  return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,stylePoints:style,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
 }
 function rankScores(rows,offset=0) {
   return [...rows].sort((a,b)=>b.points-a.points||(b.startNumber??b.bib)-(a.startNumber??a.bib)).map((row,i,sorted)=>({
@@ -1915,7 +1954,7 @@ function resolveCompetitionJump(actor) {
   const {stage}=competition;
   const {active,queue,jumps}=competition,bib=active.bib;
   jumps.set(bib,{...active,distance:actor.distance,fall:actor.landing==='Upadek',windPoints:actor.windPoints,
-    points:actor.points,takeoffSpeed:actor.takeoffSpeed});
+    points:actor.points,stylePoints:actor.stylePoints,takeoffSpeed:actor.takeoffSpeed});
   if(usesLiveResults()&&stage!=='trial') {
     if(jumps.size===competition.order.length) return settleCompetitionRound();
     competition.next='round';
@@ -2200,7 +2239,8 @@ function settleCareerTeam(event,actor) {
   const rows=careerTeamScores(event);
   const poland=rows.find(row=>row.human);
   poland.points=tenth(poland.points+actor.points);
-  poland.jumps.push({name:competition.active.name,points:actor.points,distance:actor.distance});
+  poland.jumps.push({name:competition.active.name,points:actor.points,distance:actor.distance,
+    stylePoints:actor.stylePoints,takeoffSpeed:actor.takeoffSpeed});
   const ranked=rankScores(rows);
   const result=ranked.find(row=>row.human);
   if(competition.stage==='first') {
