@@ -6771,7 +6771,7 @@ function showPanel(title,body,kind='info') {
   const wasOpen=$('panel').open;
   if(!wasOpen) panelOpener=document.activeElement;
   $('panel').dataset.kind=kind;
-  $('panel-dismiss').hidden=kind==='round-results';
+  $('panel-dismiss').hidden=kind==='round-results'||kind==='career-story';
   $('panel-close').textContent=kind==='camera'&&s.state==='waiting'?'Wróć na belkę':'Zamknij';
   $('panel-title').textContent=title;
   $('panel-body').innerHTML=body;

@@ -7,7 +7,21 @@ export const newStoryState=()=>({entries:[],nextBlocks:0});
 const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
 const counters={ready:['readiness',100],blocks:['remaining',3],media:['media',100],xp:['xp',1e9]};
 
-const dateKey=state=>[state.season,state.chapter,state.week,state.report?.contest?'po':'przed'].join(':');
+const storyMoment=state=>state.report?.team?'druzyna':state.report?.contest?'po':'przed';
+const dateKey=(state,moment=storyMoment(state))=>[state.season,state.chapter,state.week,moment].join(':');
+const hasDecision=(state,moment)=>state.story.entries.some(entry=>entry.choice>=0&&entry.date===dateKey(state,moment));
+
+export function storyChoiceShortage(state,effects) {
+  if(state.budget+(effects.cash??0)<0) return 'Brakuje środków';
+  if(state.remaining+(effects.blocks??0)<0) return 'Brakuje bloku treningowego';
+  return '';
+}
+
+export function requiredStory(state,race) {
+  if(state.report?.contest&&hasDecision(state,'przed')) return null;
+  if(storyMoment(state)==='przed'&&state.history.length%3!==0) return null;
+  return currentStory(state,race);
+}
 
 function nearContractTarget(state) {
   const {contract}=state,place=state.report?.contest?.place;
@@ -17,10 +31,11 @@ function nearContractTarget(state) {
 
 export function currentStory(state,race) {
   const {entries}=state.story;
-  if(state.pending||entries.some(entry=>entry.date===dateKey(state))) return null;
-  const seen=new Set(entries.map(entry=>entry.id)),result=state.report?.contest;
-  const candidates=careerStories.filter(({id,min,max,gate})=>{
-    if(seen.has(id)||Boolean(result)!==Boolean(gate.post)||
+  if(state.pending||hasDecision(state)) return null;
+  const seen=new Set(entries.filter(entry=>entry.choice>=0).map(entry=>entry.id));
+  const result=state.report?.contest??state.report?.team;
+  const eligible=careerStories.filter(({min,max,gate,options})=>{
+    if(Boolean(result)!==Boolean(gate.post)||
       state.chapter<(gate.min??min)||state.chapter>(gate.max??max)||
       (gate.chapter!==undefined&&gate.chapter!==state.chapter)||
       (gate.week!==undefined&&gate.week!==state.week)||
@@ -29,16 +44,19 @@ export function currentStory(state,race) {
       (gate.podium&&!(result?.place>=1&&result.place<=3))||
       (gate.miss&&!result?.unfinished&&!(result?.place>15))||
       (gate.fall&&state.report?.jump?.landing!=='Upadek')||
-      (gate.nearTarget&&!nearContractTarget(state))) return false;
+      (gate.nearTarget&&!nearContractTarget(state))||
+      !options.some(([,effects])=>!storyChoiceShortage(state,effects))) return false;
     if(!gate.after) return true;
     const [parent,choice]=gate.after;
     return entries.some(entry=>entry.id===parent&&entry.choice===choice&&entry.start<state.history.length);
   });
+  const unseen=eligible.filter(scene=>!seen.has(scene.id));
+  const candidates=unseen.length?unseen:eligible.filter(scene=>scene.gate.reusable&&scene.id!==entries.at(-1)?.id);
   const special=candidates.find(({gate})=>gate.after)??candidates.find(({gate})=>gate.first||gate.priority);
   if(special||!candidates.length) return special??null;
   let hash=0;
   for(const char of state.id) hash=(Math.imul(hash,31)+char.codePointAt(0))>>>0;
-  return candidates[(hash+state.history.length*17+state.season*7+state.week*3)%candidates.length];
+  return candidates[(hash+state.history.length*17+state.season*7+state.week*3+state.teamHistory.length*11)%candidates.length];
 }
 
 export function storyChanges(state,effects,post=false) {
@@ -68,13 +86,13 @@ export function chooseStory(state,race,choiceKey) {
   const scene=currentStory(state,race);
   const [id,index]=choiceKey.split('/');
   const choice=Number(index);
-  if(!scene||scene.id!==id||!Number.isInteger(choice)||choice< -1||choice>=scene.options.length) return false;
-  const effects=choice<0?{}:scene.options[choice][1];
-  if(state.budget+(effects.cash??0)<0||state.remaining+(effects.blocks??0)<0) return false;
+  if(!scene||scene.id!==id||!/^\d+$/.test(index)||!Number.isInteger(choice)||choice>=scene.options.length) return false;
+  const effects=scene.options[choice][1];
+  if(storyChoiceShortage(state,effects)) return false;
   const changes=storyChanges(state,effects,Boolean(scene.gate.post));
   applyChanges(state,changes,scene.title);
   state.story.entries.push({id,choice,date:dateKey(state),start:state.history.length,season:state.season,week:state.week,changes});
-  return choice<0?'Wydarzenie pominięte.':scene.title+' · zapisano decyzję.';
+  return scene.title+' · zapisano decyzję.';
 }
 
 export function settleStories(state,entry) {

@@ -2,7 +2,7 @@ import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,ge
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
-import {newStoryState,storyById,currentStory,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
+import {newStoryState,storyById,currentStory,requiredStory,storyChoiceShortage,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
 import {seasonTable,nationalSelection,canGuestStart,losesWorldCupPlace,canTeamStart} from './career-selection.mjs';
 import {schedules,fullSchedules,latestCalendarVersion,championshipSchedules,championshipEditions,calendarHills,calendarSources} from './career-calendar.mjs';
 import {coachSuggestion,coachMetric,evaluateCoachPlan} from './career-coach.mjs';
@@ -514,8 +514,9 @@ function nextRaceView(s,hillName) {
     </div></div>`:`<div class="career-actions career-race-actions">${primary}${canEnterContest(s)?action('Symuluj konkurs','simulate-contest'):''}
       ${s.guest||guestOpen(s)||teamOpen(s)?action('Zobacz skład i powołania','tab','selection'):''}</div>`}</section>`;
 }
+const availableStory=s=>(s.report?.contest||s.report?.team?requiredStory:currentStory)(s,current(s));
 function planView(s,hillName) {
-  const chapter=chapters[s.chapter],race=current(s),story=currentStory(s,race);
+  const chapter=chapters[s.chapter],story=availableStory(s);
   const report=s.report?.contest,pending=s.pending,staffPending=newStaff(s);
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
   const upcoming=scheduleFor(s).slice(s.week+1,s.week+4);
@@ -550,16 +551,17 @@ function storyEffects(changes={}) {
 }
 const storyGoal=goal=>goal.finish?'Zostań sklasyfikowany w następnym konkursie':`Zajmij miejsce w TOP ${goal.top} w następnym konkursie`;
 
-function storyView(s) {
-  const active=currentStory(s,current(s));
-  const history=s.story.entries.filter(entry=>entry.choice>=0).slice().reverse();
-  const promises=history.filter(entry=>!entry.result&&storyById[entry.id].options[entry.choice][1].goal);
-  const live=active?card(`<span class="career-kicker">${active.theme} · ${active.gate.post?'Po konkursie':'Przed konkursem'}</span>
-    <h3>${active.title}</h3>
-    <blockquote class="career-story-quote"><p>${active.line}</p><cite>${active.speaker}</cite></blockquote>
+function storyScene(s,active) {
+  const art=active.art??(active.theme.match(/sprzęt|serwis/i)?'gear':
+    active.theme.match(/sponsor|media|pras/i)?'media':active.theme.match(/mistrz|turniej|puchar/i)?'crowd':'analysis');
+  return `<section class="career-story-scene" tabindex="-1">
+    <div class="career-story-art" data-art="${art}" aria-hidden="true"></div>
+    <div class="career-story-scene-body"><span class="career-kicker">${active.theme} · ${active.gate.post?'Po konkursie':'Przed konkursem'}</span>
+    <blockquote class="career-story-quote"><p>„${active.line.replace(/^„|”$/g,'')}”</p><cite>${active.speaker}</cite></blockquote>
+    <p class="career-story-fiction">Scena fabularna</p>
     <ol class="career-list career-story-choices">${active.options.map(([label,effects],index)=>{
       const change=storyEffects(storyChanges(s,effects,Boolean(active.gate.post)));
-      const shortage=s.budget+(effects.cash??0)<0?'Brakuje środków':s.remaining+(effects.blocks??0)<0?'Brakuje bloku treningowego':'';
+      const shortage=storyChoiceShortage(s,effects);
       const goal=effects.goal;
       return `<li>${action(label,'story',active.id+'/'+index,{disabled:!!shortage})}
         ${change?`<p>${change}</p>`:''}
@@ -567,7 +569,15 @@ function storyView(s) {
           ${storyEffects(goal.fail)?`Przy niepowodzeniu ${storyEffects(goal.fail)}.`:''}</p>`:''}
         ${shortage?`<p>${shortage}</p>`:''}</li>`;
     }).join('')}</ol>
-    <div class="career-actions">${action('Pomiń wydarzenie','story',active.id+'/-1')}</div>`):
+    </div></section>`;
+}
+
+function storyView(s) {
+  const active=availableStory(s);
+  const history=s.story.entries.filter(entry=>entry.choice>=0).slice().reverse();
+  const promises=history.filter(entry=>!entry.result&&storyById[entry.id].options[entry.choice][1].goal);
+  const live=active?card(`<span class="career-kicker">${active.theme} · ${active.gate.post?'Po konkursie':'Przed konkursem'}</span>
+    <h3>${active.title}</h3><div class="career-actions">${action('Podejmij decyzję','open-story','',{primary:true})}</div>`):
     card(`<h3>Wydarzenia</h3><p>${s.pending?'Dokończ rozpoczętą próbę, aby wrócić do wydarzeń.':
       'Kolejne rozmowy pojawiają się przy następnych startach i po wynikach konkursów.'}</p>`);
   const log=history.length?`<details class="career-card"><summary>Podjęte decyzje · ${history.length}</summary>
@@ -920,7 +930,7 @@ function historyView(s) {
 export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,simulateContest,button,resetButton,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
   let activeSlot='skis',selectedGear=null,activeSkill='rytm',review;
-  let resetOrigin=null,menuControl=button;
+  let resetOrigin=null,menuControl=button,storyAction=null;
   const library=careerVideoLibrary();
   const hillFor=id=>localHills[id]??calendarHills[id]??findHill(id);
   const hillName=id=>escapeHTML(hillFor(id).name)+' · HS'+hillFor(id).hs;
@@ -968,7 +978,17 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       <button data-primary>Rozpocznij karierę</button></form>`;
   }
   let standingsSeason='';
+  function openStory(scene,continuation=null) {
+    storyAction=continuation;
+    openPanel(scene.title,`${notice?`<p class="career-notice" role="status">${escapeHTML(notice)}</p>`:''}${storyScene(state,scene)}`,'career-story');
+    panel.scrollTop=0;
+    body.querySelector('.career-story-scene')?.focus({preventScroll:true});
+  }
   function render(focusCommand) {
+    if(state&&!resetOrigin&&(state.report?.contest||state.report?.team)) {
+      const scene=requiredStory(state,current(state));
+      if(scene) {openStory(scene);return;}
+    }
     const chapter=state&&chapters[state.chapter];
     const resetView=resetOrigin&&state?card(`<h3>Zresetować karierę?</h3>
       <p><strong>${escapeHTML(state.profile.name)}</strong> · sezon ${state.season} · ${chapter.name}</p>
@@ -1129,14 +1149,22 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     render();
     body.querySelector('#career-standings-season')?.focus();
   });
-  body.addEventListener('click',event=>{
-    if(panel.dataset.kind!=='career') return;
-    const control=event.target.closest('button[data-command]');
-    if(!control||control.disabled) return;
-    const {command,value}=control.dataset;
+  function handleCareerCommand(command,value,detail) {
     if(command==='close') {closePanel();return;}
     if(!state) return;
     notice='';
+    if(command==='open-story') {
+      const scene=availableStory(state);
+      if(scene) openStory(scene);
+      return;
+    }
+    if(command==='next'||command==='simulate-contest'||command==='jump'&&value==='contest') {
+      const scene=requiredStory(state,current(state));
+      if(scene) {
+        openStory(scene,command==='next'?null:{command,value});
+        return;
+      }
+    }
     if(command==='ask-reset') {
       resetOrigin='save';
       render('cancel-reset');
@@ -1177,7 +1205,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(page!=='gear'||!Object.hasOwn(gear,value)||gear[value].slot!==activeSlot) return;
       selectedGear=value;
       render();
-      if(event.detail>0&&matchMedia('(max-width:740px)').matches) {
+      if(detail>0&&matchMedia('(max-width:740px)').matches) {
         body.querySelector('.career-gear-stage').scrollIntoView({block:'start'});
       }
       return;
@@ -1186,7 +1214,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(command==='skill-branch'&&skills[value].branch===skills[activeSkill].branch) return;
       activeSkill=value;
       render();
-      if(command==='skill-node'&&event.detail>0&&matchMedia('(max-width:740px)').matches) {
+      if(command==='skill-node'&&detail>0&&matchMedia('(max-width:740px)').matches) {
         body.querySelector('#career-skill-detail').scrollIntoView({block:'nearest'});
       }
       return;
@@ -1248,18 +1276,41 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       if(command==='sponsor') notice='Podpisano kontrakt z '+sponsors[value].name+'.';
     }
     render();
+  }
+  body.addEventListener('click',event=>{
+    const control=event.target.closest('button[data-command]');
+    if(!control||control.disabled) return;
+    const {command,value}=control.dataset;
+    if(panel.dataset.kind==='career-story') {
+      if(command!=='story') return;
+      const continuation=storyAction;
+      if(store(next=>preparation(next,'story',value))) {
+        storyAction=null;
+        if(continuation) handleCareerCommand(continuation.command,continuation.value,0);
+        else render();
+      } else {
+        const scene=state&&availableStory(state);
+        if(scene) openStory(scene,continuation);
+        else render();
+      }
+    } else if(panel.dataset.kind==='career') handleCareerCommand(command,value,event.detail);
   });
   globalThis.addEventListener('storage',event=>{
     if(event.key!==storageKey) return;
-    if(panel.open&&panel.dataset.kind==='career') {
+    if(panel.open&&['career','career-story'].includes(panel.dataset.kind)) {
+      const continuation=storyAction;
+      const wasStory=panel.dataset.kind==='career-story';
       resetOrigin=null;
       refresh();
       notice='Wczytano zapis z innej karty.';
       if(page==='video') loadVideo();
-      render();
+      const scene=wasStory&&state&&availableStory(state);
+      if(scene) openStory(scene,continuation);
+      else render();
     } else if(!inAttempt) refresh();
   });
   panel.addEventListener('cancel',event=>{
+    if(panel.dataset.kind==='career-story') {event.preventDefault();return;}
     if(panel.dataset.kind!=='career'||!resetOrigin) return;
     event.preventDefault();
     cancelReset();

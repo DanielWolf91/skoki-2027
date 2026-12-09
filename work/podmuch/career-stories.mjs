@@ -1,3 +1,5 @@
+import {extraCareerStories} from './career-stories-extra.mjs';
+
 // Each scene has its own dialogue and choices. Gates refer to the current career,
 // so a scene can belong to a phase, a result, or the next episode of a storyline.
 const scene=(id,title,speaker,line,options,gate={})=>({id,title,speaker,line,options,gate});
@@ -333,5 +335,6 @@ export const careerStories=[
     scene('season-photo','Ostatnie zdjęcie sezonu mistrzowskiego','Kierownik reprezentacji','„Zanim wszyscy rozjadą się do klubów, możemy zrobić zdjęcie całego sztabu. To też okazja do zamknięcia sezonu rozmową z kibicami.”',[
       ['Zostań na spotkaniu kończącym sezon',{media:8,xp:1,ready:-9}],['Podziękuj sztabowi i przejdź do regeneracji',{media:3,ready:11}]
     ],{week:3,post:true})
-  ])
+  ]),
+  ...extraCareerStories
 ];

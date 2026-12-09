@@ -17,6 +17,7 @@ const multiplayerCode=esbuild.buildSync({
 }).outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const careerImage=fs.readFileSync(path.join(root,'career-hill.webp')).toString('base64');
 const careerGear=fs.readFileSync(path.join(root,'career-gear-variants.webp')).toString('base64');
+const careerStories=fs.readFileSync(path.join(root,'career-story-scenes.webp')).toString('base64');
 const careerStyle=fs.readFileSync(path.join(root,'career.css'),'utf8');
 const packed=esbuild.buildSync({
   entryPoints:[path.join(root,'render3d.mjs')],
@@ -35,7 +36,7 @@ const mountainRelief=fs.readFileSync(path.join(root,'mountain-relief.bin')).toSt
 const mountainDiffuse=fs.readFileSync(path.join(root,'mountain-diffuse.webp')).toString('base64');
 const recordMusic=fs.readFileSync(path.join(root,'record-music.mp3')).toString('base64');
 const logo=name=>fs.readFileSync(path.join(root,name),'utf8').trim();
-const html=markup.replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n.career-loadout{--career-gear-image:url(data:image/webp;base64,${careerGear})}\n${careerStyle}</style>`)
+const html=markup.replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n.career-loadout{--career-gear-image:url(data:image/webp;base64,${careerGear})}\n.career-story-art{--story-image:url(data:image/webp;base64,${careerStories})}\n${careerStyle}</style>`)
   .replace('<!-- PODMUCH_RECORD_MUSIC -->',()=>`<script id="podmuch-record-music">window.PodmuchRecordMusic="${recordMusic}";</script>`)
   .replace('<!-- PODMUCH_CAREER -->',()=>`<script id="podmuch-career">${careerCode}</script>`)
   .replace('<!-- PODMUCH_MULTIPLAYER -->',()=>`<script id="podmuch-multiplayer">${multiplayerCode}</script>`)

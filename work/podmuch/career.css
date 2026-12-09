@@ -255,6 +255,24 @@
 .career-sponsor-mark{justify-self:start;padding:5px 10px;border-radius:4px;background:var(--sponsor-color);color:white;font-size:.81rem;font-weight:850;letter-spacing:.08em}
 .career-media-summary{margin-block:12px}
 .career-story-layout{display:grid;gap:12px}
+#panel[data-kind="career-story"]{width:min(590px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);
+  padding:0;border-color:#466274;background:#0e2430;color:#f0f7fb;overscroll-behavior:contain}
+#panel[data-kind="career-story"]::backdrop{background:#061219cc;backdrop-filter:blur(4px)}
+#panel[data-kind="career-story"] h2{margin:0;padding:10px 15px;background:#0b4c54;font-size:clamp(1.05rem,3vw,1.35rem)}
+.career-story-scene:focus{outline:none}
+.career-story-art{aspect-ratio:2;background:#214450 var(--story-image) no-repeat;background-size:300% 200%}
+.career-story-art[data-art="media"]{background-position:50% 0}
+.career-story-art[data-art="gear"]{background-position:100% 0}
+.career-story-art[data-art="crowd"]{background-position:0 100%}
+.career-story-art[data-art="travel"]{background-position:50% 100%}
+.career-story-art[data-art="analysis"]{background-position:100% 100%}
+.career-story-scene-body{display:grid;gap:7px;padding:12px 15px 15px}
+.career-story-fiction{font-size:.72rem;color:#adc2cb}
+.career-story-scene .career-story-choices{display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.career-story-scene .career-story-choices li{margin:0;padding:5px 0}
+.career-story-scene .career-story-choices button{width:100%;margin:0;padding:9px 11px;background:#1f4553;border-color:#527786}
+.career-story-scene .career-story-choices button:hover:not(:disabled){background:#285b67}
+.career-story-scene .career-story-choices p{padding:0 5px;color:#c3d7dd;font-size:.81rem}
 .career-story-quote{margin:0;padding:12px 14px;border-left:3px solid #80d7e8;border-radius:4px 9px 9px 4px;background:#102633}
 .career-story-quote p{color:#eef8fc}
 .career-story-quote cite{display:block;margin-top:8px;color:#a8d1df;font-size:.83rem;font-style:normal}
