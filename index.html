@@ -82,6 +82,9 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 @media(max-width:480px){.tv-result-head{flex-wrap:wrap;gap:5px}.tv-result-head .tv-name{width:100%}.tv-result-meta{width:100%;justify-content:space-between;white-space:normal}.tv-id .tv-name small{display:none}}
 .tv-result-actions button{color:#fff}.mode-setup{display:grid;gap:7px;margin-top:12px;font-size:.85rem}.mode-setup select{width:100%;padding:7px;font:inherit;color:var(--text);background:#25434e;border:1px solid var(--line);border-radius:7px}.mode-setup input{accent-color:#78dfa7}.mode-setup p{font-size:.76rem}.competition-note{padding:5px 13px;background:#dceee9;color:#194a4c;font-size:.75rem;font-weight:700}.competition-table{width:100%;border-collapse:collapse;margin-top:10px;text-align:left;font-size:.83rem;font-variant-numeric:tabular-nums}.competition-table th,.competition-table td{padding:6px;border-bottom:1px solid var(--line)}.competition-table :is(th,td):last-child{text-align:right}.competition-table tr.player{background:#235255}
 .mobile-guide{display:none}
+.bottom .keys{flex-wrap:wrap;row-gap:4px;column-gap:clamp(8px,1.5vw,20px)}
+.bottom #photo-pause{color:#c8fff1;font-weight:750}
+.game[data-photo-frozen]>:not(.bottom),.game[data-photo-frozen]>:not(.bottom) *{pointer-events:none!important}
 .game[data-touch-controls]{--controls-bottom:calc(44px + env(safe-area-inset-bottom));min-height:0}
 .game[data-touch-controls] .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
 .game[data-touch-controls] :is(.keys,.card kbd,.tv-result-actions kbd){display:none}
@@ -874,7 +877,14 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <button type="button" id="land-both" aria-label="Ląduj obunóż" hidden>Obunóż</button>
     </div>
   </div>
-  <footer class="bottom"><div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span><span><kbd>←</kbd><kbd>→</kbd> balans na rozbiegu</span><span><kbd>↑</kbd><kbd>↓</kbd> pozycja w locie</span><span><kbd>R</kbd> od nowa</span></div><div class="records">Rekord <strong id="best">—</strong></div></footer>
+  <footer class="bottom">
+    <div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span>
+      <span><kbd>←</kbd><kbd>→</kbd> balans na rozbiegu · pozycja w locie</span>
+      <span id="mouse-hint">Mysz · kliknij, by ruszyć · góra/dół koryguje balans i lot</span>
+      <span><kbd>Z</kbd> zatrzymaj / wznów</span><span><kbd>R</kbd> od nowa</span></div>
+    <span id="photo-pause" role="status" hidden>Klatka zatrzymana · Z wznawia</span>
+    <div class="records">Rekord <strong id="best">—</strong></div>
+  </footer>
 </main>
 <dialog id="panel" aria-labelledby="panel-title"><h2 id="panel-title"></h2><div id="panel-body"></div><form id="panel-dismiss" method="dialog"><button type="submit" form="athlete-form" class="primary" id="athlete-save">Zapisz i wybierz</button><button id="panel-close">Zamknij</button></form></dialog>
 <script id="podmuch-renderer">var PodmuchGraphics=(()=>{var bl=Object.defineProperty;var kd=Object.getOwnPropertyDescriptor;var Gd=Object.getOwnPropertyNames;var Hd=Object.prototype.hasOwnProperty;var Vd=(i,e)=>{for(var t in e)bl(i,t,{get:e[t],enumerable:!0})},Wd=(i,e,t,n)=>{if(e&&typeof e=="object"||typeof e=="function")for(let s of Gd(e))!Hd.call(i,s)&&s!==t&&bl(i,s,{get:()=>e[s],enumerable:!(n=kd(e,s))||n.enumerable});return i};var Xd=i=>Wd(bl({},"__esModule",{value:!0}),i);var w_={};Vd(w_,{create:()=>b_,loadAthlete:()=>Ld});/**
@@ -6565,6 +6575,7 @@ const athletePosePresets={
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
 const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27'};
 const controls={mouse:true,sensitivity:100,invert:false,sound:true};
+let frameFrozen=false;
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
 let facePreview=false;
 let athletePreview={phase:'standing',angle:55,zoom:100},returnFromAthleteEditor=null;
@@ -6784,6 +6795,7 @@ function refreshMenu() {
   $('menu-athlete-name').textContent=athlete.name;
   $('menu-athlete-flag').dataset.flag=athlete.country;
   $('menu-input').textContent=window.matchMedia?.('(any-pointer: coarse)').matches?'Dotyk i przechył':controls.mouse?'Klawiatura i mysz':'Klawiatura';
+  $('mouse-hint').hidden=!controls.mouse;
   $('menu-camera-name').textContent=cameraNames[cameraSettings.view];
   best=hillRecord(activeHill);
   $('best').textContent=best?`${num(best)} m`:'—';
@@ -7027,6 +7039,7 @@ function showAthlete(prefix,profile) {
   $(`${prefix}-athlete`).textContent=profile.name;
 }
 function init(wind,windSide=0,variableWind=wind===undefined) {
+  if(frameFrozen) setFrameFrozen(false);
   if(wind===undefined&&careerAttempt) {
     const sample=competition?competitionRandom(0,competition.stage):null;
     [wind,windSide]=careerAttempt.trainingWind??[(sample()-.5)*2.25,(sample()-.5)*1.8];
@@ -7111,6 +7124,7 @@ function setPhase(state) {
   $('touch-balance').hidden=state!=='inrun';
   $('touch-flight').hidden=!touchSteering||state==='inrun';
   if(state==='outrun') $('touch').hidden=true;
+  if(state==='flight') {down.delete('left');down.delete('right');}
   if(!touchSteering||state==='inrun'||previous==='inrun') clearTouchButtons();
   updateTouchActions();
   if(state!=='flight'&&state!=='inrun') hideFlightArc();
@@ -7221,7 +7235,7 @@ function registerTakeoff(now,lead,power,leg) {
   if(s.state==='flight') showTakeoff();
 }
 function action(style='telemark',stamp=null,source='keyboard',leg=0) {
-  if($('panel').open||replay||cpuShow||ceremony||onlineLive) return;
+  if(frameFrozen||$('panel').open||replay||cpuShow||ceremony||onlineLive) return;
   if(s.state==='waiting') enableFlightAudio();
   if(s.state==='ready'||s.state==='result') start(stamp);
   else if(s.state==='waiting') setPhase('inrun');
@@ -7418,7 +7432,7 @@ function simulate(stepSize) {
       s.vz+=.88*(s.takeoffSide??0)*extra;
       s.appliedTiming+=extra;
     } else if(s.takeoffX===undefined&&s.tick-s.lipTime>=lateTakeoffWindow&&$('takeoff-result').hidden) showTakeoff();
-    const up=heldSteering('up'),lower=heldSteering('down');
+    const up=heldSteering('right')||heldSteering('up'),lower=heldSteering('left')||heldSteering('down');
     const manual=up||lower;
     const control=manual?Number(up)-Number(lower):0;
     const age=s.tick-s.flightStart;
@@ -8850,11 +8864,17 @@ function advanceOnlineLive(elapsed) {
 }
 function finishOnlineLive() {
   const live=onlineLive;
+  if(frameFrozen&&live) return new Promise(resolve=>{
+    live.finishAfterFreeze=()=>finishOnlineLive().then(resolve);
+  });
   if(!live?.frames.length) return Promise.resolve();
   live.draining=true;
   const remaining=live.frames.at(-1).tick-(live.time??live.frames[0].tick);
   return new Promise(resolve=>{
-    const timer=setTimeout(()=>live.onDrained(),clamp((remaining+.4)*1000,350,2700));
+    const timer=setTimeout(()=>{
+      if(frameFrozen) live.finishAfterFreeze=()=>live.onDrained?.();
+      else live.onDrained?.();
+    },clamp((remaining+.4)*1000,350,2700));
     live.onDrained=()=>{
       clearTimeout(timer);
       live.onDrained=null;
@@ -9023,10 +9043,11 @@ function updateHUD() {
     const age=s.tick-s.flightStart;
     const {center,half}=flightBalance(s);
     const error=s.pitch-center;
+    const touch=stage?.dataset.touchControls!==undefined;
     const cue=age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
     const hint=s.landingTime!==null?(s.landingStyle==='both'?'Przygotowanie obunóż':'Przygotowanie telemarku'):age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
-      error>half?'Złóż sylwetkę ↓':error< -half?'Unieś sylwetkę ↑':'Pozycja nośna';
+      error>half?`Złóż sylwetkę ${touch?'↓':'←'}`:error< -half?`Unieś sylwetkę ${touch?'↑':'→'}`:'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
 }
@@ -9151,12 +9172,12 @@ function showRecordNotice(actor) {
   $('record-notice').hidden=false;
   recordNoticeTimer=setTimeout(()=>{
     recordNoticeTimer=null;
-    $('record-notice').hidden=true;
+    if(!frameFrozen) $('record-notice').hidden=true;
   },recordNoticeSeconds*1000);
   if(!controls.sound||!flightAudio?.recordBuffer) return;
   const {context,recordBuffer}=flightAudio;
   recordBuffer.then(buffer=>{
-    if(!buffer||s!==actor||recordNoticeTimer===null||!controls.sound||document.hidden||context.state!=='running') return;
+    if(!buffer||s!==actor||recordNoticeTimer===null||frameFrozen||!controls.sound||document.hidden||context.state!=='running') return;
     const source=context.createBufferSource(),gain=context.createGain();
     const now=context.currentTime;
     const offset=Math.random()*Math.max(0,buffer.duration-recordClipSeconds);
@@ -12300,6 +12321,7 @@ function resizeScene() {
   canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);
 }
 function resize() {
+  if(frameFrozen) return;
   const viewport=stage??canvas;
   const nextWidth=viewport.clientWidth,nextHeight=viewport.clientHeight;
   if(!nextWidth||!nextHeight) return;
@@ -12318,7 +12340,7 @@ function resizeViewport() {
   if(width!==viewport.clientWidth||height!==viewport.clientHeight) resize();
 }
 
-const controlKeys={ArrowUp:'up',ArrowDown:'down',KeyW:'up',KeyS:'down',ArrowLeft:'left',ArrowRight:'right'};
+const controlKeys={KeyW:'up',KeyS:'down',ArrowLeft:'left',ArrowRight:'right'};
 const touchSteeringButtons=[['lower','down'],['raise','up'],['balance-left','left'],['balance-right','right']];
 const heldSteering=key=>down.has(key)||touchHeld.has(key);
 const tilt={enabled:false,pending:false,status:'off',screenAngle:null,neutral:null,sample:null,stamp:-Infinity,rate:0};
@@ -12424,6 +12446,15 @@ function clearHeldControls() {
 }
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.ctrlKey||e.metaKey) return;
+  if(e.code==='KeyZ'&&$('intro').hidden&&!e.target?.matches?.('input:not([type="range"]),select,textarea,[contenteditable]')) {
+    e.preventDefault();
+    if(!e.repeat) setFrameFrozen(!frameFrozen);
+    return;
+  }
+  if(frameFrozen) {
+    if(controlKeys[e.code]||e.code==='Space'||e.code==='Enter') e.preventDefault();
+    return;
+  }
   if(replay&&e.code==='Escape') {closeReplay();return;}
   if(ceremony&&e.code==='Escape') {closePodium();return;}
   if(e.target?.matches?.('input,select,textarea,[contenteditable]')||
@@ -12518,6 +12549,7 @@ stage?.addEventListener('pointerdown',e=>{
   beginCameraDrag(e);
 });
 stage?.addEventListener('pointermove',e=>{
+  if(frameFrozen) return;
   if(moveCameraDrag(e)) return;
   if(controls.mouse&&e.pointerType==='mouse'&&!e.altKey&&gameSurface(e.target)&&!$('panel').open) {
     if(s.state==='inrun') {
@@ -12716,9 +12748,9 @@ function controlsPanel() {
         <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
     <li>Na rozbiegu koryguj balans delikatnymi ruchami myszy w górę i w dół lub strzałkami <kbd>←</kbd> <kbd>→</kbd>. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
     <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
-    <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>↓</kbd> pogłębia pochylenie, a <kbd>↑</kbd> unosi sylwetkę. Możesz też korygować pozycję myszą. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
+    <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>←</kbd> pochyla sylwetkę, a <kbd>→</kbd> ją unosi. Domyślnie mysz w dół pochyla skoczka, a mysz w górę go unosi. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
     <li>Obserwuj narty i zeskok. Tuż przed kontaktem naciśnij <kbd>Spacja</kbd> lub jeden przycisk myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
-    <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok.</p>
+    <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok. Z zatrzymuje bieżącą klatkę i wznawia grę. W multiplayerze czas kolejki nadal płynie.</p>
     <div class="mobile-guide">
       <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie i zachować prędkość. W śniegu strefa jest węższa. Na końcu progu dotknij „Wybij”.</li>
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
@@ -13202,6 +13234,34 @@ window.addEventListener('resize',resize);
 window.visualViewport?.addEventListener('resize',resizeViewport);
 if(stage&&window.ResizeObserver) new window.ResizeObserver(resizeViewport).observe(stage);
 let last=0,accumulator=0,lastDraw=0,followUntil=0;
+function setFrameFrozen(frozen) {
+  frameFrozen=frozen;
+  if(stage) {
+    if(frozen) stage.dataset.photoFrozen='';
+    else delete stage.dataset.photoFrozen;
+  }
+  $('photo-pause').hidden=!frozen;
+  clearHeldControls();
+  endCameraDrag();
+  if(frozen) {
+    updateFlightAudio(s,false);
+    stopRecordMusic();
+    return;
+  }
+  last=0;
+  accumulator=0;
+  lastDraw=0;
+  snowClock=null;
+  followUntil=0;
+  renderScale.pause();
+  resizeViewport();
+  if(recordNoticeTimer===null) $('record-notice').hidden=true;
+  const finish=onlineLive?.finishAfterFreeze;
+  if(finish) {
+    delete onlineLive.finishAfterFreeze;
+    finish();
+  }
+}
 document.addEventListener?.('visibilitychange',()=>{
   last=0;
   accumulator=0;
@@ -13231,6 +13291,7 @@ function resultsPanelOpen() {
 }
 function frame(time) {
   requestAnimationFrame(frame);
+  if(frameFrozen) return;
   if(document.hidden||resultsPanelOpen()) {
     last=0;
     accumulator=0;

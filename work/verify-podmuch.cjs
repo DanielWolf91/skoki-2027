@@ -231,7 +231,7 @@ assert(vm.runInContext(`(()=>{
   const slow=flightBalance({...s,vx:19,vy:0});
   const fast=flightBalance({...s,vx:32,vy:0});
   return atEdge&&closeToEdge&&fast.half<slow.half&&fast.center<slow.center&&
-    $('hud').dataset.cue===''&&$('phase').textContent==='Złóż sylwetkę ↓';
+    $('hud').dataset.cue===''&&$('phase').textContent==='Złóż sylwetkę ←';
 })()`,context),'Wskaźnik używa tych samych granic co symulacja, a strefa zmienia się z prędkością');
 assert(vm.runInContext(`(() => {
   const size=[width,height];
