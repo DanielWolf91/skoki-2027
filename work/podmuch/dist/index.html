@@ -82,8 +82,29 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 @media(max-width:480px){.tv-result-head{flex-wrap:wrap;gap:5px}.tv-result-head .tv-name{width:100%}.tv-result-meta{width:100%;justify-content:space-between;white-space:normal}.tv-id .tv-name small{display:none}}
 .tv-result-actions button{color:#fff}.mode-setup{display:grid;gap:7px;margin-top:12px;font-size:.85rem}.mode-setup select{width:100%;padding:7px;font:inherit;color:var(--text);background:#25434e;border:1px solid var(--line);border-radius:7px}.mode-setup input{accent-color:#78dfa7}.mode-setup p{font-size:.76rem}.competition-note{padding:5px 13px;background:#dceee9;color:#194a4c;font-size:.75rem;font-weight:700}.competition-table{width:100%;border-collapse:collapse;margin-top:10px;text-align:left;font-size:.83rem;font-variant-numeric:tabular-nums}.competition-table th,.competition-table td{padding:6px;border-bottom:1px solid var(--line)}.competition-table :is(th,td):last-child{text-align:right}.competition-table tr.player{background:#235255}
 .mobile-guide{display:none}
-.bottom .keys{flex-wrap:wrap;row-gap:4px;column-gap:clamp(8px,1.5vw,20px)}
-.bottom #photo-pause{color:#c8fff1;font-weight:750}
+.bottom .keys{flex:1;align-items:stretch;flex-wrap:wrap;gap:6px;min-width:0}
+.control-strip-group{display:flex;align-items:baseline;gap:5px 10px;flex-wrap:wrap;min-width:0;
+  padding:5px 8px;border:1px solid #67919866;border-radius:8px;background:#102e38}
+.control-strip-group strong{color:#b8f4e5;font-size:.73rem}
+.control-strip-group ul{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;min-width:0;padding:0;margin:0;list-style:none}
+.control-strip-group li{white-space:nowrap;font-size:.73rem}
+.control-strip-group kbd{font-size:.68rem}
+.bottom #photo-pause{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:calc(100% + 5px);
+  color:#c8fff1;background:#102e38;border-radius:6px;padding:4px 8px;font-weight:750}
+.game:not([data-touch-controls])>:is(.jump-results,.hud,.broadcast-start,.replay-panel,.menu-card){
+  translate:0 calc(-1 * var(--desktop-footer-extra,0px))}
+.game:not([data-touch-controls]) .jump-results>:is(#result,#result-standings){
+  max-height:calc(100dvh - 112px - var(--desktop-footer-extra,0px))}
+.game:not([data-touch-controls]) .menu-card{max-height:calc(100dvh - 154px - var(--desktop-footer-extra,0px))}
+#panel[data-kind="controls"]{width:min(740px,calc(100% - 24px))}
+.controls-guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.controls-guide-group{padding:10px 12px;border:1px solid #67919866;border-radius:9px;background:#102e38}
+.controls-guide-group h3{margin:0 0 7px;font-size:1rem;color:#c8fff1}
+.controls-guide-group dl{display:grid;gap:6px;margin:0}
+.controls-guide-group dt{margin:0;color:#e3f7f4;font-weight:750;font-size:.84rem}
+.controls-guide-group dd{margin:1px 0 0;color:#c4d4d5;font-size:.82rem}
+.controls-guide-group .settings-row{margin:10px 0 0}
+.controls-guide-grid+.setting-note{margin-top:8px}
 .game[data-photo-frozen]>:not(.bottom),.game[data-photo-frozen]>:not(.bottom) *{pointer-events:none!important}
 .game[data-touch-controls]{--controls-bottom:calc(44px + env(safe-area-inset-bottom));min-height:0}
 .game[data-touch-controls] .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
@@ -592,11 +613,22 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <button type="button" id="land-both" aria-label="Ląduj obunóż" hidden>Obunóż</button>
     </div>
   </div>
-  <footer class="bottom">
-    <div class="keys"><span><kbd>Spacja</kbd> start / wybicie / lądowanie</span>
-      <span><kbd>←</kbd><kbd>→</kbd> balans na rozbiegu · pozycja w locie</span>
-      <span id="mouse-hint">Mysz · kliknij, by ruszyć · góra/dół koryguje balans i lot</span>
-      <span><kbd>Z</kbd> zatrzymaj / wznów</span><span><kbd>R</kbd> od nowa</span></div>
+  <footer class="bottom" id="game-footer">
+    <div class="keys" aria-label="Skróty sterowania">
+      <div class="control-strip-group"><strong>Klawiatura</strong><ul>
+        <li><kbd>Spacja</kbd> start / wybicie / telemark</li>
+        <li><kbd>←</kbd><kbd>→</kbd> balans i lot</li>
+        <li><kbd>Z</kbd> zatrzymaj / wznów</li>
+        <li><kbd>R</kbd> od nowa</li>
+      </ul></div>
+      <div class="control-strip-group" id="mouse-hint"><strong>Mysz</strong><ul>
+        <li><kbd>LPM</kbd> start</li>
+        <li><kbd>Góra / dół</kbd> balans i lot</li>
+        <li><kbd>LPM + PPM</kbd> pełne wybicie</li>
+        <li><kbd>LPM lub PPM</kbd> telemark</li>
+        <li><kbd>LPM + PPM</kbd> lądowanie obunóż</li>
+      </ul></div>
+    </div>
     <span id="photo-pause" role="status" hidden>Klatka zatrzymana · Z wznawia</span>
     <div class="records">Rekord <strong id="best">—</strong></div>
   </footer>
@@ -6840,23 +6872,33 @@ function controlsPanel() {
       <div class="settings-row"><label><input id="tilt-invert" type="checkbox" ${controls.tiltInvert?'checked':''}> Odwróć kierunek przechyłu</label></div>
       <p id="tilt-status" class="setting-note" role="status"></p>
     </div>
-    <div class="settings-row desktop-guide"><label><input id="mouse-enabled" type="checkbox" ${controls.mouse?'checked':''}> Steruj myszą</label>
-    <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
-    <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
-    <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div>
-    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
-    <details class="control-guide"><summary>Jak grać?</summary>
-        <ol class="desktop-guide"><li>Po wejściu na belkę kliknij scenę lub naciśnij <kbd>Spacja</kbd>. Po 10 sekundach skoczek ruszy sam.</li>
-    <li>Na rozbiegu koryguj balans delikatnymi ruchami myszy w górę i w dół lub strzałkami <kbd>←</kbd> <kbd>→</kbd>. Trzymaj znacznik w zielonej strefie, by zachować prędkość. W śniegu strefa jest węższa.</li>
-    <li>Wybij się na końcu progu klawiszem <kbd>Spacja</kbd> lub oboma przyciskami myszy. Jeden przycisk myszy daje połowę siły. Przez chwilę za krawędzią nadal możesz się wybić, ale moc szybko maleje.</li>
-    <li>Po wybiciu skoczek płynnie ułoży się do lotu. <kbd>←</kbd> pochyla sylwetkę, a <kbd>→</kbd> ją unosi. Domyślnie mysz w dół pochyla skoczka, a mysz w górę go unosi. Krótkim ruchem utrzymuj znacznik w zielonej strefie.</li>
-    <li>Obserwuj narty i zeskok. Tuż przed kontaktem naciśnij <kbd>Spacja</kbd> lub jeden przycisk myszy, by zrobić telemark. Oba przyciski dają lądowanie obunóż.</li></ol>
-    <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę. R resetuje bieżący skok. Z zatrzymuje bieżącą klatkę i wznawia grę. W multiplayerze czas kolejki nadal płynie.</p>
+    <div class="controls-guide-grid desktop-guide">
+      <section class="controls-guide-group"><h3>Klawiatura</h3><dl>
+        <div><dt><kbd>Spacja</kbd> Start, wybicie i telemark</dt><dd>Na belce rusza skoczka, na końcu progu daje pełne wybicie, a tuż nad zeskokiem przygotowuje telemark.</dd></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd> Rozbieg i lot</dt><dd>Na rozbiegu korygują balans. W locie lewa strzałka pochyla sylwetkę, a prawa ją unosi.</dd></div>
+        <div><dt><kbd>Z</kbd> Zatrzymaj lub wznów klatkę</dt><dd>W multiplayerze czas kolejki nadal płynie.</dd></div>
+        <div><dt><kbd>R</kbd> Zacznij skok od nowa</dt></div>
+      </dl></section>
+      <section class="controls-guide-group"><h3>Mysz</h3><dl>
+        <div><dt>Lewy przycisk · Start</dt><dd>Kliknij scenę, gdy skoczek siedzi na belce.</dd></div>
+        <div><dt>Góra / dół · Balans i lot</dt><dd>Ruszaj delikatnie. Domyślnie ruch w dół pochyla skoczka w locie, a ruch w górę go unosi.</dd></div>
+        <div><dt>Oba przyciski razem · Pełne wybicie</dt><dd>Wciśnij lewy i prawy przycisk na końcu progu. Jeden przycisk daje połowę siły.</dd></div>
+        <div><dt>Jeden przycisk · Telemark</dt><dd>Tuż przed kontaktem ze śniegiem kliknij lewym albo prawym.</dd></div>
+        <div><dt>Oba przyciski razem · Lądowanie obunóż</dt><dd>Wciśnij lewy i prawy tuż przed kontaktem ze śniegiem.</dd></div>
+      </dl><div class="settings-row"><label><input id="mouse-enabled" type="checkbox" ${controls.mouse?'checked':''}> Steruj myszą</label>
+      <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
+      <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
+      <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div></section>
+    </div>
+    <p class="setting-note desktop-guide">Trzymaj wskaźnik w zielonej strefie. Na rozbiegu śnieg ją zwęża. Po 10 sekundach na belce skoczek ruszy sam.</p>
+    <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę.</p>
     <div class="mobile-guide">
+      <h3>Przyciski na ekranie</h3>
       <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie i zachować prędkość. W śniegu strefa jest węższa. Na końcu progu dotknij „Wybij”.</li>
       <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
       <li>Obserwuj narty i zeskok. Tuż przed kontaktem dotknij „Telemark” lub „Obunóż”.</li></ol>
-    </div></details>
+    </div>
+    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
       <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
       <p class="setting-note">Gogle Ski Goggle stworzył RomanSol (Roman5345). Wersja w grze ma mniejsze tekstury i jest dopasowana do kasku oraz twarzy. <a href="https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
@@ -7334,6 +7376,10 @@ $('panel').addEventListener('close',()=>{
 window.addEventListener('resize',resize);
 window.visualViewport?.addEventListener('resize',resizeViewport);
 if(stage&&window.ResizeObserver) new window.ResizeObserver(resizeViewport).observe(stage);
+if(stage&&window.ResizeObserver) new window.ResizeObserver(()=>{
+  const extra=Math.max(0,$('game-footer').offsetHeight-42);
+  stage.style.setProperty('--desktop-footer-extra',`${extra}px`);
+}).observe($('game-footer'));
 let last=0,accumulator=0,lastDraw=0,followUntil=0;
 function setFrameFrozen(frozen) {
   frameFrozen=frozen;
