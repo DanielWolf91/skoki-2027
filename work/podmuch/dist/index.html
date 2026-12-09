@@ -283,6 +283,7 @@ dialog[data-kind="round-preview"] #panel-close{margin:0}
 .gate-leader,.gate-own,#gate-standings-more summary{padding:5px 6px}}
 @media(max-width:485px){#gate-standings{top:192px}}
 @media(max-height:500px) and (orientation:landscape){#gate-standings{top:139px;max-height:calc(100% - 235px)}}
+.game[data-broadcast="live"] #gate-standings{top:calc(126px + env(safe-area-inset-top));max-height:calc(100% - 235px)}
 .jump-results{position:absolute;z-index:2;inset:auto clamp(10px,2.4vw,36px) 42px;display:grid;
   grid-template-columns:repeat(2,minmax(0,600px));justify-content:space-between;gap:12px;pointer-events:none}
 .jump-results:has(#result-standings[hidden]){grid-template-columns:minmax(0,600px)}
@@ -1004,7 +1005,7 @@ function renderGateRows(id,rows,active) {
     body.append(line);
   }
 }
-function paintGateStandings(field) {
+function paintGateStandings(field,spectating=false) {
   $('gate-standings').hidden=!field;
   if(!field) return;
   const {rivals,previous,startPlace}=field,leader=rivals[0];
@@ -1012,7 +1013,7 @@ function paintGateStandings(field) {
   $('gate-leader-name').textContent=leader?.name??'';
   $('gate-standings-empty').hidden=!!leader;
   $('gate-standings-top').hidden=!leader;
-  $('gate-own-place').textContent=startPlace===null?'Twoje punkty':`${startPlace}. po poprzedniej serii`;
+  $('gate-own-place').textContent=startPlace===null?(spectating?'Punkty zawodnika':'Twoje punkty'):`${startPlace}. po poprzedniej serii`;
   $('gate-own-points').textContent=`${num(previous)} pkt`;
   const more=$('gate-standings-more');
   more.open=false;
@@ -1084,7 +1085,7 @@ function updateWindTarget(actor) {
   if(distance===null) return;
   const record=actor.windTarget.record!==undefined;
   const label=record?'Do rekordu':'Do prowadzenia';
-  const value=`${actor.finalField?'≈ ':''}${num(distance)} m`;
+  const value=`${actor.finalField||onlineLive?'≈ ':''}${num(distance)} m`;
   if($('wind-target-label').textContent!==label) {
     $('wind-target-label').textContent=label;
     target.title=record?'Odległość potrzebna do pobicia rekordu skoczni':
@@ -1184,15 +1185,17 @@ function resetAttempt() {
   if(competition) start();
 }
 function simWind(age) {
-  if(careerAttempt?.fixedWeather||onlineJump) return;
+  if(careerAttempt?.fixedWeather) return;
   if(!s.variableWind) {
     if(s.state==='waiting') s.wind=s.baseWind+.70*Math.sin(age*1.09)+.29*Math.sin(age*2.47);
     return;
   }
-  const angle=Math.atan2(s.baseWindSide,s.baseWind)+Math.sin(age*.89)*.87+Math.sin(age*1.97)*.31;
-  const speed=Math.hypot(s.baseWind,s.baseWindSide)*(1+.29*Math.sin(age*1.37)+.14*Math.sin(age*2.78));
-  s.wind=Math.cos(angle)*speed;
-  s.windSide=Math.sin(angle)*speed;
+  Object.assign(s,variableWindAt(s.baseWind,s.baseWindSide,age));
+}
+function variableWindAt(wind,side,age) {
+  const angle=Math.atan2(side,wind)+Math.sin(age*.89)*.87+Math.sin(age*1.97)*.31;
+  const speed=Math.hypot(wind,side)*(1+.29*Math.sin(age*1.37)+.14*Math.sin(age*2.78));
+  return {wind:Math.cos(angle)*speed,windSide:Math.sin(angle)*speed};
 }
 const showsTouchSteering=state=>state==='waiting'||state==='inrun'||state==='flight';
 function setPhase(state) {
@@ -2880,11 +2883,15 @@ function startOnlineLive(room,profile,sameHill) {
   const previousHill=onlineLive?.previousHill??activeHill;
   enableFlightAudio();
   if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
-  const appearance=normalizeAthlete(profile),windTarget=finalLead(onlineRoundField(room,room.current));
+  const appearance=normalizeAthlete(profile),field=onlineRoundField(room,room.current),windTarget=finalLead(field);
   onlineLive={previousHill,appearance,windTarget,frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
     ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance,windTarget
   }};
   $('intro').hidden=true;
+  broadcastMode('live');
+  paintGateStandings(field,true);
+  updateWind(onlineLive.actor);
+  showSpeed(onlineLive.actor);
   $('online-live-name').textContent='Na żywo · '+appearance.name;
   $('online-live-phase').textContent='Czekamy na start zawodnika…';
   $('online-live-panel').hidden=false;
@@ -2966,6 +2973,9 @@ function endOnlineLive() {
 function startOnlineReplay(room,profile,result,{summary,frames}) {
   onlineReview={hill:activeHill};
   useHill(room.hill,false,room.wind,room.sideWind);
+  if(Number.isFinite(summary.waited)) frames=frames.map(frame=>({
+    ...frame,...variableWindAt(room.wind,room.sideWind??0,frame.tick+summary.waited)
+  }));
   const lastFlight=frames.findLast(frame=>frame.state==='flight');
   const contact=frames.find(frame=>frame.state==='outrun');
   const skiState={flightStart:summary.flightStart,outStart:summary.outStart,wind:room.wind,windSide:room.sideWind??0,
@@ -6908,7 +6918,7 @@ function recordsPanel() {
 }
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
-function useHill(hill,savePreference=true,wind,sideWind) {
+function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   if(changed) {
     prepareHill(hill);
@@ -6916,7 +6926,7 @@ function useHill(hill,savePreference=true,wind,sideWind) {
     else if(gpu) {dropRenderer();legacyRenderer();}
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
-  init(wind,sideWind);
+  init(wind,sideWind,variableWind);
   if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
@@ -7396,7 +7406,7 @@ function frame(time) {
     lastDraw=time;
   }
   const shownActor=onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||s);
-  if(cpuShow) showSpeed(shownActor);
+  if(cpuShow||onlineLive) showSpeed(shownActor);
   updateWind(shownActor);
   updateFlightAudio(shownActor,(!$('panel').open&&!document.hidden)&&(!replay||replayMoving));
   const weather=replay?recording.conditions:conditions;
@@ -7428,7 +7438,7 @@ roomGame=window.PodmuchMultiplayer?.setup({
   onJump(room,profile) {
     if(onlineReview) endOnlineReplay();
     onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,field:onlineRoundField(room)};
-    useHill(room.hill,false,room.wind,room.sideWind);
+    useHill(room.hill,false,room.wind,room.sideWind,true);
     start();
   }
 });

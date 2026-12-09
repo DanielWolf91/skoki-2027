@@ -55,8 +55,9 @@ assert.equal((await call(path, 1)).players.length, 3);
 const started = await call(path + '/start', 1, {});
 const claim = { turn: started.turn, claim: crypto.randomUUID() };
 await call(path + '/claim', 2, claim, 409);
-await call(path + '/claim', 1, claim);
-const summary={flightStart:3,outStart:7,takeoffSpeed:25,takeoffAngle:-.18,timing:1};
+const claimed=await call(path + '/claim', 1, claim);
+assert.deepEqual([claimed.wind,claimed.sideWind],[started.wind,started.sideWind]);
+const summary={flightStart:3,outStart:7,takeoffSpeed:25,takeoffAngle:-.18,timing:1,variableWind:true,waited:2.4};
 const baseFrame={x:0,y:0,z:0,yaw:0,v:25,vx:25,vy:0,vz:0,pitch:8};
 const replay=packReplay(summary,[
   {...baseFrame,tick:0,state:'inrun'},
@@ -65,6 +66,8 @@ const replay=packReplay(summary,[
 ]);
 assert(replay);
 assert.equal(unpackReplay(replay).frames[1].state,'flight');
+assert.equal(unpackReplay(replay).summary.waited,2.4);
+assert.equal(unpackReplay({...replay,w:11}),null);
 assert.equal(unpackReplay({...replay,f:[...replay.f].reverse()}),null);
 assert.equal(started.live,true);
 assert(Number.isFinite(started.sideWind));
@@ -80,6 +83,7 @@ await call(livePath,1,{...claim,frames});
 const live=await call(livePath+'?turn=1',2);
 assert.deepEqual(live.frames,frames);
 assert.equal(live.player,host.you);
+assert.deepEqual([live.wind,live.sideWind],[started.wind,started.sideWind]);
 assert.equal(live.claim,undefined);
 await call(livePath+'?turn=1',4,undefined,401);
 await call(path + '/result', 1, { ...claim, result: { distance: 129, points: 131, landing: 'Telemark' }, replay });
@@ -87,6 +91,8 @@ const room=await call(path, 2);
 assert.deepEqual((await call(livePath+'?turn=1',2)).frames,[]);
 await call(livePath,1,{...claim,frames},409);
 assert.equal(room.results[0].distance,129);
+assert.deepEqual([room.results[0].wind,room.results[0].sideWind],[started.wind,started.sideWind]);
+assert.notDeepEqual([room.wind,room.sideWind],[started.wind,started.sideWind]);
 assert.equal(room.results[0].hasReplay,true);
 assert.equal(room.results[0].replay,undefined);
 assert.deepEqual(await call(path+'/replay?turn=1',2),replay);

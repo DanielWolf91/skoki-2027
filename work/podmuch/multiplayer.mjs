@@ -246,7 +246,8 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       watching=true;
       panel.close();
       const event=result.event??0;
-      onReplay({...room,hill:room.hills[event],wind:room.winds[event]??room.wind,sideWind:room.sideWinds?.[event]??0},profile,result,clip);
+      onReplay({...room,hill:room.hills[event],wind:result.wind??room.winds[event]??room.wind,
+        sideWind:result.sideWind??room.sideWinds?.[event]??0},profile,result,clip);
       paintReplayTurn();
     } catch(error) {
       if(watching) {watching=false;roomScreen();}

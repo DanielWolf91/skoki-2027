@@ -63,15 +63,25 @@ function beginEvent(room, when) {
   room.index=0;
   room.order=room.players.map(({id})=>id);
   room.deadline=when+turnDuration;
+  setTurnWind(room);
 }
 const currentPlayer = room => room.status==='running' ? room.order[room.index] : null;
 const turnNumber = room => room.status==='running' ? room.results.length+1 : null;
 const eventIndex = room => room.event??0;
 const roomHills = room => room.hills??[room.hill];
-const currentAttempt = room => ({turn:turnNumber(room),event:eventIndex(room),round:room.round,player:currentPlayer(room)});
+const attemptWind=room=>room.turnWind??{wind:room.wind,sideWind:room.sideWind??0};
+const currentAttempt = room => ({turn:turnNumber(room),event:eventIndex(room),round:room.round,player:currentPlayer(room),...attemptWind(room)});
+function setTurnWind(room) {
+  const phase=(room.wind+1)*Math.PI+turnNumber(room)*1.91;
+  room.turnWind={
+    wind:.65*room.wind+.95*Math.sin(phase),
+    sideWind:.65*(room.sideWind??0)+.72*Math.cos(phase)
+  };
+}
 function advance(room, when) {
   room.claim=null;
   delete room.liveFrames;
+  delete room.turnWind;
   room.index++;
   if(room.index===room.order.length) {
     if(room.round===2) {
@@ -88,6 +98,7 @@ function advance(room, when) {
     room.round++;
   }
   room.deadline=when+turnDuration;
+  setTurnWind(room);
 }
 function expireTurns(room, now) {
   const count=room.results.length;
@@ -99,8 +110,8 @@ function expireTurns(room, now) {
 }
 const expiredRoom=(room,time)=>Number.isFinite(room.updatedAt)&&time-room.updatedAt>=roomLifetime;
 function roomView(room,player,replays=false,live=false) {
-  return {code:room.code,hill:room.hill,wind:room.wind,sideWind:room.sideWind??0,host:room.host,you:player.id,status:room.status,
-    hills:roomHills(room),event:eventIndex(room),winds:room.winds??[room.wind],sideWinds:room.sideWinds??[0],training:!!room.training,
+  return {code:room.code,hill:room.hill,...attemptWind(room),host:room.host,you:player.id,status:room.status,
+    hills:roomHills(room),event:eventIndex(room),winds:room.winds??[room.wind],sideWinds:room.sideWinds??[room.sideWind??0],training:!!room.training,
     players:room.players.map(({id,profile})=>({id,profile})),round:room.round,order:room.order,
     index:room.index,current:currentPlayer(room),turn:turnNumber(room),deadline:room.deadline,
     claimed:Boolean(room.claim),replays,live,results:room.results.map(({replay,...result})=>replay?{...result,hasReplay:true}:result)};
@@ -239,8 +250,8 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false,live=false}
               if(room.claim!==data.claim) fail(409,'Najpierw rozpocznij skok z pokoju.');
               const result=readResult(data.result,room.hill);
               if(replays&&validReplay(data.replay)&&JSON.stringify(data.replay).length<=maxReplayBytes) {
-                const {v,s,f,p}=data.replay;
-                const clip={v,s,f,p};
+                const {v,s,f,p,w}=data.replay;
+                const clip={v,s,f,p,...(w===undefined?{}:{w})};
                 if(store.readReplay) {
                   recording={room:room.id??room.code,turn:data.turn,clip};
                   result.hasReplay=true;

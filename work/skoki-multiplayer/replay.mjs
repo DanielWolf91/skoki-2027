@@ -23,15 +23,17 @@ export function packReplay(summary,frames) {
     rows.push([phase,...frameFields.map(key=>rounded(frame[key])),frame.landingStyle==='both'?1:0]);
   }
   const plan=summary.runout;
+  const wait=summary.variableWind?rounded(summary.waited):null;
   const clip={v:1,s:summaryFields.map(key=>rounded(summary[key])),f:rows,
-    p:plan?[plan.turn,plan.brakeSide,Number(plan.plow)]:null};
+    p:plan?[plan.turn,plan.brakeSide,Number(plan.plow)]:null,...(wait===null?{}:{w:wait})};
   return validReplay(clip)&&JSON.stringify(clip).length<=maxReplayBytes?clip:null;
 }
 
 export function validReplay(clip) {
   if(clip?.v!==1||!Array.isArray(clip.s)||clip.s.length!==summaryFields.length||
     !clip.s.every(value=>value===null||validNumber(value))||!Array.isArray(clip.f)||
-    clip.f.length<3||clip.f.length>maxRows) return false;
+    clip.f.length<3||clip.f.length>maxRows||
+    clip.w!==undefined&&(!Number.isFinite(clip.w)||clip.w<0||clip.w>10)) return false;
   const [flight,landing,speed,angle]=clip.s;
   if(![flight,landing,speed,angle].every(validNumber)||!(flight>0&&flight<landing&&speed>0)) return false;
   if(clip.p!==null&&(!Array.isArray(clip.p)||clip.p.length!==3||
@@ -50,6 +52,7 @@ export function validReplay(clip) {
 export function unpackReplay(clip) {
   if(!validReplay(clip)) return null;
   const summary=readFields(clip.s,summaryFields);
+  if(clip.w!==undefined) summary.waited=clip.w;
   if(clip.p) summary.runout={turn:clip.p[0],brakeSide:clip.p[1],plow:Boolean(clip.p[2])};
   const frames=clip.f.map(row=>({...readFields(row.slice(1,-1),frameFields),state:phases[row[0]],
     landingStyle:row.at(-1)?'both':'telemark'}));
