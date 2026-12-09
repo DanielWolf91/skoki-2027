@@ -1,12 +1,14 @@
 import { packReplay, unpackReplay, packLiveFrame, unpackLiveFrames } from '../skoki-multiplayer/replay.mjs';
 
 const savedSessionKey='skoki-2027-online-room';
+const savedProfileKey='skoki-2027-online-profile';
 import { cupStandings, eventComplete, eventStandings, roomCode } from '../skoki-multiplayer/series.mjs';
 const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const decimal=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1});
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),byte=>byte.toString(16).padStart(2,'0')).join('');
+const profileColors=[['suit','Kombinezon'],['legs','Spodnie'],['helmet','Kask'],['skis','Narty']];
 
-export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveFinish,onLiveEnd}) {
+export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveFinish,onLiveEnd}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
   let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
@@ -15,6 +17,13 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
   try {session=JSON.parse(localStorage.getItem(savedSessionKey));} catch {}
   const invited=new URL(location.href).searchParams.get('pokoj')?.toUpperCase()??'';
   if(!roomCode.test(session?.code??'')||!/^[a-f0-9]{48}$/.test(session?.token??'')) session=null;
+  let savedProfile=null;
+  try {savedProfile=JSON.parse(localStorage.getItem(savedProfileKey));} catch {}
+  let entryProfile={
+    name:typeof savedProfile?.name==='string'?savedProfile.name.trim().slice(0,28):'',
+    country:Object.hasOwn(countries,savedProfile?.country)?savedProfile.country:defaultProfile.country,
+    ...Object.fromEntries(profileColors.map(([key])=>[key,/^#[0-9a-f]{6}$/i.test(savedProfile?.[key]??'')?savedProfile[key]:defaultProfile[key]]))
+  };
 
   function storeSession(value) {
     session=value;
@@ -68,15 +77,21 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
   }
   function entryScreen(code='') {
     clearTimeout(timer);
-    const athletes=profiles(),venues=hills();
-    showPanel('Multiplayer',`<div class="settings-row"><label for="online-profile">Twój zawodnik</label>
-      <select id="online-profile">${selectOptions(athletes.map(({name,country},value)=>({value,label:`${name} · ${country}`})),0)}</select></div>
+    const venues=hills();
+    showPanel('Multiplayer',`<fieldset class="online-profile"><legend>Skoczek multiplayer</legend>
+      <label for="online-name">Nazwa skoczka</label>
+      <input id="online-name" type="text" value="${escape(entryProfile.name)}" maxlength="28" required autocomplete="nickname">
+      <label for="online-country">Kraj</label>
+      <select id="online-country">${selectOptions(Object.entries(countries).map(([value,label])=>({value,label})),entryProfile.country)}</select>
+      <div class="online-profile-colors">${profileColors.map(([key,label])=>
+        `<label for="online-color-${key}">${label}<input type="color" id="online-color-${key}" value="${entryProfile[key]}"></label>`).join('')}</div>
+      <p class="setting-note">Profil obowiązuje w nowo tworzonych pokojach i tych, do których dołączasz po raz pierwszy.</p>
+      </fieldset>
       <div class="settings-row"><label for="online-code">Kod pokoju (4 cyfry)</label><input id="online-code" value="${escape(code)}" maxlength="6" autocomplete="off" autocapitalize="characters">
       <button id="online-join" type="button" class="primary">Dołącz do pokoju</button></div>
       <div class="settings-row"><label for="online-hill">Skocznia</label><select id="online-hill">${hillOptions(venues,activeHill())}</select>
       <button id="online-create" type="button">Utwórz pokój</button></div>
       <p class="setting-note" id="online-message" role="status"></p>`,'online');
-    const selected=()=>athletes[Number($('online-profile').value)];
     $('online-code').addEventListener('keydown',event=>{if(event.key==='Enter') $('online-join').click();});
     $('online-join').addEventListener('click',()=>enter(false));
     $('online-create').addEventListener('click',()=>enter(true));
@@ -84,14 +99,21 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
       if(busy) return;
       const code=$('online-code').value.trim().toUpperCase();
       if(!create&&!roomCode.test(code)) {showMessage('Wpisz czterocyfrowy kod pokoju lub wklej stary kod.');return;}
-      const profile=selected(),hill=venues.find(hill=>hill.id===$('online-hill').value);
+      const name=$('online-name').value.trim();
+      const rejoining=!create&&session?.code===code;
+      if(!name&&!rejoining) {showMessage('Wpisz nazwę skoczka.');$('online-name').focus();return;}
+      const profile={name,country:$('online-country').value,
+        ...Object.fromEntries(profileColors.map(([key])=>[key,$('online-color-'+key).value]))};
+      const hill=venues.find(hill=>hill.id===$('online-hill').value);
+      entryProfile=profile;
+      try {localStorage.setItem(savedProfileKey,JSON.stringify(profile));} catch {}
       busy=true;
       showMessage('Łączenie z pokojem…');
       try {
         await loadEndpoint();
-        const key=!create&&session?.code===code?session.token:token();
+        const key=rejoining?session.token:token();
         room=await request(create?'':`/${code}/join`,key,{profile,...(create?{hill}:{})});
-        storeSession(session?.code===room.code?session:{code:room.code,token:key,appearance:profile});
+        storeSession(session?.code===room.code&&session.token===key?session:{code:room.code,token:key});
         if(isOpen()) roomScreen();
       } catch(error) {showMessage(error.message);}
       finally {busy=false;}
@@ -369,8 +391,7 @@ export function setup({showPanel,panel,profiles,hills,activeHill,onJump,onReplay
         clearInterval(clock);
         if(panel.open) panel.close();
         const profile=room.players.find(row=>row.id===room.you).profile;
-        const appearance=session.appearance;
-        onJump(room,appearance?.name===profile.name&&appearance.country===profile.country?{...appearance,...profile}:profile);
+        onJump(room,profile);
       } else {
         if(action==='settings') {editingSettings=false;showMessage('Zapisano ustawienia.');}
         if(action==='next') shownEvent=null;
