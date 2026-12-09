@@ -9344,7 +9344,7 @@ function updateFlightAudio(actor,playing) {
   const inrun=playing&&controls.sound&&actor.state==='inrun';
   if(inrun) {
     const speed=smooth(.3,27,actor.v??0);
-    skiLevel=.095*speed;
+    skiLevel=.055*speed;
     skiPitch=mix(640,1780,speed);
   } else if(playing&&controls.sound&&actor.state==='outrun') {
     const {age,impact,skid}=skiContact(actor);
