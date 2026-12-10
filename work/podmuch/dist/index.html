@@ -5105,7 +5105,9 @@ function createRenderer() {
       if((m>.5 && m<2.5)||packed) {
         float grain=(noise(world.xz*18.0)+noise(world.xz*4.4)-1.0)*.087;
         float drift=(noise(world.xz*.29)-.5)*.055;
-        float grooming=m>1.5 ? (.5-.5*sin(world.z*52.0))*.027 : 0.0;
+        float ridgePhase=world.z*66.0+.56*sin(world.x*.92);
+        float resolved=1.0-smoothstep(.38,2.1,fwidth(ridgePhase));
+        float grooming=m>1.5 ? sin(ridgePhase)*.017*resolved : 0.0;
         float nearFade=1.0-smoothstep(11.0,64.0,d);
         surface*=1.0+drift+(packed?grain*.25:grain-grooming)*nearFade;
       }
@@ -6150,16 +6152,18 @@ function landingPowder(actor,age,impact,quality) {
   const powder=[];
   for(let i=0;i<budget;i++) {
     const sample=landingPowderSamples[i],blade=i%2,side=blade*2-1;
-    const delay=.014+sample.delay*.083+(telemark&&blade===0?.025:0);
+    // The leading ski takes the first load as the skier sinks into telemark.
+    const load=telemark?(blade===1?1.12:.64):1;
+    const delay=.014+sample.delay*.083+(telemark&&blade===0?.032:0);
     const t=age-delay,life=.16+.18*sample.life;
     if(t<=0||t>=life) continue;
     const ski=blades[blade],tail=-.16-.62*sample.speed;
-    const eject=side*mix(.18,1.45,sample.side)*(.68+.32*strength);
+    const eject=side*mix(.18,1.45,sample.side)*(.68+.32*strength)*load;
     const x=ski.x+tail*ski.dx-side*.047*ski.dz+speed*(delay+t*mix(.61,.86,sample.speed))-t*eject*ski.dz;
     const z=ski.z+tail*ski.dz+side*.047*ski.dx+lateral*(delay+t*.7)+t*eject*ski.dx;
-    const rise=Math.max(0,t*mix(.65,2.1,sample.lift)*Math.sqrt(strength)-4.9*t*t);
+    const rise=Math.max(0,t*mix(.65,2.1,sample.lift)*Math.sqrt(strength)*load-4.9*t*t);
     const size=mix(.038,.108,sample.size)*(1+t*2);
-    const opacity=smooth(0,.026,t)*(1-smooth(life*.22,life,t))*(.21+.26*strength);
+    const opacity=smooth(0,.026,t)*(1-smooth(life*.22,life,t))*(.21+.26*strength)*load;
     powder.push({x,y:terrain(x)+.034+rise,z,size,opacity});
   }
   return powder;

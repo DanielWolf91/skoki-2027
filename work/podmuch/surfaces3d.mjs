@@ -63,7 +63,7 @@ const tileNormalFunction=`
 
 const snowSettings={
   powder:{layer:'powder',relief:.59,base:.84,variation:.42,rough:.36,gloss:.20,tracks:0,scale:[.44,.47]},
-  groomed:{layer:'packed',relief:.28,base:.72,variation:.23,rough:.22,gloss:.35,tracks:1,scale:[.48,.72]},
+  groomed:{layer:'packed',relief:.36,base:.76,variation:.29,rough:.34,gloss:.32,tracks:.68,scale:[.48,.72]},
   packed:{layer:'packed',relief:.43,base:.66,variation:.35,rough:.30,gloss:.43,tracks:.26,scale:[.36,.51]},
   ice:{layer:'ice',relief:.20,base:.31,variation:.18,rough:.36,gloss:.87,tracks:0,scale:[.48,4.4]}
 };
@@ -107,8 +107,8 @@ export function makeSnowMaterial(style,detail,shadows) {
       float drift=sin(dot(ground,vec2(.39,.54))+.70*sin(ground.x*.19));
       float wind=sin(dot(ground,vec2(.13,-.21)))*cos(dot(ground,vec2(.32,.19)));
       vec4 grain=texture(surfaceTiles,vec3(snowUv+vec2(drift,wind)*${style==='ice'?'.009':'.058'},${surfaceLayers[layer]}.0));
-      float ridges=ground.y*38.5+.56*sin(ground.x*.92)+.36*sin(ground.x*.43+ground.y*3.2);
-      float remaining=1.0-smoothstep(.38,2.6,fwidth(ridges));
+      float ridges=ground.y*${style==='groomed'?'66.0':'38.5'}+.56*sin(ground.x*.92)+.36*sin(ground.x*.43+ground.y*3.2);
+      float remaining=1.0-smoothstep(.38,2.1,fwidth(ridges));
       float compact=(1.0-smoothstep(1.8,7.2,abs(ground.y+.61*drift)))*.46;
       float groom=${f(tracks)}*remaining*mix(.36,.93,smoothstep(-.83,.78,wind+.19*drift))*(1.0-compact);
       float grooves=sin(ridges)*groom;
