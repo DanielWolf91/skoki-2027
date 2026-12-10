@@ -107,6 +107,13 @@ export function makeSnowMaterial(style,detail,shadows) {
       float drift=sin(dot(ground,vec2(.39,.54))+.70*sin(ground.x*.19));
       float wind=sin(dot(ground,vec2(.13,-.21)))*cos(dot(ground,vec2(.32,.19)));
       vec4 grain=texture(surfaceTiles,vec3(snowUv+vec2(drift,wind)*${style==='ice'?'.009':'.058'},${surfaceLayers[layer]}.0));
+      ${style==='groomed'||style==='powder'?`
+      // A second grain scale breaks up the repeating tile. Mipmaps average it at distance.
+      vec4 crystals=texture(surfaceTiles,vec3(snowUv.yx*3.71+vec2(.27,.63),${surfaceLayers.powder}.0));
+      float loose=smoothstep(-.70,.82,wind+.25*drift)*${style==='groomed'?'.34':'.58'};
+      grain.rg=mix(grain.rg,crystals.gr,loose);
+      grain.ba=mix(grain.ba,crystals.ba,loose);
+      `:''}
       float ridges=ground.y*${style==='groomed'?'66.0':'38.5'}+.56*sin(ground.x*.92)+.36*sin(ground.x*.43+ground.y*3.2);
       float remaining=1.0-smoothstep(.38,2.1,fwidth(ridges));
       float compact=(1.0-smoothstep(1.8,7.2,abs(ground.y+.61*drift)))*.46;

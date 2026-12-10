@@ -160,18 +160,30 @@ function seeded(n) {
   return v-Math.floor(v);
 }
 
-const snowFragment=`
+function snowFragment(airborne) {return `
   varying float visibleAmount;
+  varying vec2 grainAxis;
+  varying float resolved;
   uniform vec3 tint;
+  ${airborne?'varying float illuminated;':''}
   void main() {
     vec2 p=(gl_PointCoord-.5)*2.0;
     float rad=dot(p,p);
-    float a=(1.0-smoothstep(.03,1.0,rad))*visibleAmount;
+    vec2 q=vec2(dot(p,grainAxis),dot(p,vec2(-grainAxis.y,grainAxis.x)));
+    ${airborne?`
+    // Faceted, tumbling flakes resolve only close to the camera.
+    q.y*=1.24;
+    float edge=max(abs(q.x),dot(abs(q),vec2(.5,.866)));
+    float coverage=1.0-smoothstep(.48,.92,edge);`:`
+    // A compact grain with an irregular fringe of powder.
+    float clump=length(q*vec2(.92,1.18))+.11*sin(q.x*7.0+q.y*3.0)*sin(q.y*5.0);
+    float coverage=.68*(1.0-smoothstep(.27,.93,clump))+.32*(1.0-smoothstep(.13,.5,clump));`}
+    float a=mix(1.0-smoothstep(.03,1.0,rad),coverage,resolved)*visibleAmount;
     if(a<.018) discard;
-    gl_FragColor=vec4(tint,a);
+    gl_FragColor=vec4(${airborne?'mix(tint,vec3(1.30,1.27,1.23),illuminated*.86)':'tint'},a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-  }`;
+  }`;}
 
 function flurries(lamps) {
   const count=1280,values=new Float32Array(count*3);
@@ -194,8 +206,10 @@ function flurries(lamps) {
       uniform vec3 origin;
       uniform vec3 lights[${lamps.length}],directions[${lamps.length}];
       uniform float dark;
-      varying float visibleAmount,illuminated;
+      varying float visibleAmount,illuminated,resolved;
+      varying vec2 grainAxis;
       void main() {
+        float angle=position.x*27.0+clock.x*(.7+position.z);
         vec3 volume=vec3(56.0,27.0,46.0);
         float s=.44+position.z*.94;
         vec3 stepWind=clock.x*vec3(-clock.y*(.48+s*.40),-s,clock.w*(.55+s*.40)+position.x*.43);
@@ -218,11 +232,11 @@ function flurries(lamps) {
           visibleAmount*=.33+illuminated*1.94;
         }
         gl_PointSize=clamp((.024+position.z*.047)*clock.z/max(depth,.5),1.4,14.0);
+        resolved=smoothstep(2.5,6.0,gl_PointSize);
+        grainAxis=vec2(cos(angle),sin(angle));
         gl_Position=projectionMatrix*mv;
       }`,
-    fragmentShader:'varying float illuminated;\n'+snowFragment.replace(
-      'vec4(tint,a)','vec4(mix(tint,vec3(1.30,1.27,1.23),illuminated*.86),a)'
-    )
+    fragmentShader:snowFragment(true)
   });
   const object=new Points(geometry,material);
   object.frustumCulled=false;
@@ -254,14 +268,18 @@ function spray(terrain) {
     vertexShader:`
       attribute vec2 flake;
       uniform float focal;
-      varying float visibleAmount;
+      varying float visibleAmount,resolved;
+      varying vec2 grainAxis;
       void main() {
+        float angle=flake.x*97.0;
         vec4 mv=modelViewMatrix*vec4(position,1.0);
         gl_PointSize=clamp(flake.x*focal/max(.35,-mv.z),1.0,32.0);
         visibleAmount=flake.y;
+        resolved=smoothstep(2.5,6.0,gl_PointSize);
+        grainAxis=vec2(cos(angle),sin(angle));
         gl_Position=projectionMatrix*mv;
       }`,
-    fragmentShader:snowFragment
+    fragmentShader:snowFragment(false)
   });
   const object=new Points(geometry,material);
   object.frustumCulled=false;
