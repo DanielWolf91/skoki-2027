@@ -3586,7 +3586,7 @@ try {
       cameraSettings[key]=key==='view'||key==='quality'?Math.round(value):value;
     }
   }
-  if(typeof saved?.adaptive==='boolean') cameraSettings.adaptive=saved.adaptive;
+  cameraSettings.adaptive=cameraSettings.quality===1&&saved?.adaptive!==false;
 } catch {}
 const favoriteCameraKey='podmuch-camera-favorite';
 function cameraPreset(value) {
@@ -7315,8 +7315,7 @@ function settingsPanel(refresh=false) {
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
     <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Wysoka jakość','Ultra','Automatyczny'],cameraSettings.quality===1&&cameraSettings.adaptive?3:cameraSettings.quality)+
-    `<div class="settings-row"><label for="adaptive-scale">Automatyczna skala 3D</label><input type="checkbox" id="adaptive-scale" aria-describedby="adaptive-scale-note" ${cameraSettings.adaptive?'checked':''}></div>
-    <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil automatyczny dobiera skalę do płynności gry. Wydajność wyłącza mapy cieni.</p>
+    `<p class="setting-note">Profil Automatyczny dopasowuje rozdzielczość sceny 3D do płynności gry. Pozostałe profile używają stałej skali podczas skoku.</p>
     <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
@@ -7360,12 +7359,6 @@ function settingsPanel(refresh=false) {
     const profile=Number(e.target.value);
     cameraSettings.adaptive=profile===3;
     cameraSettings.quality=profile===3?1:profile;
-    $('adaptive-scale').checked=cameraSettings.adaptive;
-    applyGraphics();
-  });
-  $('adaptive-scale').addEventListener('change',e=>{
-    cameraSettings.adaptive=e.target.checked;
-    if(cameraSettings.quality===1) $('quality').value=e.target.checked?'3':'1';
     applyGraphics();
   });
   for(const [id,,,,unit] of cameraSliders) $(id).addEventListener('input',e=>{

@@ -351,8 +351,12 @@ assert(document.getElementById('panel').open);
 document.getElementById('zoom').events.input({target:{value:'122'}});
 document.getElementById('quality').events.change({target:{value:'2'}});
 assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,height:0,angle:0,frameX:0,frameY:0,quality:2,adaptive:false});
-document.getElementById('adaptive-scale').events.change({target:{checked:true}});
-assert.equal(JSON.parse(storage.get('podmuch-camera')).adaptive,true);
+for(const [profile,quality,adaptive] of [[3,1,true],[1,1,false],[0,0,false]]) {
+  document.getElementById('quality').events.change({target:{value:String(profile)}});
+  const saved=JSON.parse(storage.get('podmuch-camera'));
+  assert.equal(saved.quality,quality);
+  assert.equal(saved.adaptive,adaptive);
+}
 document.getElementById('camera-defaults').events.click();
 assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:true});
 const cameraControl=id=>document.getElementById(id);
