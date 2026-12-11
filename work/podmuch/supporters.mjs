@@ -1,6 +1,6 @@
 // Adapted from Cesium Man © 2017 Cesium, CC BY 4.0. Credits and source in the game's help.
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,InstancedMesh,Matrix4,MeshStandardMaterial,Vector3} from 'three';
-import models from './supporter.json';
+import models from './supporter.json' with {type:'json'};
 
 function supporterGeometry({vertices,indices}) {
   const geometry=new BufferGeometry();
