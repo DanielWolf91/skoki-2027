@@ -3576,7 +3576,7 @@ const cameraPoseLimits=[['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,
 const cameraFrameLimits=[['frameX',-frameLimit,frameLimit],['frameY',-frameLimit,frameLimit]];
 const cameraPresetLimits=[...cameraPoseLimits,...cameraFrameLimits];
 const cameraPresetFields=cameraPresetLimits.map(([key])=>key);
-const cameraDefaults={view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:false};
+const cameraDefaults={view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:true};
 let cameraSettings={...cameraDefaults};
 try {
   const saved=stored('podmuch-camera',null);
@@ -3844,6 +3844,7 @@ function tree(x,z,scale) {
       }
     }
     if(!close||tier===4) continue;
+    const branchStart=mesh.length;
     for(let b=0;b<7;b++) {
       const heading=phase+tier*.81+b*(2*Math.PI/7)+(random()-.5)*.42;
       const dx=Math.cos(heading),dz=Math.sin(heading),reach=radius*(.88+random()*.34);
@@ -3866,6 +3867,7 @@ function tree(x,z,scale) {
         face([load,s1,branch(.90,0,tipY+scale*.040),s2],'#dbe6ed',mesh,1);
       }
     }
+    for(let i=branchStart;i<mesh.length;i++) mesh[i].detail=96;
   }
 }
 const venueBuildings=[
@@ -6314,7 +6316,8 @@ function render(elapsed,blend=1,visualTime=0) {
     eye[0]+=dx;eye[1]+=dy;aim[0]+=dx;aim[1]+=dy;
     eye[2]+=dz;aim[2]+=dz;
   }
-  lastCameraActor={x:actor.x,y:actor.y,z:actor.z};
+  lastCameraActor??={};
+  lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
   const k=reset?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
   if(cameraSettling>0) {
@@ -6464,9 +6467,9 @@ function adaptiveRenderScale() {
       if(interval<=0) return false;
       const duration=Math.min(interval,120);
       quiet=Math.max(0,quiet-duration);
-      time+=duration;samples++;slow+=Number(interval>=23);
+      time+=duration;samples++;slow+=Number(interval>=20);
       if(samples<12||time<740) return false;
-      const pressured=slow/samples>=.42&&time/samples>=21;
+      const pressured=slow/samples>=.35&&time/samples>=19.5;
       const steady=slow/samples<=.10&&time/samples<=18;
       fast=steady?fast+time:0;
       clearWindow();
@@ -6483,8 +6486,10 @@ function adaptiveRenderScale() {
 const renderScale=adaptiveRenderScale();
 function resizeScene() {
   const high=cameraSettings.quality===2,low=cameraSettings.quality===0;
-  const normalRatio=low?.76:Math.min(devicePixelRatio||1,high?2:1.35);
-  ratio=cameraSettings.adaptive&&gpu?.usesRig?clamp(normalRatio*renderScale.factor,.58,normalRatio):normalRatio;
+  const pixelCap=high?4608000:2073600;
+  const budgetRatio=Math.sqrt(pixelCap/Math.max(1,width*height));
+  const normalRatio=low?Math.min(.76,budgetRatio):Math.min(devicePixelRatio||1,high?2:1.35,budgetRatio);
+  ratio=cameraSettings.adaptive&&gpu?.usesRig?clamp(normalRatio*renderScale.factor,Math.min(.58,normalRatio),normalRatio):normalRatio;
   if(gpu) {
     if(gpu.resize) gpu.resize(width,height,ratio);
     else {gpu.layer.width=Math.round(width*ratio);gpu.layer.height=Math.round(height*ratio);}
@@ -7302,16 +7307,16 @@ function syncCameraSliders() {
   }
 }
 function settingsPanel(refresh=false) {
-  const selector=(id,label,list)=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===cameraSettings[id]?'selected':''}>${name}</option>`).join('')}</select></div>`;
+  const selector=(id,label,list,selected=cameraSettings[id])=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===selected?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
     '<p class="setting-note desktop-guide">Nad podglądem przewijaj rolką, by zmienić zbliżenie. Przeciągaj lewym przyciskiem, by przesunąć skoczka w kadrze. Przytrzymaj rolkę i przeciągaj, by obrócić lub unieść kamerę.</p>'+
     selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
-    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Płynność','Standardowa','Wysoka'])+
+    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Wysoka jakość','Ultra','Automatyczny'],cameraSettings.quality===1&&cameraSettings.adaptive?3:cameraSettings.quality)+
     `<div class="settings-row"><label for="adaptive-scale">Automatyczna skala 3D</label><input type="checkbox" id="adaptive-scale" aria-describedby="adaptive-scale-note" ${cameraSettings.adaptive?'checked':''}></div>
-    <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil Płynność wyłącza cienie.</p>
+    <p class="setting-note" id="adaptive-scale-note">Dostosowuje rozdzielczość sceny w trakcie skoku. Wskaźniki i tekst zachowują ostrość.${gpu?.usesRig?'':' Opcja dostępna w pełnym rendererze 3D.'} Profil automatyczny dobiera skalę do płynności gry. Wydajność wyłącza mapy cieni.</p>
     <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
@@ -7351,8 +7356,18 @@ function settingsPanel(refresh=false) {
   function applyGraphics() {
     renderScale.reset();resizeScene();cameraReset=true;saveCamera();
   }
-  $('quality').addEventListener('change',e=>{cameraSettings.quality=Number(e.target.value);applyGraphics();});
-  $('adaptive-scale').addEventListener('change',e=>{cameraSettings.adaptive=e.target.checked;applyGraphics();});
+  $('quality').addEventListener('change',e=>{
+    const profile=Number(e.target.value);
+    cameraSettings.adaptive=profile===3;
+    cameraSettings.quality=profile===3?1:profile;
+    $('adaptive-scale').checked=cameraSettings.adaptive;
+    applyGraphics();
+  });
+  $('adaptive-scale').addEventListener('change',e=>{
+    cameraSettings.adaptive=e.target.checked;
+    if(cameraSettings.quality===1) $('quality').value=e.target.checked?'3':'1';
+    applyGraphics();
+  });
   for(const [id,,,,unit] of cameraSliders) $(id).addEventListener('input',e=>{
     cameraSettings[id]=Number(e.target.value);
     $(`${id}-value`).value=cameraSliderValue(id,unit);
@@ -7545,7 +7560,7 @@ function frame(time) {
     s.state==='inrun'||s.state==='flight'||s.state==='outrun');
   if(cameraSettings.adaptive&&gpu?.usesRig&&playScene) {
     if(renderScale.observe(previousTime?time-previousTime:0)) {
-      resizeScene();cameraReset=true;
+      resizeScene();
     }
   } else renderScale.pause();
   const backgroundMotion=!replay&&gpu?.usesRig&&(s.x>135*hillScale||cameraSettings.view===2);

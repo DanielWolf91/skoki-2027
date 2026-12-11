@@ -167,6 +167,8 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   const contact=new ContactShadowPass();
   const bloom=new SelectiveBloom(camera,sources);
   const antialias=new SMAAPass();
+  // Resolve low-contrast edges of the skis against bright snow.
+  antialias._materialEdges.defines.SMAA_THRESHOLD='0.075';
   const output=new OutputPass();
   const scenePass=new RenderPass(scene,camera);
   const passes=[scenePass,contact,bloom,antialias,output];
@@ -175,10 +177,10 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   composer.setSize(32,32);
   for(const pass of passes) composer.addPass(pass);
   let scaledWidth=0,scaledHeight=0;
-  return {render(view,height,quality,night,visor){
+  return {render(view,height,quality,night,visor,reducedEffects){
     const w=Math.max(32,renderer.domElement.width);
     const h=Math.max(32,renderer.domElement.height);
-    const bloomScale=quality===2?.52:.37;
+    const bloomScale=reducedEffects?.22:quality===2?.46:.30;
     if(w!==scaledWidth||h!==scaledHeight) {
       bloom.resolutionScale=bloomScale;
       scaledWidth=w;scaledHeight=h;
@@ -187,7 +189,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       bloom.resolutionScale=bloomScale;
       bloom.setSize(w,h);
     }
-    contact.enabled=quality===2;
+    contact.enabled=quality===2&&!reducedEffects;
     if(contact.enabled) {
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.focalPixels.value=view.focal*h/height;
@@ -195,7 +197,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     bloom.enabled=!!night;
     bloom.sceneTarget=composer.readBuffer;
     bloom.visor=visor;
-    bloom.glow.strength=quality===2?.58:.44;
+    bloom.glow.strength=quality===2?.49:.38;
     composer.render();
   },dispose(){
     for(const pass of passes) pass.dispose();

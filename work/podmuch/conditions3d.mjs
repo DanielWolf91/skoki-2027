@@ -125,9 +125,9 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     key.intensity=current.key*currentWeather.key;
     key.shadow.intensity=mix(.77,.33,cover);
     key.shadow.normalBias=current.night?.062:.040;
-    key.shadow.radius=1+cover*4;
+    key.shadow.radius=1.55+cover*3.5;
     hemi.color.set(current.ambient);
-    hemi.groundColor.set(current.ground);
+    hemi.groundColor.set(current.ground).lerp(hemi.color,current.night?.13:.24);
     hemi.intensity=current.hemi+diffuse;
     fill.intensity=current.fill+diffuse*.19;
     fogHue.set(current.fog);
@@ -138,10 +138,10 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       const {lamp,halo,bulb,beam}=banks[i];
       lamp.visible=halo.visible=bulb.visible=beam.visible=current.night===1;
       lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
-      halo.scale.setScalar(4.85+haze*5.1);
-      halo.material.opacity=.51+haze*.29;
+      halo.scale.setScalar(4.2+haze*6.4);
+      halo.material.opacity=.39+haze*.36;
       bulb.material.opacity=.98;
-      beam.material.uniforms.strength.value=.016+haze*.108;
+      beam.material.uniforms.strength.value=.012+haze*.136;
     }
     environment();
   }
@@ -300,8 +300,8 @@ function spray(terrain) {
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
     let count=0;
     if(powder) for(const {x,y,z,size,opacity} of powder) {
-      positions.set([x,y,z],count*3);
-      visuals.set([size,opacity],count*2);
+      position.setXYZ(count,x,y,z);
+      visual.setXY(count,size,opacity);
       count++;
     }
     for(let i=0;i<max;i++) {
@@ -323,8 +323,8 @@ function spray(terrain) {
         down?actor.touchdownZ+edgeZ+delay*(actor.touchdownVZ??0)+t*sample.side*spread:blade*.29+t*sample.side*.47;
       const size=sample.size*(1+t*2.8)*(braking?1+skid*1.20:Math.sqrt(strength));
       const opacity=decay*(braking?.92*skid:down?.57*strength:.36);
-      positions.set([x,y,z],count*3);
-      visuals.set([size,opacity],count*2);
+      position.setXYZ(count,x,y,z);
+      visual.setXY(count,size,opacity);
       count++;
     }
     geometry.setDrawRange(0,count);

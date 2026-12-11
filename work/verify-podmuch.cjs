@@ -354,7 +354,7 @@ assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,heig
 document.getElementById('adaptive-scale').events.change({target:{checked:true}});
 assert.equal(JSON.parse(storage.get('podmuch-camera')).adaptive,true);
 document.getElementById('camera-defaults').events.click();
-assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:false});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:true});
 const cameraControl=id=>document.getElementById(id);
 assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(cameraPreset({zoom:118,height:2,angle:-21}))',context)),
   {zoom:118,height:2,angle:-21,frameX:0,frameY:0});
@@ -375,7 +375,7 @@ cameraControl('camera-favorite-save').events.click();
 assert.deepEqual(JSON.parse(storage.get(favoriteKey)),savedFavorite);
 cameraControl('panel').open=false;
 vm.runInContext('init(0);start();',context);
-assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{...savedFavorite,quality:1,adaptive:false});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{...savedFavorite,quality:1,adaptive:true});
 events.keydown({code:'Digit2'});
 assert.equal(cameraControl('menu-camera-name').textContent,'Transmisja');
 assert.deepEqual(JSON.parse(storage.get(favoriteKey)),savedFavorite);

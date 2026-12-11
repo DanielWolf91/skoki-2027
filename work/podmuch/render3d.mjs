@@ -103,7 +103,7 @@ const finishCode={
     diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086)*(1.0-bibCoverage);
     podmuchRelief=(thread*.00018+legStitch*.00026+armStitch*.00026+
       kneeFold*knee*.00125+hipFold*hip*.0011)*(1.0-bibCoverage);
-    podmuchRoughness=mix(.85+thread*.07,.60,bibCoverage);`,
+    podmuchRoughness=mix(.81+thread*.08-.055*(hip+knee),.56,bibCoverage);`,
   shell:`
     vec3 paint=diffuseColor.rgb;
     float peak=max(paint.r,max(paint.g,paint.b));
@@ -118,7 +118,7 @@ const finishCode={
     float lining=(1.0-smoothstep(1.636,1.682,podmuchRest.y))*
       smoothstep(.032,.071,podmuchRest.x)*(1.0-smoothstep(.10,.30,peak));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.049,.058),lining*.55);
-    podmuchRoughness=mix(roughness,.75,lining);`,
+    podmuchRoughness=mix(.24+.08*(1.0-peak),.75,lining);`,
   lens:`
     float value=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
     diffuseColor.rgb=mix(diffuseColor.rgb,value*podmuchLens,.78);`,
@@ -133,7 +133,10 @@ function finishMaterial(material,outfit) {
     name==='RomanSol · szyba'?'lens':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
-    material.envMapIntensity=.92;
+    material.envMapIntensity=1.05;
+  } else if(kind==='lens') {
+    material.envMapIntensity=1.32;
+    material.roughness=.14;
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
@@ -378,7 +381,7 @@ function worldGroups(faces) {
     const type=clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
-    const key=nearby?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
+    const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
     if(!groups.has(key)) groups.set(key,{type,nearby,detail,list:[],count:0});
     const group=groups.get(key);
     group.list.push(face);
@@ -408,8 +411,9 @@ function writer(count,dynamic=false,scenery=false,mountain=false) {
     for(const face of faces) {
       const {list,normals,texcoords}=face,c=colorOf(face.color);
       for(let i=1;i<list.length-1;i++) {
-        const unit=triangleNormal(list[0],list[i],list[i+1]);
-        for(const j of [0,i,i+1]) {
+        const unit=normals?.[0]&&normals[i]&&normals[i+1]?null:triangleNormal(list[0],list[i],list[i+1]);
+        for(let corner=0;corner<3;corner++) {
+          const j=corner===0?0:i+corner-1;
           if(n>=count) throw new Error('Przekroczono bufor geometrii sprzętu.');
           position.set(list[j],n*3);normal.set(normals?.[j]||unit,n*3);
           color[n*3]=c.r;color[n*3+1]=c.g;color[n*3+2]=c.b;
@@ -472,6 +476,7 @@ function equipmentMaterial(skiMap) {
       `)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         material.clearcoat*=lacquer;
+        material.clearcoatRoughness=clamp(.15+.19*fwidth(skiUV.x),.15,.42);
       `);
   };
   return material;
@@ -484,25 +489,15 @@ function fromBase64(value) {
 }
 
 function makeCrowd(faces,scene,tiles) {
-  const moving=faces.filter(face=>face.motion);
-  const count=moving.reduce((n,face)=>n+3*(face.list.length-2),0);
-  const draw=writer(count,false,true);
-  draw.write(moving);
-  const data=new Float32Array(count*4),directions=new Float32Array(count*2);
-  let n=0;
-  for(const {list,motion} of moving) {
-    const {phase,direction,fan,flag}=motion;
-    for(let i=1;i<list.length-1;i++) for(const j of [0,i,i+1]) {
-      const [x,y,z]=list[j];
-      const distance=flag?clamp(((x-flag.pole[0])*flag.span[0]+(z-flag.pole[2])*flag.span[1])/flag.width,0,1):0;
-      const lift=fan?clamp((y-fan.y)*1.61,0,1)*fan.strength:0;
-      data.set([phase,lift,distance,flag?1:0],n*4);
-      directions.set(direction,n*2);
-      n++;
-    }
+  // Cull sections of the stands independently, allowing room for animated flags.
+  const sectors=new Map();
+  for(const face of faces) {
+    if(!face.motion) continue;
+    const [x,,z]=face.list[0];
+    const sector=Math.floor(x/36)*2+Number(z>0);
+    if(!sectors.has(sector)) sectors.set(sector,[]);
+    sectors.get(sector).push(face);
   }
-  draw.geometry.setAttribute('motionData',new BufferAttribute(data,4));
-  draw.geometry.setAttribute('motionDirection',new BufferAttribute(directions,2));
   const clock=new Vector4();
   const material=makeSceneryMaterial(tiles);
   material.roughness=.83;
@@ -517,14 +512,15 @@ function makeCrowd(faces,scene,tiles) {
       attribute vec2 motionDirection;
       uniform vec4 crowdClock;
     `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      float motionDetail=1.0-smoothstep(42.0,126.0,distance(cameraPosition,position));
       float period=crowdClock.x;
       float cheer=crowdClock.y;
       float phase=motionData.x;
       float sway=sin(period*3.7+phase)*(.039+cheer*.11);
       float bounce=(.5+.5*sin(period*5.4+phase*.53))*(.033+cheer*.17);
       vec2 side=vec2(motionDirection.y,-motionDirection.x);
-      transformed.y+=motionData.y*bounce;
-      transformed.xz+=side*sway*motionData.y;
+      transformed.y+=motionData.y*bounce*motionDetail;
+      transformed.xz+=side*sway*motionData.y*motionDetail;
       float u=motionData.z;
       float gust=abs(crowdClock.z);
       float flag=pow(u,1.28)*motionData.w;
@@ -533,12 +529,43 @@ function makeCrowd(faces,scene,tiles) {
       transformed.y+=cos(u*5.4-period*5.1+phase)*flag*.042;
     `);
   };
-  const mesh=new Mesh(draw.geometry,material);
-  mesh.receiveShadow=true;
-  scene.add(mesh);
+  const meshes=[];
+  for(const moving of sectors.values()) {
+    const count=moving.reduce((n,face)=>n+3*(face.list.length-2),0);
+    const draw=writer(count,false,true);
+    draw.write(moving);
+    const data=new Float32Array(count*4),directions=new Float32Array(count*2);
+    let n=0;
+    for(const {list,motion} of moving) {
+      const {phase,direction,fan,flag}=motion;
+      for(let i=1;i<list.length-1;i++) for(const j of [0,i,i+1]) {
+        const [x,y,z]=list[j];
+        const distance=flag?clamp(((x-flag.pole[0])*flag.span[0]+(z-flag.pole[2])*flag.span[1])/flag.width,0,1):0;
+        const lift=fan?clamp((y-fan.y)*1.61,0,1)*fan.strength:0;
+        data.set([phase,lift,distance,flag?1:0],n*4);
+        directions.set(direction,n*2);
+        n++;
+      }
+    }
+    draw.geometry.setAttribute('motionData',new BufferAttribute(data,4));
+    draw.geometry.setAttribute('motionDirection',new BufferAttribute(directions,2));
+    draw.geometry.computeBoundingSphere();
+    draw.geometry.boundingSphere.radius+=2;
+    const mesh=new Mesh(draw.geometry,material);
+    mesh.matrixAutoUpdate=false;
+    mesh.receiveShadow=true;
+    scene.add(mesh);
+    meshes.push(mesh);
+  }
   return {update(actor,time,cheer) {
     clock.set(time,cheer,actor.wind,0);
-  },dispose(){scene.remove(mesh);mesh.geometry.dispose();material.dispose();}};
+  },dispose(){
+    for(const mesh of meshes) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    material.dispose();
+  }};
 }
 
 export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
@@ -611,6 +638,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       const draw=writer(count,false,type===0,type===3);
       draw.write(list);
       const chunk=new Mesh(draw.geometry,materials[type]);
+      chunk.matrixAutoUpdate=false;
       chunk.castShadow=nearby&&type===0&&!detail;
       chunk.receiveShadow=nearby;
       chunk.geometry.computeBoundingSphere();
@@ -630,17 +658,12 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const overlay=new Mesh(overlayBuffer.geometry,kit.material);
   overlay.castShadow=true;overlay.receiveShadow=true;overlay.frustumCulled=false;
   scene.add(overlay);
-  let previousOverlays=[],lastShadow=-Infinity,shadowDay;
+  let previousOverlays=[],lastShadow=-Infinity,shadowDay,shadowView,warmProfile;
   let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1;
   function resize(width,height,ratio) {
-    if(ratio!==renderRatio) {
-      renderRatio=ratio;
-      renderer.setPixelRatio(ratio);
-    }
-    if(width!==renderWidth||height!==renderHeight) {
-      renderWidth=width;renderHeight=height;
-      renderer.setSize(width,height,false);
-    }
+    if(width===renderWidth&&height===renderHeight&&ratio===renderRatio) return;
+    renderWidth=width;renderHeight=height;renderRatio=ratio;
+    renderer.setDrawingBufferSize(width,height,ratio);
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
@@ -652,11 +675,14 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     materials[4].emissiveIntensity=skyConditions.darkness?.78:.025;
     const {eye,aim,up,focal,centerX,centerY}=view;
     camera.position.fromArray(eye);camera.up.fromArray(up);
+    // Spend fewer vertices on distant details as the projected image shrinks.
+    const detailScale=Math.min(1,renderRatio)*(settings.quality===2?1:settings.quality===1?.74:.46);
     for(const {chunk,detail} of world) {
       if(!detail) continue;
       const bound=chunk.geometry.boundingSphere;
-      const reach=detail*(settings.quality===2?1:settings.quality===1?.74:.46)+bound.radius;
-      chunk.visible=camera.position.distanceToSquared(bound.center)<reach*reach;
+      const reach=detail*detailScale+bound.radius;
+      const limit=chunk.visible?reach+6:reach;
+      chunk.visible=camera.position.distanceToSquared(bound.center)<limit*limit;
     }
     camera.lookAt(aim[0],aim[1],aim[2]);
     camera.fov=2*Math.atan(renderHeight/(2*focal))*180/Math.PI;
@@ -669,7 +695,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     if(settings.quality!==currentQuality) {
       currentQuality=settings.quality;
       renderer.shadowMap.enabled=currentQuality>0;
-      renderer.shadowMap.autoUpdate=currentQuality===2;
+      renderer.shadowMap.autoUpdate=false;
       renderer.shadowMap.needsUpdate=true;
       const size=currentQuality===2?2048:1024;
       key.shadow.map?.dispose();
@@ -684,10 +710,13 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
-      if(currentQuality===1&&(now-lastShadow>=32||shadowDay!==selection.day)) renderer.shadowMap.needsUpdate=true;
+      const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony;
+      const interval=moving?(currentQuality===2?15:32):66;
+      if(now-lastShadow>=interval||shadowDay!==selection.day||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
       if(renderer.shadowMap.needsUpdate) {
         lastShadow=now;
         shadowDay=selection.day;
+        shadowView=hill.view;
       }
       shadowRight.crossVectors(worldUp,skyConditions.sun).normalize();
       shadowUp.crossVectors(skyConditions.sun,shadowRight);
@@ -732,13 +761,22 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     }
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0);
+    // Include inactive spray and hidden meshes while the athlete is still on the gate.
+    const profile=currentQuality*2+Number(skyConditions.darkness>0);
+    if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
+      warmProfile=profile;
+      if(renderer.extensions.has('KHR_parallel_shader_compile')) {
+        renderer.compileAsync(scene,camera).catch(error=>console.warn('Przygotowanie shaderów:',error));
+      } else renderer.compile(scene,camera);
+    }
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
+    const reducedEffects=settings.adaptive&&renderRatio<.8;
     if(useEffects) {
       try {
         postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
         const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
-        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles);
+        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects);
         return;
       } catch(error) {
         console.warn('Efekty transmisji zostały wyłączone:',error);

@@ -169,6 +169,7 @@ export function makeSceneryMaterial(detail) {
       float arenaMetal=metalness;
       float arenaHeight=0.0;
       vec2 arenaSlopes=vec2(0.0);
+      float fineDetail=1.0-smoothstep(24.0,86.0,length(vViewPosition));
       float needlesPhase=dot(p,vec3(138.0,100.0,119.0));
       float needlesFade=1.0-smoothstep(.8,5.0,fwidth(needlesPhase));
       float quilting=(p.y+.031*sin(dot(p.xz,vec2(3.0,2.4))))*51.0;
@@ -210,9 +211,10 @@ export function makeSceneryMaterial(detail) {
           arenaRoughness-=.10*stitch;
         }
       }
-      if(layer>=0.0) {
+      if(layer>=0.0 && fineDetail>0.0) {
         arenaDx*=tiling;arenaDy*=tiling;
         vec4 tile=textureGrad(surfaceTiles,vec3(wall*tiling,layer),arenaDx,arenaDy);
+        tile=mix(vec4(128.0/255.0,128.0/255.0,.50,.50),tile,fineDetail);
         diffuseColor.rgb*=1.0+(tile.a-.50)*tone;
         arenaSlopes=tileSlope(tile)*relief;
         arenaRoughness=clamp(arenaRoughness+(tile.b-.50)*.43,.22,1.0);
