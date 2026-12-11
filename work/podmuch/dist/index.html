@@ -4009,6 +4009,7 @@ function spectatorSleeve(at,points,color,glove) {
   face(loops.at(-1).map(v=>v.point),glove,mesh,0,null,finishes.fabric);
 }
 function spectator(x,y,z,facing,role='fan',near=false) {
+  const bodyStart=mesh.length;
   const coach=role!=='fan',signals=role==='signal';
   const height=coach?1.76:mix(1.43,1.82,random()),coat=coach?(signals?'#405c7a':'#354859'):coats[Math.floor(random()*coats.length)];
   const hat=random()<.33?'#dfe7ed':random()<.48?'#a6333a':'#243646';
@@ -4050,7 +4051,13 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     [bare?.906:.880,.095,.086,cap,bare?0:finishes.fabric],
     [bare?.954:variant===2?.989:.961,.051,.056,cap,bare?0:finishes.fabric]
   ],sides);
-  const cheers=signals||(!coach&&random()<.28);
+  const cheers=signals||(!coach&&random()<.23);
+  if(!coach&&!cheers) {
+    // The compatibility renderer uses these faces. WebGL shares one winter crowd model.
+    mesh[bodyStart].supporter={origin:[x,y,z],direction:front,height,coat};
+    for(let i=bodyStart;i<mesh.length;i++) mesh[i].fallbackFan=true;
+    return;
+  }
   if(detailed) {
     const noseTint=spectatorTint(skin,.94);
     const nose=head(0,.847,.105),bridge=head(0,.877,.077),chin=head(0,.832,.079);
@@ -4151,13 +4158,13 @@ for(const sign of [-1,1]) {
   for(let row=0;row<10;row++) {
     const z=sign*(edge+row*1.23),top=base+1.22+row*.53;
     box(start,base,z-.60,end-start,top-base,1.19,terrace);
-    for(let column=0;column<end-start;column++) {
-      const x=start+.7+column*.99;
-      if([17,18,36,37,55,56].includes(column)) continue;
+    for(let column=0;column<end-start;column+=.80) {
+      const x=start+.5+column;
+      if(x>end-.38||[173.8,192.6,211.4].some(step=>x>step-.36&&x<step+2.01)) continue;
       const palette=seating[Math.floor(column/19)%3];
       box(x-.27,top+.06,z-.24,.53,.11,.49,palette);
       box(x-.27,top+.15,z+sign*.24-.035,.53,.30,.073,palette);
-      if(random()>.13) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign],'fan',row===0);
+      if(random()>.035) spectator(x+(random()-.5)*.15,top,z-sign*.25,[0,-sign],'fan',row===0);
     }
     for(const x of [173.8,192.6,211.4]) {
       if(x+1.65>end) continue;
@@ -4184,14 +4191,14 @@ for(const sign of [-1,1]) {
 for(let row=0;row<8;row++) {
   const x=runoutEnd+5.0+row*1.25,base=terrain(runoutEnd)-1.44,top=base+1.38+row*.50;
   box(x,base,-29,1.24,top-base,58,terrace);
-  for(let column=0;column<58;column++) {
-    const z=-28.4+column*.98;
-    if(column%19<2) {
+  for(let column=0;column<72;column++) {
+    const z=-28.55+column*.80;
+    if(column%24<2) {
       box(x+.03,top+.025,z-.36,1.19,.094,.93,hallColors);
       continue;
     }
-    box(x+.66,top+.11,z-.26,.43,.14,.52,seating[Math.floor(column/19)%3]);
-    if(random()>.13) spectator(x+.48,top,z,[-1,0],'fan',row===0);
+    box(x+.66,top+.11,z-.26,.43,.14,.52,seating[Math.floor(column/24)%3]);
+    if(random()>.035) spectator(x+.48,top,z,[-1,0],'fan',row===0);
   }
 }
 const standsEnd=mesh.length;
@@ -4978,6 +4985,7 @@ function prepareHill(hill) {
   const baseFaces=venueFaces(hill,inrun);
   if(hillScale===1&&hillHeight===1) worldFaces=baseFaces;
   else worldFaces=baseFaces.map(f=>({...f,list:f.list.map(warp),motion:transformMotion(f.motion),
+    supporter:f.supporter?{...f.supporter,origin:warp(f.supporter.origin),height:f.supporter.height*Math.min(hillScale,hillWidth)}:undefined,
     normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))}));
   worldLamps=lampPositions.map(l=>({source:warp(l.source),target:warp(l.target)}));
   buildVenueLandmarks(hill.id);
@@ -6944,6 +6952,7 @@ function controlsPanel() {
     </div>
     <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
+      <p class="setting-note">Kibice na trybunach · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan" target="_blank" rel="noopener">Cesium Man</a> © 2017 Cesium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Uproszczona siatka, zmienione proporcje, zimowe stroje i animacje dopingu.</p>
       <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
       <p class="setting-note">Gogle Ski Goggle stworzył RomanSol (Roman5345). Wersja w grze ma mniejsze tekstury i jest dopasowana do kasku oraz twarzy. <a href="https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
       <p class="setting-note">Model twarzy „Face” stworzył 2on. W grze dopasowano proporcje, szyję i tekstury do animowanego skoczka. <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>

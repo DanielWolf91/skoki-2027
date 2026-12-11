@@ -1,3 +1,4 @@
+import {makeSupporters} from './supporters.mjs';
 import {
   ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
@@ -377,7 +378,7 @@ function triangleNormal(a,b,c) {
 function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
-    if(face.motion) continue;
+    if(face.motion||face.fallbackFan) continue;
     const type=clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
@@ -499,6 +500,7 @@ function makeCrowd(faces,scene,tiles) {
     sectors.get(sector).push(face);
   }
   const clock=new Vector4();
+  const supporters=makeSupporters(faces,scene,clock);
   const material=makeSceneryMaterial(tiles);
   material.roughness=.83;
   material.envMapIntensity=.34;
@@ -557,9 +559,11 @@ function makeCrowd(faces,scene,tiles) {
     scene.add(mesh);
     meshes.push(mesh);
   }
-  return {update(actor,time,cheer) {
+  return {update(actor,time,cheer,camera,quality) {
+    supporters.update(camera,quality);
     clock.set(time,cheer,actor.wind,0);
   },dispose(){
+    supporters.dispose();
     for(const mesh of meshes) {
       scene.remove(mesh);
       mesh.geometry.dispose();
@@ -760,7 +764,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
-    crowd.update(actor,time,hill.cheer??0);
+    crowd.update(actor,time,hill.cheer??0,camera,currentQuality);
     // Include inactive spray and hidden meshes while the athlete is still on the gate.
     const profile=currentQuality*2+Number(skyConditions.darkness>0);
     if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
