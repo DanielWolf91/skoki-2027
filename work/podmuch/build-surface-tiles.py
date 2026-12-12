@@ -6,7 +6,7 @@ import io
 import json
 import sys
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 from zlib import compress
 
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent
 def fetch(cache, filename, url):
     path = cache / filename
     if not path.exists():
-        with urlopen(url, timeout=30) as response:
+        with urlopen(Request(url, headers={"User-Agent": "Skoki2027/1.0 (https://github.com/DanielWolf91/skoki-2027)"}), timeout=30) as response:
             path.write_bytes(response.read())
     return path.read_bytes()
 
@@ -39,10 +39,10 @@ def maps(cache, asset):
                                    ("rough", "Rough", "jpg"))]
 
 
-def read(data, channels):
+def read(data, channels, size):
     with Image.open(io.BytesIO(data)) as image:
         image = image.convert(channels).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-        return np.asarray(image.resize((SIZE, SIZE), Image.Resampling.LANCZOS),
+        return np.asarray(image.resize((size, size), Image.Resampling.LANCZOS),
                           dtype=np.float32) / 255
 
 
@@ -57,14 +57,14 @@ def pack(x, y, roughness, tone):
     return codes.transpose(2, 0, 1)
 
 
-def scanned(cache, asset):
+def scanned(cache, asset, size=SIZE):
     color, normal, roughness = maps(cache, asset)
-    rgb = read(color, "RGB")
+    rgb = read(color, "RGB", size)
     linear = np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055)**2.4)
     luminance = linear @ [.2126, .7152, .0722]
-    slopes = read(normal, "RGB") * 2 - 1
+    slopes = read(normal, "RGB", size) * 2 - 1
     return pack(slopes[:, :, 0], slopes[:, :, 1],
-                center(read(roughness, "L"), .24), center(luminance, .29))
+                center(read(roughness, "L", size), .24), center(luminance, .29))
 
 
 def ice():
@@ -86,6 +86,11 @@ def main(cache):
     data = [ice() if layer == "ice" else scanned(cache, layer) for layer in layers]
     packed = b"".join(tile.tobytes() for tile in data)
     (ROOT / "surface-tiles.bin.z").write_bytes(compress(packed, level=9))
+
+    # Metal, rubber, cast concrete and flexible panel covers in venue material order.
+    venue = ("blue_metal_plate", "rubber_tiles", "rough_concrete", "leather_white")
+    surfaces = b"".join(scanned(cache, key, 1024).tobytes() for key in venue)
+    (ROOT / "venue-tiles.bin.z").write_bytes(compress(surfaces, level=7))
 
 
 if __name__ == "__main__":

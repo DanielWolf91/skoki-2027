@@ -1,10 +1,17 @@
-import {DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping} from 'three';
+import {CanvasTexture,DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping} from 'three';
 
-const tileSize=256;
 export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8,wornSnow:9,oak:10};
-const layerCount=Object.keys(surfaceLayers).length;
+
 
 export function makeSurfaceTiles(packed,maxAnisotropy,profile=0) {
+  return tileArray(packed,maxAnisotropy,profile,256,Object.keys(surfaceLayers).length);
+}
+
+export function makeVenueTiles(packed,maxAnisotropy,profile) {
+  return tileArray(packed,maxAnisotropy,profile,1024,4);
+}
+
+function tileArray(packed,maxAnisotropy,profile,tileSize,layerCount) {
   const pixels=tileSize*tileSize;
   if(packed.length!==pixels*layerCount*4) throw new Error('Nieprawidłowy rozmiar tekstur powierzchni.');
   const source=new Uint8Array(packed.length);
@@ -16,7 +23,7 @@ export function makeSurfaceTiles(packed,maxAnisotropy,profile=0) {
   }
   const sample={value:null};
   function setProfile(quality) {
-    const size=[64,128,256][quality];
+    const size=tileSize/[4,2,1][quality];
     if(sample.value?.image.width===size) return;
     const stride=tileSize/size;
     let data=source;
@@ -158,6 +165,107 @@ export function makeSnowMaterial(style,detail,shadows) {
       }
       reflectedLight.indirectDiffuse*=contactShade;
       reflectedLight.directDiffuse*=mix(1.0,contactShade,.58);
+    `);
+  };
+  return material;
+}
+
+// One alpha atlas keeps the vector artwork sharp without drawing each letter as a mesh.
+export function makeBoardPrints(insert,sello,anisotropy) {
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;
+  canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='white';
+  function drawLogo(art,row,draw) {
+    ctx.save();
+    ctx.translate(512,row*256+128);
+    const scale=Math.min(750/art.width,188/art.height);
+    ctx.scale(scale,scale);
+    ctx.translate(-art.width/2,-art.height/2);
+    draw();
+    ctx.restore();
+  }
+  drawLogo(insert,0,()=>{
+    ctx.beginPath();
+    for(const triangle of insert.triangles) {
+      const [a,b,c]=triangle.map(i=>insert.points[i]);
+      ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.closePath();
+    }
+    ctx.fill('evenodd');
+  });
+  drawLogo(sello,1,()=>{
+    for(const [x,y,right,bottom] of sello.rectangles) ctx.fillRect(x,y,right-x,bottom-y);
+  });
+  ctx.font='italic 900 138px sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText('SKOKI 2027',512,690,816);
+  for(let i=0;i<4;i++) {
+    const x=260+i*138;
+    ctx.beginPath();
+    ctx.moveTo(x,808);ctx.lineTo(x+82,808);ctx.lineTo(x+162,896);
+    ctx.lineTo(x+82,984);ctx.lineTo(x,984);ctx.lineTo(x+80,896);
+    ctx.fill();
+  }
+  const atlas=new CanvasTexture(canvas);
+  atlas.flipY=false;
+  atlas.anisotropy=Math.min(anisotropy,8);
+  return atlas;
+}
+
+export function makeVenueMaterial(tiles,prints) {
+  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,envMapIntensity:.74});
+  material.customProgramCacheKey=()=>'venue-panels';
+  const varyings='varying vec3 venuePosition,venueFace; varying vec2 panelUV; varying float finishId;\n';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.venueTiles=tiles;
+    shader.uniforms.boardPrints={value:prints};
+    shader.vertexShader='attribute float surfaceKind;\n'+varyings+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+      venuePosition=position;
+      venueFace=abs(normal);
+      panelUV=uv;
+      finishId=surfaceKind-10.0;`);
+    shader.fragmentShader=varyings+tileNormalFunction+reliefFunction+`
+      uniform highp sampler2DArray venueTiles;
+      uniform sampler2D boardPrints;
+    `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 p=venuePosition;
+      bool metal=finishId<.5;
+      bool rubber=finishId>.5&&finishId<1.5;
+      bool padded=finishId>2.5;
+      vec2 coords=venueFace.y>max(venueFace.z,venueFace.x)?p.xz:venueFace.x>venueFace.z?p.zy:p.xy;
+      vec2 uvDetail=coords*(padded?1.8:metal?.48:rubber?.62:.41);
+      vec4 scan=texture(venueTiles,vec3(uvDetail,min(3.0,finishId)));
+      float finishRough=metal?.36:rubber?.83:padded?.49:.91;
+      float finishMetal=metal?.47:0.0;
+      float wrinkle=0.0;
+      if(finishId>3.5) {
+        vec2 st=panelUV;
+        float row=finishId-4.0;
+        vec2 mark=vec2(st.x,(row+.06+.88*st.y)*.25);
+        float ink=texture(boardPrints,mark).a;
+        vec3 printColor=row<.5?vec3(.001,.158,.48):row<1.5?vec3(.012,.115,.236):vec3(.97);
+        float stripe=abs(st.x-.5+.033*(st.y-.5));
+        float aa=max(fwidth(stripe),.0005);
+        float slash=smoothstep(.435-aa,.435+aa,stripe)*(1.0-smoothstep(.458-aa,.458+aa,stripe));
+        diffuseColor.rgb=mix(diffuseColor.rgb,printColor,max(ink,slash*.8));
+        float seam=min(st.x,1.0-st.x);
+        float crease=exp(-seam*38.0);
+        float fold=sin(st.x*61.0+st.y*3.1+sin(st.y*7.0))*sin(st.y*3.14159);
+        float visible=1.0-smoothstep(.008,.045,fwidth(st.x));
+        wrinkle=visible*(.0028*fold-.006*crease);
+        diffuseColor.rgb*=1.0-.26*crease+.035*visible*fold;
+        finishRough-=.08*ink;
+      }
+      diffuseColor.rgb*=1.0+(scan.a-.5)*(rubber?.42:padded?.18:metal?.31:.64);
+    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=clamp(finishRough+(scan.b-.5)*.37,.19,.97);
+    `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+      metalnessFactor=finishMetal;
+    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      normal=heightNormal(-vViewPosition,normal,wrinkle);
+      normal=tileNormal(-vViewPosition,normal,dFdx(uvDetail),dFdy(uvDetail),tileSlope(scan)*(padded?.32:.60));
     `);
   };
   return material;

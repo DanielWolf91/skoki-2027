@@ -3636,7 +3636,8 @@ const subtract=(a,b)=>a.map((n,i)=>n-b[i]);
 const mesh=[];
 const hillsideInrun=[],towerInrun=[];
 const point=(x,y,z)=>[x,y,z];
-const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5,bark:6,fabric:7,quilt:8,oak:9};
+const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5,bark:6,fabric:7,quilt:8,oak:9,
+  coated:10,rubber:11,cast:12,cover:13,insert:14,sello:15,skoki:16,direction:17};
 const paletteFinish=new Map();
 const face=(list,color,into=mesh,material=0,normals=null,finish=0,texcoords=null)=>
   into.push({list,color,material,normals,finish,texcoords});
@@ -3686,13 +3687,102 @@ for(let x=-132;x<308;x+=4) {
     } else ground(mesh,false);
   }
 }
+const graphite=['#516979','#33495b','#1c3244'];
+const brushed=['#e1e9ed','#9eb1bf','#7b8f9e'];
+const boardCovers=[
+  ['#eff6fa',finishes.insert],['#123958',finishes.skoki],
+  ['#edf4f7',finishes.sello],['#b8273c',finishes.direction]
+];
+const boardSequence=[1,0,0,3,2,1,1,2,0,3,1,0];
+
+// Sweep a closed profile between two stations, following the slope and the changing width.
+function paddedBoard(start,end,at,index,reverse,height) {
+  const [ink,print]=boardCovers[boardSequence[index%boardSequence.length]];
+  const gap=Math.min(.012,(end-start)*.04);
+  const a=start+gap,b=end-gap;
+  const section=u=>[
+    at(u,-.055,-.075),at(u,.077,-.075),at(u,.098,.035),
+    at(u,.098,height-.065),at(u,.077,height-.012),at(u,.035,height),
+    at(u,-.035,height),at(u,-.077,height-.012),at(u,-.098,height-.065),at(u,-.098,.035)
+  ];
+  const left=section(a),right=section(b);
+  for(let i=1;i<left.length;i++) {
+    const next=(i+1)%left.length;
+    const quad=[left[i],right[i],right[next],left[next]];
+    if((i===2||i===8)&&end-start>1.3) {
+      const u=(i===8)===reverse?1:0,v=i===8?0:1;
+      face(quad,ink,mesh,0,null,print,[[u,v],[1-u,v],[1-u,1-v],[u,1-v]]);
+    } else {
+      face(quad,i===1||i===9?'#273d50':ink,mesh,0,null,finishes.cover);
+    }
+  }
+  for(const cap of [left,right]) face(cap,'#33465a',mesh,0,null,finishes.cover);
+  const snow=(u,side)=>at(u,side*(.064+.009*Math.sin(u*2.9)),height+.022+.012*Math.sin(u*5.2));
+  const l=snow(start,-1),r=snow(start,1),p=snow(end,-1),q=snow(end,1);
+  face([l,r,q,p],'#edf5ff',mesh,1);
+  face([left[7],right[7],p,l],'#d6e5f1',mesh,1);
+  face([left[4],right[4],q,r],'#d6e5f1',mesh,1);
+}
+function landingBoard(a,b,side) {
+  const at=(x,depth,h)=>[x,terrain(x)+h,side*(landingWidth(x)+depth)];
+  paddedBoard(a,b,at,Math.round(a/2),side>0,.64);
+  // Rubber spline closes the vertical joint. Steel uprights sit outside the skier's path.
+  const [x,y,z]=at(a,0,0);
+  box(x,y-.05,z-.085,.027,.65,.17,graphite,mesh,finishes.rubber);
+  if(a%4===0) {
+    const back=z+side*.16;
+    box(x,y-.16,back-.045,.086,.79,.09,brushed,mesh,finishes.coated);
+    box(x-.022,y+.46,back-.065,.13,.11,.13,graphite,mesh,finishes.coated);
+  }
+}
+const beamPaint=['#6387a0','#285271','#203c58'];
+function inrunBeam(x,end,z,low,high,half,colors,finish=finishes.coated,into=mesh) {
+  const profile=u=>{
+    const y=ramp(u);
+    return [[u,y+low,z-half],[u,y+low,z+half],[u,y+high,z+half],[u,y+high,z-half]];
+  };
+  const a=profile(x),b=profile(end);
+  for(let i=0;i<4;i++) {
+    const j=(i+1)%4;
+    face([a[i],b[i],b[j],a[j]],colors[i===2?0:i===0?2:1],into,0,null,finish);
+  }
+  if(end===-takeoffClearance||end===0) face(b,colors[2],into,0,null,finish);
+}
+function deckEdge(x,side) {
+  const end=x+1,z=side*2.27;
+  inrunBeam(x,end,z,-.69,.035,.065,beamPaint);
+  inrunBeam(x,end,z,-.73,-.635,.123,graphite);
+  inrunBeam(x,end,z,-.075,.066,.108,brushed);
+  // Raised rim and a continuous brushed-aluminium divider along the two walkways.
+  inrunBeam(x,end,side*1.042,.016,.047,.045,brushed);
+  if(x%2===0) {
+    const y=ramp(x);
+    box(x,y-.63,z+side*.08-.013,.054,.54,.026,brushed,mesh,finishes.coated);
+    for(const h of [-.54,-.17]) {
+      box(x+.005,y+h,z+side*.105-.012,.045,.045,.024,graphite,mesh,finishes.coated);
+    }
+  }
+  if(x>=-takeoffClearance) return;
+  if(end===-takeoffClearance) box(end-.092,ramp(end),z-.048,.092,.89,.096,brushed,mesh,finishes.coated);
+  inrunBeam(x,end,z,.185,.27,.046,beamPaint);
+  inrunBeam(x,end,z,.83,.92,.058,graphite);
+  inrunBeam(x,end,z,.916,.947,.05,brushed);
+  if(x%2===0) {
+    const y=ramp(x);
+    box(x,y,z-.048,.092,.89,.096,brushed,mesh,finishes.coated);
+    box(x-.03,y+.061,z-.094,.16,.11,.188,graphite,mesh,finishes.coated);
+    box(x-.012,y+.74,z-.06,.118,.10,.12,beamPaint,mesh,finishes.coated);
+  }
+}
 for(let x=-108;x<0;x++) {
   const b=x+1;
   strip(x,b,-2.3,2.3,ramp,'#d4e4ee',1);
   strip(x,b,-1.06,1.06,q=>ramp(q)+.012,'#edf3f6',5);
   for(const side of [-1,1]) {
     const a=side*1.02,border=side*2.24;
-    strip(x,b,Math.min(a,border),Math.max(a,border),q=>ramp(q)+.015,'#46648e',0,finishes.wood);
+    strip(x,b,Math.min(a,border),Math.max(a,border),q=>ramp(q)+.015,'#324f64',0,finishes.rubber);
+    if(x%2===0) strip(x,x+.016,Math.min(a,border),Math.max(a,border),q=>ramp(q)+.017,'#1b303f');
+    strip(x,b,side*1.16-.024,side*1.16+.024,q=>ramp(q)+.021,'#f1b643');
   }
   for(const z of [-.34,.20]) {
     strip(x,b,z-.035,z+.165,q=>ramp(q)+.020,'#6f9aac');
@@ -3703,41 +3793,69 @@ for(let x=-108;x<0;x++) {
   }
   for(const sign of [-1,1]) {
     const z=sign*2.27;
-    face([point(x,ramp(x)-.72,z),point(b,ramp(b)-.72,z),point(b,ramp(b)+.08,z),point(x,ramp(x)+.08,z)],'#5d6d79',mesh,0,null,finishes.steel);
-    if(x< -takeoffClearance) {
-      for(const h of [.23,.88]) strip(x,b,z-.055,z+.055,q=>ramp(q)+h,'#8a969c',0,finishes.steel);
-      if(x%2===0) box(x,ramp(x),z-.047,.12,.92,.094,steel);
-    }
+    deckEdge(x,sign);
     if(x%8===0) {
       const bottom=snowfield(x,z), y=ramp(x)-.52;
-      box(x,bottom,z-.31,.48,y-bottom,.62,steel,hillsideInrun);
-      box(x-.28,bottom-.05,z-.52,1.03,.36,1.04,hallColors,hillsideInrun);
-      if(sign<0) box(x-.11,y-.47,-2.6,.38,.38,5.2,steel,hillsideInrun);
-      face([point(x,y-.4,z),point(x+6,ramp(x+6)-.52,z),point(x+6,ramp(x+6)-.85,z),point(x,y-.73,z)],'#586a76',hillsideInrun);
+      box(x,bottom,z-.31,.48,y-bottom,.62,steel,hillsideInrun,finishes.coated);
+      box(x-.28,bottom-.05,z-.52,1.03,.36,1.04,hallColors,hillsideInrun,finishes.cast);
+      if(sign<0) box(x-.11,y-.47,-2.6,.38,.38,5.2,steel,hillsideInrun,finishes.coated);
+      const braceZ=z+sign*.12;
+      beam([x+.24,bottom+.40,braceZ],[x+5.6,ramp(x+5.6)-.64,braceZ],.09,brushed,hillsideInrun,finishes.coated);
+      beam([x+.24,bottom+.40,braceZ],[x-2.9,ramp(x-2.9)-.64,braceZ],.09,brushed,hillsideInrun,finishes.coated);
+      box(x-.056,bottom+.29,z-.38,.59,.19,.76,graphite,hillsideInrun,finishes.coated);
     }
   }
 }
 strip(-.2,0,-2.28,2.28,q=>ramp(q)+.037,'#bd4939');
 strip(-.065,0,-2.28,2.28,q=>ramp(q)+.042,'#fff1bc');
 {
-  const nose=-.035,halfWidth=2.29,foot=terrain(0)-.17;
-  const concrete=['#b9c3cb','#87949d','#75858f'];
-  box(nose-.38,foot,-halfWidth,.38,ramp(nose)-foot,halfWidth*2,concrete,mesh,finishes.concrete);
-  box(nose-.32,ramp(nose)-.39,-2.39,.33,.19,4.78,steel);
+  const faceX=-.062,half=2.29,foot=terrain(0)-.17,top=ramp(faceX);
+  const concrete=['#c2cdd5','#aeb9c4','#85949f'];
+  box(faceX-.49,foot,-half,.49,top-foot,2*half,concrete,mesh,finishes.cast);
+  // Individual formwork bays with recessed joints, anchor holes and edge columns.
+  for(let i=0;i<4;i++) {
+    const z=-2.20+i*1.10;
+    box(faceX-.006,foot,z,.024,top-foot-.54,1.083,concrete,mesh,finishes.cast);
+    for(const h of [-.85,-1.99]) for(const u of [.16,.93]) {
+      const hole=[];
+      for(let j=0;j<8;j++) {
+        const angle=j*Math.PI/4;
+        hole.push([faceX+.021,top+h+.029*Math.cos(angle),z+u+.029*Math.sin(angle)]);
+      }
+      face(hole,'#5b6876',mesh,0,null,finishes.cast);
+    }
+  }
+  for(const sign of [-1,1]) {
+    const z=sign*2.23;
+    box(-.60,foot,z-.111,.59,top-foot-.41,.222,graphite,mesh,finishes.coated);
+    box(-.038,top-1.13,z-.085,.034,.65,.17,red,mesh,finishes.coated);
+    beam([-2.99,ramp(-2.99)-.68,z],[-.50,top-2.25,z],.095,brushed,mesh,finishes.coated);
+  }
+  box(-.43,top-.56,-2.36,.41,.53,4.72,beamPaint,mesh,finishes.coated);
+  box(-.34,top-.56,-2.39,.33,.079,4.78,brushed,mesh,finishes.coated);
+  box(-.23,top-.124,-2.38,.22,.11,4.76,red,mesh,finishes.coated);
+  for(const z of [-1.94,-1.45,-.98,0,.98,1.45,1.94]) {
+    box(-.027,top-.35,z-.032,.02,.064,.064,brushed,mesh,finishes.coated);
+  }
+  box(-.104,top-1.77,-1.42,.076,.75,2.84,graphite,mesh,finishes.coated);
+  face([[-.023,top-1.73,1.38],[-.023,top-1.73,-1.38],[-.023,top-1.06,-1.38],[-.023,top-1.06,1.38]],
+    '#163956',mesh,0,null,finishes.skoki,[[0,1],[1,1],[1,0],[0,0]]);
 }
 for(let x=-103;x<-78;x++) {
   const y=ramp(x);
-  box(x,y-.05,-3.65,.98,.24,1.27,steel);
+  box(x,y-.05,-3.65,.98,.24,1.27,steel,mesh,finishes.coated);
+  box(x,y+.19,-3.58,.91,.036,1.15,graphite,mesh,finishes.rubber);
+  box(x+.91,y+.19,-3.58,.07,.036,1.15,brushed,mesh,finishes.coated);
   if(x%2===0) box(x,y+.18,-3.67,.07,.87,.09,steel);
   strip(x,x+1,-3.69,-3.58,q=>ramp(q)+.94,'#778b98');
 }
 const towerConcrete=['#c4cbd0','#a5aeb6','#85919e'];
-paletteFinish.set(towerConcrete,finishes.concrete);
+paletteFinish.set(towerConcrete,finishes.cast);
 function startHouse(into,tower) {
   const x=-109.3,front=-99.2,length=front-x,half=tower?5.5:3.9,y=ramp(front)-.63,roof=ramp(x)+3.6;
   const wall=tower?['#b5c3ce','#657885','#3f586b']:['#706158','#665247','#594d47'];
   const glass=['#c4dce7','#66889e','#496b84'];
-  const wallFinish=tower?finishes.steel:finishes.wood;
+  const wallFinish=tower?finishes.coated:finishes.oak;
   const base=baseSnowfield(front,0,tower)-.50;
   box(x+.35,base,-half+.25,length-1.2,y-base,2*half-.5,towerConcrete,into);
   box(x,y,-half,length,.38,half-2.35,towerConcrete,into);
@@ -3774,8 +3892,13 @@ for(let x=-103;x<-13;x+=1.5) {
   const end=x+1.5;
   for(const z of [-1.82,1.82]) {
     const p=(q,depth)=>[q,ramp(q)-depth,z];
-    face([p(x,.57),p(end,.57),p(end,2.45),p(x,2.45)],'#8998a7',towerInrun);
-    face([p(x,2.45),p(end,2.45),[end,ramp(end)-2.45,-z],[x,ramp(x)-2.45,-z]],'#6e7e8c',towerInrun);
+    face([p(x,.57),p(end,.57),p(end,2.45),p(x,2.45)],'#667f96',towerInrun,0,null,finishes.coated);
+    inrunBeam(x,end,z,-2.48,-2.31,.085,graphite,finishes.coated,towerInrun);
+    const outer=z+Math.sign(z)*.072;
+    const rib=(u,h)=>[u,ramp(u)-h,outer];
+    beam(rib(x,.69),rib(x,2.33),.047,brushed,towerInrun,finishes.coated);
+    beam(rib(x,.69),rib(end,2.33),.056,beamPaint,towerInrun,finishes.coated);
+    if(z>0) face([p(x,2.45),p(end,2.45),[end,ramp(end)-2.45,-z],[x,ramp(x)-2.45,-z]],'#6e7e8c',towerInrun,0,null,finishes.coated);
   }
 }
 for(const [x,width] of [[-95,3.6],[-73,2.6],[-49,2.35],[-25,2.2]]) {
@@ -3794,18 +3917,17 @@ for(let x=0;x<runoutEnd;x+=2) {
     const sections=sign<0?[[x,b]]:[[x,Math.min(b,baseExitX-exitOpeningBefore)],[Math.max(x,baseExitX+exitOpeningAfter),b]];
     for(const [a,end] of sections) {
       if(a>=end) continue;
-      const z=landingWidth(a)*sign,n=landingWidth(end)*sign,y=terrain(a),yn=terrain(end);
-      face([point(a,y+.08,z),point(end,yn+.08,n),point(end,yn+.58,n),point(a,y+.58,z)],x%12<4?'#b74342':'#7899b1');
-      face([point(a,y+.58,z-.073),point(end,yn+.58,n-.073),point(end,yn+.58,n+.073),point(a,y+.58,z+.073)],'#afc0cc');
-      if(x%4===0) box(a,y-.11,z-.064,.10,.88,.128,steel);
+      landingBoard(a,end,sign);
     }
   }
 }
 const runoutHalfWidth=landingWidth(runoutEnd);
-for(let z=-runoutHalfWidth;z<runoutHalfWidth;z+=2) {
-  const y=terrain(runoutEnd),length=Math.min(1.94,runoutHalfWidth-z);
-  box(runoutEnd-.16,y-.22,z,.36,1.15,length,Math.round((z+runoutHalfWidth)/2)%2===0?red:hallColors);
-  box(runoutEnd-.21,y+.92,z,.43,.067,length,steel);
+const endPanels=Math.round(runoutHalfWidth*2/2.6);
+for(let i=0;i<endPanels;i++) {
+  const edge=n=>mix(-runoutHalfWidth,runoutHalfWidth,n/endPanels);
+  const at=(z,depth,h)=>[runoutEnd+depth,terrain(runoutEnd)+h,z];
+  paddedBoard(edge(i),edge(i+1),at,i,false,1.00);
+  box(runoutEnd+.10,terrain(runoutEnd)-.1,edge(i)-.065,.16,1.02,.13,graphite,mesh,finishes.coated);
 }
 for(let z=-16;z<16;z+=2.65) {
   strip(runoutEnd-10,runoutEnd-9.68,z,z+1.64,q=>terrain(q)+.019,'#769cae');
@@ -3813,9 +3935,10 @@ for(let z=-16;z<16;z+=2.65) {
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010','111101111101111','111101111001111'];
 function signNumber(x,y,z,value,into) {
   const text=String(value), size=.11;
-  box(x,y,z-.83,.12,.85,1.66,['#e7edf2','#e7edf2','#f1f5f8'],into);
+  box(x+.008,y-.038,z-.865,.132,.926,1.73,graphite,into,finishes.coated);
+  box(x,y,z-.83,.023,.85,1.66,['#e7edf2','#e7edf2','#f1f5f8'],into,finishes.coated);
   for(let i=0;i<text.length;i++) for(let j=0;j<15;j++) if(digits[Number(text[i])][j]==='1') {
-    const a=z+(i*4+j%3-5.5)*size,b=y+(.68-Math.floor(j/3)*size);
+    const a=z+(i*4+j%3-(text.length*4-1)/2)*size,b=y+(.70-Math.floor(j/3)*size);
     face([point(x-.01,b,a),point(x-.01,b,a+size),point(x-.01,b-size,a+size),point(x-.01,b-size,a)],'#292f41',into);
   }
 }
@@ -4361,7 +4484,10 @@ seed=arenaSeed;
 const boardX=runoutEnd+.66,boardY=terrain(runoutEnd)+2.7;
 box(boardX,boardY-2.6,-5.2,.28,2.6,.17,steel);
 box(boardX,boardY-2.6,4.98,.28,2.6,.17,steel);
-box(boardX,boardY,-6.2,.35,2.48,12.4,['#486a82','#294159','#24374b']);
+box(boardX,boardY,-6.2,.35,2.48,12.4,['#486a82','#294159','#24374b'],mesh,finishes.coated);
+for(const h of [-.09,2.48]) box(boardX-.06,boardY+h,-6.32,.48,.09,12.64,graphite,mesh,finishes.coated);
+for(const z of [-6.31,6.20]) box(boardX-.05,boardY,z,.45,2.48,.11,brushed,mesh,finishes.coated);
+box(boardX-.04,boardY+2.57,-6.28,.45,.06,12.56,['#fafcff','#d8e6ed','#c2d2e0']);
 const letterMasks={
   A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],
   D:[30,17,17,17,17,17,30],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],
@@ -4582,13 +4708,6 @@ for(let i=0;i<520;i++) {
 }
 const townEnd=mesh.length;
 for(const side of [-1,1]) {
-  for(let i=0;i<6;i++) {
-    const x=201+i*6.4,z=side*(landingWidth(x)+.51),y=terrain(x)+.38;
-    if(x+5.7>runoutEnd) break;
-    if(side>0&&x+5.7>baseExitX-exitOpeningBefore&&x<baseExitX+exitOpeningAfter) continue;
-    box(x,y,z-.025,5.7,.69,.083,i%2?steel:red);
-    box(x+.12,y+.09,z+(side>0?-.038:.073),5.46,.51,.018,i%2?hallColors:['#df443c','#c63735','#c63735']);
-  }
   const z=side*24.6,x=184;
   for(let i=0;i<4;i++) {
     const post=x+1.6*i,y=snowfield(post,z),top=y+6.4;
@@ -4801,18 +4920,6 @@ function buildEventVenue(hill) {
     eventBoards.push({x:bx,y:by,z:bz-.052,scale:prop});
   }
 
-  for(const side of [-1,1]) for(const [i,back] of [23,18,13,4.8].entries()) {
-    const bx=runoutEnd-back*hillScale,by=terrain(bx),bz=side*(landingWidth(bx)-.18),dir=[-side,0];
-    if(side>0&&bx>x-exitOpeningBefore*hillScale-1.3*prop&&bx<x+exitOpeningAfter*hillScale+1.3*prop) continue;
-    const bandWidth=2.4*prop;
-    eventPanel([bx,by+.68*prop,bz],dir,bandWidth,1.24*prop,bandInk);
-    eventPanel([bx,by+.49*prop,bz-side*.021],dir,bandWidth-.12,.68*prop,i%2?eventWhite:'#e7eef1');
-    eventPanel([bx,by+1.122*prop,bz-side*.021],dir,bandWidth-.12,.23*prop,eventWhite);
-    if(i===0||i===3) sponsorLogo([bx,by+1.122*prop,bz-side*.034],dir,.66*prop);
-    else letters('SELLO NX',[bx,by+1.178*prop,bz-side*.034],dir,.015*prop,eventBlue,worldFaces);
-    if(i%2) insertLogo([bx,by+.49*prop,bz-side*.034],dir,bandWidth-.36,.55*prop);
-    else compactLabel('SKOKI 2027',bx,by+.60*prop,bz-side*.034,dir,bandWidth-.25,.042*prop,bandInk);
-  }
   podiumStageStart=worldFaces.length;
   const stageX=x+3.2*prop,stageZ=z+8.1*prop,stageY=terrain(x)-.13;
   box(stageX-2.7*prop,stageY-.32,stageZ-1.50*prop,5.4*prop,.32,2.90*prop,steel,worldFaces);
@@ -6295,7 +6402,7 @@ if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
   const creatingWorld=worldFaces;
   window.PodmuchGraphics.create({asset:window.PodmuchAthlete,bootAsset:window.PodmuchBoot,
     gogglesAsset:window.PodmuchGoggles,faceAsset:window.PodmuchFace,helmetAsset:window.PodmuchHelmet,
-    surfaceAsset:window.PodmuchSurfaceTiles,
+    surfaceAsset:window.PodmuchSurfaceTiles,venueAsset:window.PodmuchVenueTiles,insertArt,sponsorArt,
     skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
     .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
 } else {

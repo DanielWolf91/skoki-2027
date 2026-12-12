@@ -10,7 +10,7 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
-import {makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
+import {makeBoardPrints,makeVenueMaterial,makeVenueTiles,makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -393,7 +393,7 @@ function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
     if(face.motion||face.fallbackFan) continue;
-    const type=clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
+    const type=face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
     const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
@@ -596,7 +596,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -623,8 +623,10 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   fill.position.set(3,3,5);
   scene.add(fill);
   const portraitLight=new PointLight(0xfff2e7,9,4.8);
-  const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),
-    Math.max(1,renderer.capabilities.getMaxAnisotropy()),quality);
+  const anisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
+  const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
+  const venueTiles=makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
+  const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
   const [athlete,skiPrint,mountainMap]=await Promise.all([
     loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
@@ -656,6 +658,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const shadows={scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
+  materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
     renderer.shadowMap.needsUpdate=true;
@@ -663,11 +666,11 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     world=[];
     crowd?.dispose();
     for(const {type,nearby,detail,list,count} of worldGroups(nextFaces)) {
-      const draw=writer(count,false,type===0,type===1||type===3);
+      const draw=writer(count,false,type===0||type===7,type===1||type===3||type===7);
       draw.write(list);
       const chunk=new Mesh(draw.geometry,materials[type]);
       chunk.matrixAutoUpdate=false;
-      chunk.castShadow=nearby&&type===0&&!detail;
+      chunk.castShadow=nearby&&(type===0||type===7)&&!detail;
       chunk.receiveShadow=nearby;
       chunk.geometry.computeBoundingSphere();
       scene.add(chunk);
@@ -731,6 +734,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       key.shadow.map=null;
       key.shadow.mapSize.set(size,size);
       tiles.setProfile(currentQuality);
+      venueTiles.setProfile(currentQuality);
       for(const material of materials) material.needsUpdate=true;
     }
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
@@ -824,6 +828,8 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
     tiles.dispose();
+    venueTiles.dispose();
+    boardPrints.dispose();
     skiPrint?.dispose();
     mountainMap?.dispose();
     for(const material of materials) material.dispose();
