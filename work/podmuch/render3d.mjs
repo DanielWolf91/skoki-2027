@@ -1,9 +1,10 @@
+import {makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
 import {
   ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
-  Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
+  RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
@@ -303,6 +304,7 @@ function makeSky(reflections=false) {
   const material=new ShaderMaterial({
     side:BackSide,depthWrite:false,fog:false,
     uniforms:{
+      panorama:{value:null},skyBlend:{value:0},skyHeading:{value:0},
       sun:{value:new Vector3()},horizon:{value:new Vector3()},zenith:{value:new Vector3()},
       low:{value:new Vector3()},cloud:{value:new Vector3()},glare:{value:new Vector3()},
       cover:{value:0},night:{value:0},disc:{value:0},stadium:{value:reflections?1:0}
@@ -313,7 +315,8 @@ function makeSky(reflections=false) {
     fragmentShader:`
       varying vec3 ray;
       uniform vec3 sun,horizon,zenith,low,cloud,glare;
-      uniform float cover,night,disc,stadium;
+      uniform float cover,night,disc,stadium,skyBlend,skyHeading;
+      uniform sampler2D panorama;
       float hash(vec2 p) { vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float noise(vec2 p) {
         vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -330,6 +333,10 @@ function makeSky(reflections=false) {
         vec3 muted=mix(vec3(.58,.67,.75),vec3(.038,.057,.084),night);
         sky=mix(sky,muted,cover*cover*.63);
         sky=mix(sky,mix(cloud,muted,cover*.47),coverage*.93);
+        float longitude=atan(d.z,d.x)*.15915494+skyHeading;
+        float latitude=asin(clamp(d.y,0.0,1.0))*.63661977;
+        vec3 hdr=(exp2(texture2D(panorama,vec2(longitude,latitude)).rgb*10.0)-1.0)/16.0;
+        sky=mix(sky,min(hdr,vec3(3.0)),skyBlend*smoothstep(-.04,.17,d.y));
         float light=max(dot(d,sun),0.0);
         sky+=glare*pow(light,mix(20.0,46.0,night))*(1.0-cover*.73);
         vec3 discTint=mix(vec3(1.0,.70,.47),vec3(.67,.79,1.0),night);
@@ -392,8 +399,8 @@ function triangleNormal(a,b,c) {
 function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
-    if(face.motion||face.fallbackFan) continue;
-    const type=face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
+    if(face.motion||face.fallbackFan||face.legacyTree) continue;
+    const type=face.material===8?8:face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
     const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
@@ -596,7 +603,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -627,11 +634,13 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
   const venueTiles=makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
   const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
-  const [athlete,skiPrint,mountainMap]=await Promise.all([
+  const [athlete,skiPrint,mountainMap,...panoramas]=await Promise.all([
     loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
-    mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null
+    mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null,
+    ...skyMaps.map(src=>new TextureLoader().loadAsync(src).catch(()=>null))
   ]);
+  for(const texture of panoramas)if(texture)texture.wrapS=RepeatWrapping;
   if(skiPrint) {
     skiPrint.colorSpace=SRGBColorSpace;
     skiPrint.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -647,7 +656,15 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   environmentScene.add(reflectedSky);
   const prefilter=new PMREMGenerator(renderer);
   let environment;
-  const skyConditions=makeConditions(scene,lamps,renderer,sky,reflectedSky,()=>{
+  const skyConditions=makeConditions(scene,lamps,renderer,sky,reflectedSky,(day,cover)=>{
+    const sunset=day==='sunset'||day==='dawn';
+    for(const dome of [sky,reflectedSky]) {
+      const u=dome.material.uniforms;
+      u.panorama.value=panoramas[Number(sunset)];
+      u.skyBlend.value=!u.panorama.value||day==='night'?0:(1-cover*.91)*(day==='dawn'?.59:.88);
+      const sun=u.sun.value;
+      u.skyHeading.value=(sunset?.600:.620)-Math.atan2(sun.z,sun.x)/(Math.PI*2);
+    }
     const next=prefilter.fromScene(environmentScene,.016,.1,1900,{size:256});
     scene.environment=next.texture;
     environment?.dispose();
@@ -655,10 +672,15 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   });
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
+  const forest=makeForest(scene);
+  const fireworks=makeFireworks(scene);
+  const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const shadows={scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
+  materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
+    side:DoubleSide,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:1.55}));
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
     renderer.shadowMap.needsUpdate=true;
@@ -676,6 +698,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       scene.add(chunk);
       world.push({chunk,detail});
     }
+    forest.plant(nextFaces);
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
     skyConditions.setLamps(nextLamps);
     particles.setLamps(nextLamps);
@@ -723,6 +746,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     camera.projectionMatrix.elements[8]=1-2*centerX/renderWidth;
     camera.projectionMatrix.elements[9]=2*centerY/renderHeight-1;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    camera.updateMatrixWorld();
     sky.position.copy(camera.position);
     if(settings.quality!==currentQuality) {
       currentQuality=settings.quality;
@@ -794,6 +818,9 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     }
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality);
+    forest.update(camera,currentQuality);
+    fireworks.update(hill.fireworks,camera,renderHeight);
+    video.update(camera,actor,hill,time,currentQuality);
     // Include inactive spray and hidden meshes while the athlete is still on the gate.
     const profile=currentQuality*2+Number(skyConditions.darkness>0);
     if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
@@ -827,6 +854,10 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
+    forest.dispose();
+    video.dispose();
+    fireworks.dispose();
+    for(const texture of panoramas)texture?.dispose();
     tiles.dispose();
     venueTiles.dispose();
     boardPrints.dispose();

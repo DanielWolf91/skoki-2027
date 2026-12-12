@@ -143,7 +143,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       bulb.material.opacity=.98;
       beam.material.uniforms.strength.value=.012+haze*.136;
     }
-    environment();
+    environment(selection.day,cover);
   }
   return {apply,sun,bloomSources:banks.map(bank=>bank.glow),setLamps(positions) {
     for(const [i,{source,target}] of positions.entries()) {

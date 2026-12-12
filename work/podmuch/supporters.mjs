@@ -2,16 +2,40 @@
 import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,InstancedMesh,Matrix4,MeshStandardMaterial,Vector3} from 'three';
 import models from './supporter.json' with {type:'json'};
 
-function supporterGeometry({vertices,indices}) {
+function supporterGeometry({vertices,indices},level) {
   const geometry=new BufferGeometry();
   const positions=[],parts=[];
   for(let i=0;i<vertices.length;i+=5) {
     positions.push(vertices[i]/1000,vertices[i+1]/1000,vertices[i+2]/1000);
     parts.push(vertices[i+3],vertices[i+4]);
   }
+  // Knit cap, rolled brim, padded scarf, nose and goggles on the near crowd mesh.
+  const triangles=indices.slice();
+  function accessory(x,y,z,rx,ry,rz,part) {
+    const start=positions.length/3,segments=8;
+    for(let i=0;i<=4;i++) {
+      const t=i*Math.PI/4;
+      for(let j=0;j<segments;j++) {
+        const a=j*Math.PI/4;
+        positions.push(x+rx*Math.sin(t)*Math.cos(a),y+ry*Math.cos(t),z+rz*Math.sin(t)*Math.sin(a));
+        parts.push(0,part);
+        if(i===4)continue;
+        const u=start+i*segments+j,v=start+i*segments+(j+1)%segments;
+        if(i>0)triangles.push(u,v,u+segments);
+        if(i<3)triangles.push(v,v+segments,u+segments);
+      }
+    }
+  }
+  if(level===0) {
+    accessory(0,1.317,.018,.112,.032,.119,5);
+    accessory(0,1.426,.009,.038,.041,.039,6);
+    accessory(0,1.146,.008,.142,.058,.134,5);
+    accessory(0,1.233,.131,.021,.024,.021,3);
+    for(const side of [-1,1])accessory(.04*side,1.265,.112,.037,.019,.016,7);
+  }
   geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
   geometry.setAttribute('fanPart',new Float32BufferAttribute(parts,2));
-  geometry.setIndex(indices);
+  geometry.setIndex(triangles);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -33,10 +57,21 @@ export function makeSupporters(faces,scene,clock) {
         if(fanPart.y==3.0) vColor.xyz=mix(vec3(.42,.21,.115),vec3(.93,.62,.44),fract(seed*7.0));
         if(fanPart.y==4.0) vColor.xyz=accent;
         if(fanPart.y==5.0) vColor.xyz=mix(accent,vec3(.025,.065,.11),step(.5,seed));
+        if(fanPart.y==6.0) vColor.xyz=mix(vec3(.94),accent,.35);
+        if(fanPart.y==7.0) vColor.xyz=vec3(.017,.032,.044);
+        if(fanPart.y==0.0){
+          float torso=1.0-step(.145,abs(position.x));
+          float quilt=sin(position.y*68.0+seed*3.0);
+          vColor.xyz*=1.0+.12*quilt;
+          if(abs(position.x)<.009&&position.z>.03) vColor.xyz=vec3(.035);
+          if(seed>.63&&position.y>.96&&position.y<1.014)vColor.xyz=mix(vColor.xyz,accent,torso*.78);
+        }
         float side=sign(position.x);
         float enthusiasm=smoothstep(.12,.58,seed);
         float reach=side>0.0?1.0:enthusiasm;
+        float delay=.55+.45*sin(beat*.41);
         float lift=mix(-.83,1.88,response*reach*(.82+.18*sin(beat+side)));
+        if(seed>.3&&seed<.52) lift+=.55*delay+.32*sin(beat*1.78)*response;
         if(seed>.84) lift=-.70+.14*sin(beat);
         if(seed<.25&&side>0.0) lift=1.38+.24*sin(beat);
         float angle=side*lift*fanPart.x;
@@ -50,6 +85,8 @@ export function makeSupporters(faces,scene,clock) {
         transformed.x+=.028*sin(beat*.52)*position.y;
         transformed.y+=response*max(0.0,sin(beat*1.55))*.11;
         transformed.z+=.021*cos(beat*.42)*position.y;
+        float turn=.30*sin(phase+fanClock.x*.87)*smoothstep(1.13,1.20,position.y);
+        transformed.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*transformed.xz;
       `);
   };
   const groups=new Map();
@@ -65,7 +102,8 @@ export function makeSupporters(faces,scene,clock) {
     const mesh=new InstancedMesh(geometry[1],material,group.length);
     group.forEach(({origin,direction,height,coat},i)=>{
       matrix.makeRotationY(Math.atan2(direction[0],direction[1]));
-      matrix.scale(scale.setScalar(height/1.43));
+      const width=height/1.43*(1+.14*Math.sin(origin[0]*12.7));
+      matrix.scale(scale.set(width,height/1.43,width));
       matrix.setPosition(...origin);
       mesh.setMatrixAt(i,matrix);
       mesh.setColorAt(i,color.set(coat));
