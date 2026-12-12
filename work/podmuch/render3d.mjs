@@ -2,7 +2,7 @@ import {makeCrew} from "./crew3d.mjs";
 import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
 import {
-  ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
+  ACESFilmicToneMapping, BackSide, CanvasTexture, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
   RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
@@ -29,69 +29,113 @@ const restCoordinates=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens;
   uniform vec2 podmuchBib;
   uniform float podmuchTeamLivery,podmuchBootTint;
-  float inkBox(vec2 p,vec2 center,vec2 extent,float roundness) {
-    vec2 q=abs(p-center)-extent+roundness;
-    float sd=length(max(q,0.0))+min(max(q.x,q.y),0.0)-roundness;
-    return 1.0-smoothstep(-max(fwidth(sd)*.70,.00045),max(fwidth(sd)*.70,.00045),sd);
+  uniform sampler2D podmuchPrint;
+  float bibInk(vec2 uv,vec2 cell,vec2 size) {
+    vec2 inset=clamp(uv,.012,.988);
+    float mask=step(.0,min(min(uv.x,uv.y),min(1.0-uv.x,1.0-uv.y)));
+    return mask*texture2D(podmuchPrint,(cell+inset*size)*.25).r;
   }
-  float bibDigit(vec2 p,float digit) {
-    float mask=digit<.5?63.0:digit<1.5?6.0:digit<2.5?91.0:digit<3.5?79.0:digit<4.5?102.0:
-      digit<5.5?109.0:digit<6.5?125.0:digit<7.5?7.0:digit<8.5?127.0:111.0;
-    float n=0.0;
-    for(int i=0;i<7;i++) {
-      float bit=mod(floor(mask/exp2(float(i))),2.0);
-      bool horizontal=i==0||i==3||i==6;
-      vec2 center=i==0?vec2(0,.048):i==3?vec2(0,-.048):i==6?vec2(0):
-        vec2(i==1||i==2?.023:-.023,i==1||i==5?.024:-.024);
-      vec2 extent=horizontal?vec2(.023,.008):vec2(.008,.023);
-      n=max(n,bit*inkBox(p,center,extent,.003));
-    }
-    return n;
+  float bibDigit(vec2 uv,float digit) {
+    return bibInk(uv,vec2(mod(digit,4.0),floor(digit/4.0)),vec2(1.0));
+  }
+  float seam(float x,float w) {
+    float aa=clamp(fwidth(x)*.66,.0004,w*3.0);
+    return 1.0-smoothstep(w-aa,w+aa,abs(x));
   }`;
+
+// Mipmapped numeric atlas shared by all competitors. No canvas reads or uploads during a jump.
+function racePrint() {
+  if(typeof document==='undefined')return null;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const pen=canvas.getContext('2d');
+  pen.fillStyle='#000';pen.fillRect(0,0,1024,1024);
+  pen.fillStyle='#fff';
+  function print(text,x,y,w,h,slant){
+    pen.save();
+    pen.font='900 260px Arial, sans-serif';
+    const m=pen.measureText(text);
+    const height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+    pen.translate(x,y+h);pen.transform(1,0,-slant,1,0,0);
+    pen.scale((w-h*slant)/(m.actualBoundingBoxLeft+m.actualBoundingBoxRight),h/height);
+    pen.fillText(text,m.actualBoundingBoxLeft,-m.actualBoundingBoxDescent);
+    pen.restore();
+  }
+  for(let i=0;i<10;i++) print(String(i),i%4*256+(i===1?52:15),Math.floor(i/4)*256+16,i===1?155:226,224,.104);
+  print('SKOKI',24,794,564,204,.14);
+  print('2027',628,794,369,204,.14);
+  const texture=new CanvasTexture(canvas);
+  texture.flipY=false;
+  texture.anisotropy=4;
+  return texture;
+}
 const finishCode={
+  bib:`
+    vec3 p=podmuchRest;
+    float w=abs(p.z);
+    vec2 panel=vec2(p.x>.012?-p.z:p.z,p.y);
+    float face=smoothstep(.044,.075,abs(p.x-.012));
+    float size=clamp(floor(podmuchBib.x+.5),0.0,999.0);
+    float count=size<10.0?1.0:size<100.0?2.0:3.0;
+    vec2 digit=vec2(count>2.0?.078:.101,.155);
+    vec2 uv=vec2(panel.x,1.214-p.y)/digit+.5;
+    float number=bibDigit(uv-vec2((count-1.0)*.475,0),mod(size,10.0));
+    if(count>1.0)number=max(number,bibDigit(uv+vec2((3.0-count)*.475,0),mod(floor(size*.1),10.0)));
+    if(count>2.0)number=max(number,bibDigit(uv+vec2(.95,0),floor(size*.01)));
+    float word=bibInk(vec2(panel.x/.231,(1.347-p.y)/.045)+.5,vec2(0,3),vec2(4,1));
+    float hem=p.y-.012*sin(14.0*p.z);
+    float crown=p.y+.021*smoothstep(.02,.155,w);
+    vec3 ink=vec3(.008,.018,.036);
+    vec3 base=mix(vec3(.86,.91,.94),vec3(.99,.625,.018),podmuchBib.y);
+    vec3 sun=vec3(1.,.352,.011);
+    vec3 dye=mix(base,sun,smoothstep(1.304,1.307,crown));
+    dye=mix(dye,ink,1.-smoothstep(1.105,1.109,hem));
+    dye=mix(dye,ink,max(face*max(word,number),seam(crown-1.31,.002)));
+    for(int i=0;i<3;i++) {
+      float bar=seam(panel.x-(p.y-1.087)*.54+.022-float(i)*.022,.0075);
+      dye=mix(dye,i==2?sun:vec3(.83,.9,.95),face*bar*seam(hem-1.087,.009));
+    }
+    float hemEdge=seam(hem-1.071,.0015)+seam(hem-1.078,.001);
+    float ripple=sin(p.y*102.+p.z*37.)*(1.-smoothstep(1.09,1.17,p.y));
+    float knit=sin(760.*p.z)*cos(832.*p.y)*(1.-smoothstep(.7,2.4,fwidth(p.y)*832.));
+    diffuseColor.rgb=dye*(1.+.09*knit+.056*ripple+.32*hemEdge);
+    podmuchRelief=hemEdge*.00038+ripple*.00051+knit*.00014;
+    podmuchRoughness=.63-.085*number;`,
   cloth:`
     vec3 p=podmuchRest;
     float width=abs(p.z);
-    float shoulderLine=p.y-1.34+.42*p.x;
-    float upper=clamp((shoulderLine+.04)*18.0,0.0,1.0)*clamp((p.y-1.22)*12.0,0.0,1.0);
-    float strap=clamp((.026-abs(width-.10))/.016,0.0,1.0)*
-      clamp((p.y-1.30)*30.0,0.0,1.0)*clamp((abs(p.x)-.038)*17.0,0.0,1.0);
-    float bibShape=max(max(1.105-p.y,p.y-(1.365-.11*width)),max(width-.132,.072-abs(p.x)));
-    float bib=clamp(.5-bibShape/.018,0.0,1.0);
-    float bibCoverage=max(bib,strap);
-    vec3 stock=mix(vec3(.013,.027,.041),vec3(.037,.105,.141),upper);
-    vec3 tint=mix(podmuchLegs,podmuchSuit,upper);
-    float coral=smoothstep(.04,.18,diffuseColor.r-diffuseColor.b);
-    diffuseColor.rgb=max(vec3(.004),diffuseColor.rgb+(tint-stock)*(1.0-bibCoverage)*(1.0-coral));
-
-    vec2 panel=vec2(p.x>0.0?-p.z:p.z,p.y);
-    float number=0.0;
-    if(bib>0.0) {
-      vec2 center=panel-vec2(0,1.231);
-      float value=podmuchBib.x;
-      number=value<10.0?bibDigit(center,value):max(
-        bibDigit(center+vec2(.036,0),floor(value/10.0)),
-        bibDigit(center-vec2(.036,0),mod(value,10.0)));
+    float arm=smoothstep(.229,.263,width+.025*smoothstep(1.18,1.33,p.y))*smoothstep(.86,.94,p.y);
+    float leg=1.0-smoothstep(.96,1.045,p.y);
+    float outside=smoothstep(.149,.192,width);
+    float line=p.x+.014+.04*sin(8.*p.y);
+    float legJoin=line-.056*smoothstep(.48,.91,p.y);
+    float armJoin=p.x+.024+.16*(p.y-1.28);
+    float panel=mix(legJoin,armJoin,arm);
+    float edge=max(leg*outside,arm);
+    float lamination=smoothstep(.0,.004,-panel)*edge;
+    vec3 dye=mix(podmuchLegs,podmuchSuit,smoothstep(.996,1.12,p.y));
+    vec3 gold=vec3(.98,.342,.009);
+    float shoulder=p.y+.26*p.x+.32*(width-.22);
+    float yoke=smoothstep(1.384,1.393,shoulder)*smoothstep(.142,.194,width);
+    dye=mix(dye,dye*.52+vec3(.004,.006,.009),lamination);
+    dye=mix(dye,gold,yoke);
+    float cuff=arm*seam(p.y-.963-.21*p.x,.013);
+    float trim=edge*seam(panel-.009,.0023)*smoothstep(.26,.32,p.y);
+    float flash=seam(shoulder-1.37,.0045)*arm;
+    dye=mix(dye,gold,max(cuff,max(trim*.78,flash)));
+    float stripe=arm*seam(p.y-1.27+.38*p.x,.03);
+    dye=mix(dye,vec3(.017,.031,.048),stripe);
+    for(int i=0;i<3;i++){
+      float mark=seam(p.x+.026-float(i)*.021-.46*(p.y-1.27),.0064)*seam(p.y-1.27+.38*p.x,.014);
+      dye=mix(dye,i==2?gold:vec3(.79,.84,.9),stripe*mark);
     }
-    float band=inkBox(vec2(panel.x,panel.y+.15*p.z),vec2(0,1.328),vec2(.136,.013),.003);
-    vec3 printColor=vec3(.013,.04,.055);
-    vec3 bibColor=mix(vec3(.753,.807,.745),vec3(.94,.65,.027),podmuchBib.y);
-    vec3 stripe=mix(vec3(.018,.159,.165),vec3(.018,.210,.218),podmuchTeamLivery);
-    vec3 canvasColor=mix(mix(bibColor,stripe,band*bib),printColor,number*bib);
-    diffuseColor.rgb=mix(diffuseColor.rgb,canvasColor,bibCoverage);
-    float legJoin=width-.189-abs(p.x)*.29;
-    float leg=smoothstep(.23,.32,p.y)*(1.0-smoothstep(.90,1.04,p.y));
-    float legEdge=(1.0-smoothstep(.001,.004,abs(legJoin)))*leg;
-    float legStitch=(1.0-smoothstep(.001,.0035,abs(legJoin-.008)))*leg;
-    float shoulder=smoothstep(.98,1.16,p.y)*smoothstep(.167,.245,width);
-    float armJoin=p.x+.037+.23*(p.y-1.26);
-    float armEdge=(1.0-smoothstep(.001,.006,abs(armJoin)))*shoulder;
-    float armStitch=(1.0-smoothstep(.001,.004,abs(armJoin-.009)))*shoulder;
-    float stitchPhase=p.y*1060.0;
-    float stitches=smoothstep(-.18,.33,sin(stitchPhase));
-    float stitch=mix(.83,mix(.65,1.0,stitches),1.0-smoothstep(.65,2.4,fwidth(stitchPhase)));
-    diffuseColor.rgb*=1.0-.34*max(legEdge,armEdge);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.32,.39),max(legStitch,armStitch)*stitch*.49);
+    float threadPhase=p.y*1130.;
+    float stitches=mix(.76,.6+.4*sin(threadPhase),1.-smoothstep(.75,2.,fwidth(threadPhase)));
+    float seamEdge=edge*seam(panel,.0023);
+    float stitched=edge*seam(abs(panel)-.005,.0013)*stitches;
+    float zipper=seam(width,.0035)*step(.05,p.x)*smoothstep(.93,.95,p.y);
+    dye*=1.-.41*seamEdge-.62*zipper;
+    diffuseColor.rgb=dye+stitched*.032;
     float weaveA=dot(p,vec3(532.0,109.0,-235.0));
     float weaveB=dot(p,vec3(-248.0,466.0,153.0));
     float threadFade=1.0-smoothstep(.58,2.4,max(fwidth(weaveA),fwidth(weaveB)));
@@ -103,10 +147,16 @@ const finishCode={
       smoothstep(.01,.105,p.x)*podmuchFlex.z;
     float kneeFold=cos(p.y*147.0+p.x*36.0+p.z*14.0);
     float hipFold=cos(p.y*111.0-p.x*46.0-width*28.0);
-    diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086)*(1.0-bibCoverage);
-    podmuchRelief=(thread*.00018+legStitch*.00026+armStitch*.00026+
-      kneeFold*knee*.00125+hipFold*hip*.0011)*(1.0-bibCoverage);
-    podmuchRoughness=mix(.81+thread*.08-.055*(hip+knee),.56,bibCoverage);`,
+    diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086);
+    podmuchRelief=(thread*.00018+stitched*.00031+seamEdge*.00042+zipper*.00072+
+      kneeFold*knee*.00125+hipFold*hip*.0011);
+    podmuchRoughness=.81+thread*.08-.055*(hip+knee)-.09*lamination;`,
+  glove:`
+    vec3 p=podmuchRest;
+    float edge=seam(p.y-.91,.0036)+seam(p.y-.922,.0018);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.342,.009),min(edge,1.));
+    podmuchRoughness=.63;
+    podmuchRelief=.00035*edge;`,
   shell:`
     vec3 paint=diffuseColor.rgb;
     float peak=max(paint.r,max(paint.g,paint.b));
@@ -132,7 +182,7 @@ const finishCode={
 };
 function finishMaterial(material,outfit) {
   const name=material.name;
-  const kind=name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
+  const kind=name==='Rękawice'?'glove':name==='Plastron'?'bib':name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
     name==='RomanSol · szyba'?'lens':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
@@ -150,6 +200,7 @@ function finishMaterial(material,outfit) {
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
+    if(kind==='bib')shader.uniforms.podmuchPrint={value:outfit.print};
     shader.uniforms.podmuchSuit={value:outfit.suit};
     shader.uniforms.podmuchLegs={value:outfit.legs};
     shader.uniforms.podmuchHelmet={value:outfit.helmet};
@@ -236,12 +287,12 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   }
   return rigAthlete(model);
 }
-function rigAthlete(model,ownMaterials=false) {
+function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const bindings=new Map();
   const a=new Vector3(),b=new Vector3(),right=new Vector3(),axis=new Vector3(),across=new Vector3();
   const matrix=new Matrix4(),stretch=new Matrix4();
   const prepared=new Set();
-  const outfit={suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
+  const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
     flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
   const worn={};
@@ -298,7 +349,7 @@ function rigAthlete(model,ownMaterials=false) {
       object.matrixWorldNeedsUpdate=true;
     }
   }
-  return {model,bindings,update,copy:()=>rigAthlete(cloneSkeleton(model),true)};
+  return {model,bindings,update,print,copy:()=>rigAthlete(cloneSkeleton(model),true,print)};
 }
 
 const skyGeometry=new SphereGeometry(1600,40,22);
@@ -889,6 +940,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     tiles.dispose();
     venueTiles.dispose();
     boardPrints.dispose();
+    athlete.print?.dispose();
     skiPrint?.dispose();
     mountainMap?.dispose();
     for(const material of materials) material.dispose();
