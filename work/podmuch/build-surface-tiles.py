@@ -82,7 +82,7 @@ def main(cache):
     # Layer order matches surfaceLayers in surfaces3d.mjs.
     layers = ("snow_02", "snow_floor", "ice", "rough_concrete",
               "wood_planks_grey", "metal_plate", "Fabric030",
-              "pine_bark", "rock_face")
+              "pine_bark", "rock_face", "snow_01", "oak_wood_planks")
     data = [ice() if layer == "ice" else scanned(cache, layer) for layer in layers]
     packed = b"".join(tile.tobytes() for tile in data)
     (ROOT / "surface-tiles.bin.z").write_bytes(compress(packed, level=9))

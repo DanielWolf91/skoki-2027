@@ -10,7 +10,7 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
-import {makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction} from './surfaces3d.mjs';
+import {makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -134,10 +134,16 @@ function finishMaterial(material,outfit) {
     name==='RomanSol · szyba'?'lens':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
-    material.envMapIntensity=1.05;
+    material.envMapIntensity=1.17;
+    material.clearcoat=.82;
+    material.clearcoatRoughness=.16;
   } else if(kind==='lens') {
-    material.envMapIntensity=1.32;
-    material.roughness=.14;
+    material.envMapIntensity=1.48;
+    material.roughness=.12;
+    material.clearcoat=.92;
+    material.clearcoatRoughness=.085;
+    material.iridescence=.28;
+    material.iridescenceThicknessRange=[220,310];
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
@@ -333,6 +339,14 @@ function makeSky(reflections=false) {
         vec2 delta=fract(stars)-vec2(.24+q*.45,.39+q*.28);
         float spark=(1.0-smoothstep(.055,.16,length(delta)))*smoothstep(.977,.998,q);
         sky+=vec3(.52,.67,.98)*spark*night*smoothstep(.11,.55,d.y)*(1.0-cover)*(1.0-coverage);
+        // Snow below the skyline and the dark tree line are visible in glossy equipment.
+        if(stadium>.5) {
+          float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);
+          vec3 snow=mix(vec3(.75,.85,.96),vec3(.12,.17,.27),night);
+          vec3 forest=mix(vec3(.053,.10,.13),vec3(.009,.015,.032),night);
+          vec3 terrain=mix(forest,snow,smoothstep(.02,.13,-d.y));
+          sky=mix(sky,terrain,1.0-smoothstep(ridge-.012,ridge+.012,d.y));
+        }
         if(stadium*night>.5) {
           float bearing=atan(d.z,d.x);
           float mainRow=exp(-pow((d.y-.28)*18.0,2.0));
@@ -391,10 +405,10 @@ function worldGroups(faces) {
   return groups.values();
 }
 
-function writer(count,dynamic=false,scenery=false,mountain=false) {
+function writer(count,dynamic=false,scenery=false,withUV=false) {
   const geometry=new BufferGeometry();
   const position=new Float32Array(count*3),normal=new Float32Array(count*3),color=new Float32Array(count*3);
-  const uv=dynamic||mountain?new Float32Array(count*2):null;
+  const uv=dynamic||withUV?new Float32Array(count*2):null;
   const surfaceKind=dynamic||scenery?new Uint8Array(count):null;
   const descriptors=[
     ['position',position,3],['normal',normal,3],['color',color,3]
@@ -439,24 +453,32 @@ function writer(count,dynamic=false,scenery=false,mountain=false) {
   return {geometry,write};
 }
 
-function equipmentMaterial(skiMap) {
+function equipmentMaterial(skiMap,tiles) {
   const material=new MeshPhysicalMaterial({
     vertexColors:true,side:DoubleSide,roughness:.59,metalness:.08,envMapIntensity:.76,
     clearcoat:.69,clearcoatRoughness:.19
   });
   material.onBeforeCompile=shader=>{
+    shader.uniforms.traceSnow=tiles;
     if(skiMap) shader.uniforms.skiPrint={value:skiMap};
     shader.vertexShader='attribute float surfaceKind;\nvarying float kitKind;\nvarying vec2 skiUV;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=uv;'
+      '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=surfaceKind>4.5?position.xz*vec2(.65,1.3):uv;'
     );
-    shader.fragmentShader=(skiMap?'uniform sampler2D skiPrint;\n':'')+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform highp sampler2DArray traceSnow;\n'+(skiMap?'uniform sampler2D skiPrint;\n':'')+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        bool careerPaint=kitKind>3.5;
+        bool trace=kitKind>4.5;
+        bool careerPaint=kitKind>3.5&&!trace;
+        vec2 skiDx=dFdx(skiUV),skiDy=dFdy(skiUV);
+        if(trace) {
+          vec4 grain=textureGrad(traceSnow,vec3(skiUV,${surfaceLayers.wornSnow}.0),skiDx,skiDy);
+          float lines=sin(skiUV.y*68.0+grain.a*2.0);
+          float fade=1.0-smoothstep(.01,.05,abs(skiDx.y)+abs(skiDy.y));
+          diffuseColor.rgb*=1.0+.54*(grain.a-.5)+.055*lines*fade;
+        }
         float lacquer=careerPaint?1.0:1.0-smoothstep(.2,.6,abs(kitKind-2.0));
         float metalEdge=1.0-smoothstep(.2,.6,abs(kitKind-3.0));
         float bindingMask=1.0-smoothstep(.2,.6,abs(kitKind-1.0));
         ${skiMap?`
-          vec2 skiDx=dFdx(skiUV),skiDy=dFdy(skiUV);
           if(lacquer>.5) {
             vec3 ink=textureGrad(skiPrint,skiUV,skiDx,skiDy).rgb;
             float pigment=smoothstep(.12,.32,ink.g-ink.b);
@@ -469,11 +491,13 @@ function equipmentMaterial(skiMap) {
       `)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.34,lacquer);
-        roughnessFactor=mix(roughnessFactor,.32,max(metalEdge,bindingMask*.72));
+        roughnessFactor=mix(roughnessFactor,.38,bindingMask);
+        roughnessFactor=mix(roughnessFactor,.205,metalEdge);
       `)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=mix(metalnessFactor,.16,lacquer);
-        metalnessFactor=mix(metalnessFactor,.67,max(metalEdge,bindingMask*.61));
+        metalnessFactor=mix(metalnessFactor,.36,bindingMask);
+        metalnessFactor=mix(metalnessFactor,.83,metalEdge);
       `)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         material.clearcoat*=lacquer;
@@ -622,7 +646,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const prefilter=new PMREMGenerator(renderer);
   let environment;
   const skyConditions=makeConditions(scene,lamps,renderer,sky,reflectedSky,()=>{
-    const next=prefilter.fromScene(environmentScene,.045,.1,1900,{size:96});
+    const next=prefilter.fromScene(environmentScene,.016,.1,1900,{size:256});
     scene.environment=next.texture;
     environment?.dispose();
     environment=next;
@@ -630,7 +654,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
-  const shadows={contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const shadows={scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
@@ -639,7 +663,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     world=[];
     crowd?.dispose();
     for(const {type,nearby,detail,list,count} of worldGroups(nextFaces)) {
-      const draw=writer(count,false,type===0,type===3);
+      const draw=writer(count,false,type===0,type===1||type===3);
       draw.write(list);
       const chunk=new Mesh(draw.geometry,materials[type]);
       chunk.matrixAutoUpdate=false;
@@ -655,7 +679,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   }
   setWorld(faces,lamps);
   const dynamic=writer(16384,true);
-  const kit=new Mesh(dynamic.geometry,equipmentMaterial(skiPrint));
+  const kit=new Mesh(dynamic.geometry,equipmentMaterial(skiPrint,tiles.sample));
   kit.castShadow=true;kit.receiveShadow=true;kit.frustumCulled=false;
   scene.add(kit);
   const overlayBuffer=writer(16384,true);
@@ -676,6 +700,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);
     } else if(portraitLight.parent) scene.remove(portraitLight);
+    shadows.scene.value.set(hill.scale,skyConditions.darkness);
     materials[4].emissiveIntensity=skyConditions.darkness?.78:.025;
     const {eye,aim,up,focal,centerX,centerY}=view;
     camera.position.fromArray(eye);camera.up.fromArray(up);

@@ -1,7 +1,7 @@
 import {DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping} from 'three';
 
 const tileSize=256;
-export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8};
+export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8,wornSnow:9,oak:10};
 const layerCount=Object.keys(surfaceLayers).length;
 
 export function makeSurfaceTiles(packed,maxAnisotropy,profile=0) {
@@ -63,9 +63,9 @@ const tileNormalFunction=`
 
 const snowSettings={
   powder:{layer:'powder',relief:.59,base:.84,variation:.42,rough:.36,gloss:.20,tracks:0,scale:[.44,.47]},
-  groomed:{layer:'packed',relief:.36,base:.76,variation:.29,rough:.34,gloss:.32,tracks:.68,scale:[.48,.72]},
+  groomed:{layer:'packed',relief:.42,base:.84,variation:.36,rough:.29,gloss:.27,tracks:.82,scale:[.48,.72]},
   packed:{layer:'packed',relief:.43,base:.66,variation:.35,rough:.30,gloss:.43,tracks:.26,scale:[.36,.51]},
-  ice:{layer:'ice',relief:.20,base:.31,variation:.18,rough:.36,gloss:.87,tracks:0,scale:[.48,4.4]}
+  ice:{layer:'ice',relief:.16,base:.27,variation:.19,rough:.24,gloss:1.16,tracks:0,scale:[.48,4.4]}
 };
 
 export const reliefFunction=`
@@ -85,14 +85,17 @@ export function makeSnowMaterial(style,detail,shadows) {
   material.customProgramCacheKey=()=>`podmuch-snow-${style}`;
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
+    shader.uniforms.snowScene=shadows.scene;
     shader.uniforms.snowContact={value:shadows.contact};
     shader.uniforms.snowSkis={value:shadows.skis};
     shader.uniforms.snowLanding={value:shadows.landing};
-    shader.vertexShader='varying vec3 snowPoint;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nsnowPoint=position;'
+    shader.vertexShader='varying float windowSpill; varying vec3 snowPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nsnowPoint=position;windowSpill=uv.x;'
     );
     shader.fragmentShader=tileUniform+tileNormalFunction+`
       varying vec3 snowPoint;
+      varying float windowSpill;
+      uniform vec2 snowScene;
       uniform vec4 snowContact,snowSkis[2],snowLanding;
       float skiShade(vec4 path,vec3 p) {
         vec2 d=p.xz-path.xz;
@@ -114,11 +117,24 @@ export function makeSnowMaterial(style,detail,shadows) {
       grain.rg=mix(grain.rg,crystals.gr,loose);
       grain.ba=mix(grain.ba,crystals.ba,loose);
       `:''}
+      ${style==='groomed'?`
+      // The end of the landing slope moves with the hill's longitudinal scale.
+      float runout=smoothstep(144.0,192.0,ground.x/snowScene.x);
+      float wear=runout*(.36+.19*wind+.12*drift);
+      vec2 scuffUv=ground*vec2(.34,.48)+vec2(.09*wind,.05*drift);
+      vec4 scuff=texture(surfaceTiles,vec3(scuffUv,${surfaceLayers.wornSnow}.0));
+      grain=mix(grain,scuff,wear);
+      `:''}
       float ridges=ground.y*${style==='groomed'?'66.0':'38.5'}+.56*sin(ground.x*.92)+.36*sin(ground.x*.43+ground.y*3.2);
       float remaining=1.0-smoothstep(.38,2.1,fwidth(ridges));
       float compact=(1.0-smoothstep(1.8,7.2,abs(ground.y+.61*drift)))*.46;
       float groom=${f(tracks)}*remaining*mix(.36,.93,smoothstep(-.83,.78,wind+.19*drift))*(1.0-compact);
+      ${style==='groomed'?'groom*=1.0-.85*runout;':''}
       float grooves=sin(ridges)*groom;
+      ${style==='ice'?`
+      float polish=1.0-smoothstep(.018,.049,abs(abs(ground.y+.005)-.27));
+      diffuseColor.rgb*=mix(vec3(.79,.88,.94),vec3(.94,1.01,1.04),polish);
+      `:''}
       diffuseColor.rgb*=1.0+${f(variation)}*(grain.a-.50)+.033*drift+.023*wind-.033*grooves;
       if(snowLanding.w>0.0) {
         vec2 footprint=(ground-snowLanding.xy)/(vec2(1.75,.69)*snowLanding.z);
@@ -127,11 +143,13 @@ export function makeSnowMaterial(style,detail,shadows) {
       }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-${f(tracks)}*compact*.12,.16,.97);
+      ${style==='ice'?'roughnessFactor=mix(.44,roughnessFactor*.72,polish);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};
       slopes.y+=cos(ridges)*groom*.091;
       normal=tileNormal(-vViewPosition,normal,dFdx(snowUv),dFdy(snowUv),slopes);
     `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
+      ${style==='powder'?'totalEmissiveRadiance+=vec3(.84,.38,.115)*windowSpill*snowScene.y;':''}
       float contactShade=1.0;
       if(snowContact.w>0.0) {
         vec2 body=snowPoint.xz-snowContact.xz;
@@ -198,6 +216,10 @@ export function makeSceneryMaterial(detail) {
       } else if(arenaKind>5.5 && arenaKind<6.5) {
         layer=${surfaceLayers.bark}.0;tiling=vec2(1.6,.72);tone=1.05;relief=.72;
         arenaRoughness=.90;
+      } else if(arenaKind>8.5) {
+        layer=${surfaceLayers.oak}.0;tiling=vec2(.32,.68);tone=.94;relief=.62;
+        arenaRoughness=.76;
+        fineDetail=1.0-smoothstep(56.0,155.0,length(vViewPosition));
       } else if(arenaKind>6.5) {
         layer=${surfaceLayers.fabric}.0;tiling=vec2(5.5,6.6);tone=.60;relief=.44;
         vec3 u=vec3(.71,0.0,.71);

@@ -3636,7 +3636,7 @@ const subtract=(a,b)=>a.map((n,i)=>n-b[i]);
 const mesh=[];
 const hillsideInrun=[],towerInrun=[];
 const point=(x,y,z)=>[x,y,z];
-const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5,bark:6,fabric:7,quilt:8};
+const finishes={concrete:1,wood:2,steel:3,glass:4,fir:5,bark:6,fabric:7,quilt:8,oak:9};
 const paletteFinish=new Map();
 const face=(list,color,into=mesh,material=0,normals=null,finish=0,texcoords=null)=>
   into.push({list,color,material,normals,finish,texcoords});
@@ -3914,6 +3914,64 @@ const darkTrim=['#526171','#35414d','#24303b'];
 const liftGlass=['#99bac9','#38617a','#254358'];
 const liftRoute=[];
 const cabins=[];
+function snowRoof(into,x,w,mid,edge,eave,ridge) {
+  const count=Math.ceil(w/1.35);
+  let previous;
+  for(let i=0;i<=count;i++) {
+    const along=x-.64+(w+1.28)*i/count;
+    const load=.19+.07*Math.sin(along*1.83+edge)+.036*Math.sin(along*3.1);
+    const lip=edge+Math.sign(edge-mid)*load*.65;
+    const section=[
+      [along,eave-.5,edge],[along,eave-.32,edge],
+      [along,eave-.32+load,lip],[along,ridge+.21+.045*Math.sin(along*1.3),mid],
+      [along,ridge-.18,mid]
+    ];
+    if(previous) {
+      for(let j=0;j<3;j++) {
+        const panel=[previous[j],section[j],section[j+1],previous[j+1]];
+        if(j===0) face(panel,'#50392d',into,0,null,finishes.oak);
+        else face(panel,j===1?'#cddde9':'#eff6fa',into,1);
+      }
+    }
+    if(i===0||i===count) {
+      face([section[0],section[1],section[4]],'#50392d',into);
+      face(section.slice(1),'#dde9f1',into,1);
+    }
+    previous=section;
+  }
+}
+
+// Wrap each foundation in a continuous drift. Adjacent walls share the corner profile.
+function lodgeBank(into,x,y,z,w,d) {
+  function profile(px,pz,door) {
+    const ground=baseSnowfield(px,pz);
+    const drop=Math.max(0,y-ground);
+    const radius=Math.min(6.6,1.9+.85*drop)+.21*Math.sin(px*1.8+pz);
+    const dx=clamp((px-x-w*.5)*2/w,-1,1);
+    const dz=clamp((pz-z-d*.5)*2/d,-1,1);
+    const height=door?-.04:.34+.14*Math.cos(px*1.7+pz)-Math.min(1.37,drop*.27);
+    const footX=px+dx*radius,footZ=pz+dz*radius;
+    const floor=baseSnowfield(footX,footZ);
+    return [
+      [px,y+height,pz],
+      [mix(px,footX,.28),mix(y+height,floor,.18),mix(pz,footZ,.28)],
+      [mix(px,footX,.74),mix(y+height,floor,.84),mix(pz,footZ,.74)],
+      [footX,floor-.31,footZ]
+    ];
+  }
+  return (a,b,lit=false,door=false)=>{
+    const middle=profile(mix(a[0],b[0],.5),mix(a[1],b[1],.5),door);
+    for(const edge of [a,b]) {
+      const outer=profile(...edge,false);
+      const light=lit?[.65,.24,.018,0]:[0,0,0,0];
+      const ambient=[.13,.052,.006,0];
+      for(let j=0;j<middle.length-1;j++) {
+        const spill=[[light[j],0],[ambient[j],0],[ambient[j+1],0],[light[j+1],0]];
+        face([middle[j],outer[j],outer[j+1],middle[j+1]],'#e5eff6',into,1,null,0,spill);
+      }
+    }
+  };
+}
 function buildResort(hill,into) {
   const nordic=/^(oslo|lillehammer|vikersund|ruka|lahti|falun)/.test(hill.id);
   const polish=/^(zakopane|wisla|szczyrk|srednia)/.test(hill.id);
@@ -3927,21 +3985,22 @@ function buildResort(hill,into) {
     const y=Math.max(...ground)+.1,base=Math.min(...ground)-.7;
     const wall=palette[index%4],eave=y+floors*2.7,mid=z+d/2;
     const ridge=eave+d*(polish?.58:nordic?.31:index%2?.42:.34);
+    const bank=lodgeBank(into,x,y,z,w,d);
     box(x,base,z,w,y-base,d,terrace,into);
-    box(x,y,z,w,eave-y,d,wall,into,wall===plaster?finishes.concrete:finishes.wood);
+    box(x,y,z,w,eave-y,d,wall,into,wall===plaster?finishes.concrete:finishes.oak);
     for(const end of [x,x+w]) {
-      face([[end,eave,z],[end,ridge,mid],[end,eave,z+d]],pine[1],into,0,null,finishes.wood);
+      bank([end,z],[end,z+d]);
+      face([[end,eave,z],[end,ridge,mid],[end,eave,z+d]],pine[1],into,0,null,finishes.oak);
       box(end-.055,eave+.24,mid-.53,.11,.88,1.06,liftGlass,into);
     }
     for(const sign of [-1,1]) {
       const edge=mid+sign*(d/2+.83);
-      const roof=[[x-.64,eave-.32,edge],[x+w+.64,eave-.32,edge],[x+w+.64,ridge,mid],[x-.64,ridge,mid]];
-      face(roof,'#eff6fa',into,1);
-      for(const i of [0,1,3]) {
-        const a=roof[i],b=roof[(i+1)%4];
-        face([a,b,[b[0],b[1]-.23,b[2]],[a[0],a[1]-.23,a[2]]],'#514137',into);
-      }
+      snowRoof(into,x,w,mid,edge,eave,ridge);
       const front=mid+sign*d/2;
+      box(x,eave-.48,front-.09,w,.36,.18,pine,into,finishes.oak);
+      for(const post of [0,w]) {
+        box(x+post-.085,y,front-.12,.17,eave-y,.24,pine,into,finishes.oak);
+      }
       for(let floor=0;floor<floors;floor++) {
         const h=y+floor*2.7,cols=Math.floor(w/2.5);
         for(let col=0;col<cols;col++) {
@@ -3953,6 +4012,8 @@ function buildResort(hill,into) {
           };
           pane(left-.12,h+(door?0:.68),left+1.44,h+2.17,.03,door?pine[2]:'#ebe3cf');
           const lit=(index+col+floor)%3!==0;
+          if(floor===0) bank([x+w*col/cols,front],[x+w*(col+1)/cols,front],lit,door);
+          if(!door) box(left-.17,h+.59,front-.16,1.66,.10,.32,pine,into,finishes.oak);
           pane(left,h+(door?1.12:.8),left+1.32,h+2.05,.06,lit?'#d5b78a':'#395d71',lit?4:0);
           pane(left+.62,h+.79,left+.70,h+2.06,.09,pine[2]);
         }
@@ -5273,7 +5334,7 @@ function createRenderer() {
       const rgb=colors.get(color);
       for(let i=1;i<list.length-1;i++) {
         const unit=normalize(cross(subtract(list[i],list[0]),subtract(list[i+1],list[0])));
-        for(const j of [0,i,i+1]) data.push(...list[j],...(normals?.[j]||unit),...rgb,material);
+        for(const j of [0,i,i+1]) data.push(...list[j],...(normals?.[j]||unit),...rgb,material===10?2:material);
       }
     }
     return new Float32Array(data);
@@ -5441,7 +5502,7 @@ function drawSkiBody(sections,transform,draw,color,textured,sponsor,accent) {
     for(let edge=0;edge<8;edge++) {
       const next=(edge+1)%8;
       const paint=edge===4,steel=edge===1||edge===7;
-      const ink=paint?topsheet:steel?'#8a9ba8':edge===0?'#142027':'#26343f';
+      const ink=paint?topsheet:steel?'#c6d6df':edge===0?'#142027':'#26343f';
       draw([back[edge],back[next],front[next],front[edge]],ink,paint?(accent?9:7):steel?8:edge===0?0:5,
         paint?[a.uv[edge],a.uv[next],b.uv[next],b.uv[edge]]:null);
     }
@@ -5871,6 +5932,12 @@ function skier(actor=s,rig=null,skiTips=null) {
     }
     plate(frontPin-.037,frontPin+.046,.047,.058,outfit.bindingAccent??outfit.bindings??defaultAthlete.bindings);
     plate(binding[0]-.151,binding[0]-.078,.035,.054,outfit.bindings??defaultAthlete.bindings);
+    for(const z of [-.038,.038]) {
+      const pin=(x,y)=>skiPoint(frontPin+x,y,z);
+      localFace([pin(-.023,.059),pin(.023,.059),pin(.014,.078),pin(-.014,.078)],'#b7c9d4',8);
+      const screw=(x,dz)=>skiPoint(frontPin+x,.059,z+dz);
+      localFace([screw(.024,-.006),screw(.036,-.006),screw(.036,.006),screw(.024,.006)],'#3e505e',8);
+    }
     const skiAnchor=skiPoint(binding[0]-.133,.058,side*.028);
     const shoeAnchor=bootPoint(binding[0]-.088,.080,side*.032);
     const parked=skiPoint(binding[0]-.067,.056,side*.028);
@@ -6322,20 +6389,30 @@ function drawSkiTraces(actor,into) {
     if(!next) {next=skiPaths(sample);recordedSkiPaths.set(sample,next);}
     paths??=skiPaths(last);
     const a=skiContactBands(last,paths,nx,nz),b=skiContactBands(sample,next,nx,nz);
-    const point=(frame,offset)=>{
+    const point=(frame,offset,lift=0)=>{
       const x=frame.x+nx*offset;
-      return [x,terrain(x)+.022,frame.z+nz*offset];
+      return [x,terrain(x)+.022+lift,frame.z+nz*offset];
     };
     const pressed=a[0][1]===a[1][0]&&b[0][1]===b[1][0];
     const groove=pressed?'#b3c5d1':(sample.brake??0)>.2?'#aabfcd':'#afc5d3';
     const stamps=pressed?[[a[0][0],a[1][1],b[0][0],b[1][1]]]:
       a.map(([lo,hi],i)=>[lo,hi,...b[i]]);
     for(const [a0,a1,b0,b1] of stamps) {
-      face([point(last,a0),point(sample,b0),point(sample,b1),point(last,a1)],groove,into);
+      face([point(last,a0),point(sample,b0),point(sample,b1),point(last,a1)],groove,into,10);
     }
-    const ridge=pressed?.095:.028;
-    face([point(last,a[1][1]),point(sample,b[1][1]),point(sample,b[1][1]+ridge),point(last,a[1][1]+ridge)],'#deeaf1',into);
-    face([point(last,a[0][0]-ridge),point(sample,b[0][0]-ridge),point(sample,b[0][0]),point(last,a[0][0])],'#deeaf1',into);
+    // Each end uses its own braking force so successive strips meet at the crest.
+    for(const side of [-1,1]) {
+      const edge=side<0?0:1;
+      const bank=(frame,offset)=>{
+        const load=smooth(.08,.84,frame.brake??0);
+        const width=.028+load*(.083+.016*Math.sin(frame.x*7+side));
+        return [point(frame,offset),point(frame,offset+side*width*.42,.007+load*.031),
+          point(frame,offset+side*width,-.008)];
+      };
+      const from=bank(last,a[edge][edge]),to=bank(sample,b[edge][edge]);
+      face([from[0],to[0],to[1],from[1]],'#c8dce8',into,10);
+      face([from[1],to[1],to[2],from[2]],'#f6fbff',into,10);
+    }
     last=sample;paths=next;
   }
 }
