@@ -92,6 +92,7 @@ export function makeSnowMaterial(style,detail,shadows) {
   material.customProgramCacheKey=()=>`podmuch-snow-${style}`;
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
+    shader.uniforms.runHistory=shadows.tracks;
     shader.uniforms.snowScene=shadows.scene;
     shader.uniforms.snowContact={value:shadows.contact};
     shader.uniforms.snowSkis={value:shadows.skis};
@@ -102,6 +103,7 @@ export function makeSnowMaterial(style,detail,shadows) {
     shader.fragmentShader=tileUniform+tileNormalFunction+`
       varying vec3 snowPoint;
       varying float windowSpill;
+      uniform sampler2D runHistory;
       uniform vec2 snowScene;
       uniform vec4 snowContact,snowSkis[2],snowLanding;
       float skiShade(vec4 path,vec3 p) {
@@ -137,6 +139,15 @@ export function makeSnowMaterial(style,detail,shadows) {
       float compact=(1.0-smoothstep(1.8,7.2,abs(ground.y+.61*drift)))*.46;
       float groom=${f(tracks)}*remaining*mix(.36,.93,smoothstep(-.83,.78,wind+.19*drift))*(1.0-compact);
       ${style==='groomed'?'groom*=1.0-.85*runout;':''}
+      float track=0.0,bank=0.0;
+      ${style==='groomed'||style==='packed'?`
+        vec2 stamp=vec2(ground.x/(240.0*snowScene.x),.5+ground.y/16.0);
+        track=texture2D(runHistory,stamp).r;
+        vec2 side=vec2(0.,1./512.);
+        bank=texture2D(runHistory,stamp+side).r-texture2D(runHistory,stamp-side).r;
+        groom*=1.-track;
+        diffuseColor.rgb*=1.-vec3(.21,.158,.095)*track+.052*abs(bank);
+      `:''}
       float grooves=sin(ridges)*groom;
       ${style==='ice'?`
       float polish=1.0-smoothstep(.018,.049,abs(abs(ground.y+.005)-.27));
@@ -149,11 +160,11 @@ export function makeSnowMaterial(style,detail,shadows) {
         diffuseColor.rgb*=1.0-vec3(1.28,1.18,1.05)*shade;
       }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-${f(tracks)}*compact*.12,.16,.97);
+      roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
       ${style==='ice'?'roughnessFactor=mix(.44,roughnessFactor*.72,polish);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};
-      slopes.y+=cos(ridges)*groom*.091;
+      slopes.y+=cos(ridges)*groom*.091+.36*bank;
       normal=tileNormal(-vViewPosition,normal,dFdx(snowUv),dFdy(snowUv),slopes);
     `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
       ${style==='powder'?'totalEmissiveRadiance+=vec3(.84,.38,.115)*windowSpill*snowScene.y;':''}

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute,
+  AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, TextureLoader, DoubleSide, Float32BufferAttribute,
   InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget
 } from 'three';
@@ -225,5 +225,98 @@ export function makeForest(scene) {
       }
     },
     dispose(){clear();map.dispose();mat.dispose();for(const geo of shapes)geo.dispose();}
+  };
+}
+
+// Project a rolling history of ski contact patches onto the landing surface.
+// A canvas update happens once per run, independent of the number of views or frames.
+export function makeTrackMap() {
+  const canvas=document.createElement('canvas');
+  canvas.width=2048;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const texture=new CanvasTexture(canvas);
+  texture.anisotropy=4;
+  let previous,omitted,lastSnow;
+  return {texture,update(hill,snowing) {
+    const {snowRuns:runs,excludeRun,scale}=hill;
+    if(previous===runs.at(-1)&&omitted===excludeRun&&lastSnow===snowing)return;
+    previous=runs.at(-1);omitted=excludeRun;lastSnow=snowing;
+    ctx.fillStyle='black';ctx.fillRect(0,0,2048,512);
+    const sx=2048/(240*scale);
+    for(let i=0;i<runs.length;i++) {
+      if(runs[i]===excludeRun)continue;
+      const weight=.71*Math.pow(snowing?.69:.898,runs.length-1-i);
+      for(const path of runs[i]) {
+        if(path.length<2)continue;
+        ctx.beginPath();
+        for(const [x,z,w] of path)ctx.lineTo(x*sx,256-(z-w*.5)*32);
+        for(let j=path.length-1;j>=0;j--){
+          const [x,z,w]=path[j];ctx.lineTo(x*sx,256-(z+w*.5)*32);
+        }
+        ctx.closePath();
+        ctx.fillStyle='rgba(255,255,255,'+weight+')';ctx.fill();
+      }
+    }
+    texture.needsUpdate=true;
+  },dispose(){texture.dispose();}};
+}
+
+// A final wide podium shot shows the three flags rising behind the sponsor wall.
+export async function makePodiumFlags(scene,images) {
+  const maps=new Map(),loader=new TextureLoader();
+  // Decode before the first hoist, including when a replay or screenshot seeks to the end.
+  await Promise.all(Object.entries(images??{}).map(async ([code,url])=>{
+    const texture=await loader.loadAsync(url).catch(()=>null);
+    if(!texture)return;
+    texture.colorSpace=SRGBColorSpace;
+    maps.set(code,texture);
+  }));
+  const flags=Array.from({length:3},()=>{
+    const pole=new Mesh(new CylinderGeometry(.018,.021,1,10),new MeshStandardMaterial({
+      color:0xbabec7,roughness:.36,metalness:.65
+    }));
+    const cloth=new Mesh(new PlaneGeometry(1,.75,18,4),new MeshStandardMaterial({
+      roughness:.9,side:DoubleSide
+    }));
+    pole.visible=cloth.visible=false;
+    scene.add(pole,cloth);
+    return {pole,cloth};
+  });
+  return {
+    update(award){
+      flags.forEach(({pole,cloth},i)=>{
+        const code=award?.codes[i];
+        pole.visible=cloth.visible=!!(maps.has(code)&&award.time>4.35);
+        if(!pole.visible)return;
+        if(cloth.material.map!==maps.get(code)){
+          cloth.material.map=maps.get(code);cloth.material.needsUpdate=true;
+        }
+        const {x,y,z,prop,time}=award;
+        const t=Math.min(1,Math.max(0,(time-4.35-i*.11)/2.25));
+        const rise=t*t*(3-2*t);
+        const center=x+(3.2+[0,1.42,-1.42][i])*prop;
+        const high=[4.74,4.39,4.18][i];
+        const h=3.12+(high-3.12)*rise;
+        const length=h+.74-2.94;
+        pole.position.set(center+.57*prop,y+(2.94+length/2)*prop,z+8.29*prop);
+        pole.scale.y=length*prop;
+        cloth.position.set(center,y+(h+.23)*prop,z+8.29*prop);
+        cloth.scale.set(-1.14*prop,1.14*prop,prop);
+        const {uv,position}=cloth.geometry.attributes;
+        for(let j=0;j<position.count;j++){
+          const u=uv.getX(j),v=uv.getY(j);
+          const ripple=Math.sin(9*u+v-time*4.8);
+          position.setXYZ(j,u-.5,(v-.5)*.75+u*(.038*ripple-.062),u*.12*ripple);
+        }
+        position.needsUpdate=true;
+        cloth.geometry.computeVertexNormals();
+      });
+    },
+    dispose(){
+      for(const {pole,cloth} of flags)for(const obj of [pole,cloth]){
+        scene.remove(obj);obj.material.dispose();obj.geometry.dispose();
+      }
+      for(const map of maps.values())map.dispose();
+    }
   };
 }

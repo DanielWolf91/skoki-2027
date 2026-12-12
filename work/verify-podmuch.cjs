@@ -652,6 +652,13 @@ assert.equal(el('stage').dataset.broadcast,undefined);
 assert.equal(el('result').hidden,true);
 assert.equal(el('replay-panel').hidden,false);
 assert.equal(vm.runInContext('replay.actor.state',context),'inrun');
+assert(vm.runInContext(`replay.directed && tvRate(s.flightStart)<.5 && tvRate(s.outStart)<.5 &&
+  tvRate(.2)===1 && [0,s.flightStart,(s.flightStart+s.outStart)/2,s.outStart,s.outStart+2]
+    .map(tvShot).join('/')==='Najazd/Próg/Profil/Lądowanie/Wybieg'`,context));
+el('tv-cut').events.click();
+assert(!vm.runInContext('replay.directed',context));
+el('tv-cut').events.click();
+assert(vm.runInContext('replay.directed',context));
 el('replay-rate').events.change({target:{value:'.25'}});
 vm.runInContext('last=100;frame(150)',context);
 assert(Math.abs(vm.runInContext('replay.time',context)-.0125)<1e-9);
@@ -874,8 +881,17 @@ assert(vm.runInContext("!mesh.some(f=>f.color==='#afc0cc'&&f.list[0][2]>0&&f.lis
 assert(vm.runInContext(`(() => {
   const previous=activeHill;
   prepareHill(zakopane);
+  if(!starterHills.every(hill=>architecture[hill.id])) throw Error('Brak profilu architektury');
+  if(new Set(worldFaces.filter(f=>f.crew).map(f=>f.crew.role)).size!==3) throw Error('Niekompletna obsługa zawodów');
+  if(!Object.keys(countries).every(code=>awardTunes[code==='EST'?'FIN':code]))throw Error('Brak motywu hymnu');
+  for(let i=0;i<24;i++)archiveOpponent({distance:127+i%6,takeoffSpeed:25,bib:i+1});
+  if(snowRuns.length!==18||snowRuns.some(lines=>lines.length!==2))throw Error('Błąd historii śladów');
+  const reaction=(country,points)=>crowdReaction({appearance:{country},distance:115,state:'outrun',outStart:10,
+    tick:11,landing:'Telemark',windTarget:{leader:180,previous:90},audiencePoints:points});
+  if(!(reaction('POL',103)>reaction('GER',103)&&reaction('GER',103)>reaction('GER',81)))throw Error('Reakcja trybun');
   const timber=worldFaces.some(face=>face.color==='#a57a53');
   prepareHill(starterHills.find(hill=>hill.id==='planica'));
+  if(snowRuns.length)throw Error('Ślady z obcej skoczni');
   const alpine=worldFaces.some(face=>face.material===3&&face.color==='#e1e9ef')&&
     worldFaces.filter(face=>face.color==='#80a9ad').length>10;
   prepareHill(starterHills.find(hill=>hill.id==='innsbruck'));

@@ -39,10 +39,20 @@ const skies=['snow_field_puresky','qwantani_sunset_puresky'].map(name=>
 const mountainDiffuse=fs.readFileSync(path.join(root,'mountain-diffuse.webp')).toString('base64');
 const recordMusic=fs.readFileSync(path.join(root,'record-music.mp3')).toString('base64');
 const logo=name=>fs.readFileSync(path.join(root,name),'utf8').trim();
-const html=markup.replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n.career-loadout{--career-gear-image:url(data:image/webp;base64,${careerGear})}\n.career-story-art{--story-image:url(data:image/webp;base64,${careerStories})}\n${careerStyle}</style>`)
+const flags={POL:'pl',AUT:'at',GER:'de',NOR:'no',JPN:'jp',FIN:'fi',USA:'us',EST:'ee',KAZ:'kz',
+  BUL:'bg',CHN:'cn',UKR:'ua',SVK:'sk',SLO:'si',SUI:'ch',FRA:'fr',ITA:'it'};
+const flagImages=Object.fromEntries(Object.entries(flags).map(([code,id])=>{
+  const svg=fs.readFileSync(path.join(root,'flag-icons',id+'.svg'),'utf8').replace('<svg ','<svg width="640" height="480" ');
+  return [code,'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64')];
+}));
+const flagLicense=fs.readFileSync(path.join(root,'flag-icons','LICENSE'),'utf8');
+const flagStyles=Object.entries(flagImages).map(([id,src])=>
+  `.podium-results .flag[data-flag="${id}"]{background: url("${src}") center/100% 100% no-repeat;width:20px;height:15px}`).join('');
+const html=markup.replace('</head>',()=>`<!-- flag-icons v7.3.2
+${flagLicense} --><style>${flagStyles}.podium-results .flag::after{display:none}</style></head>`).replace('<!-- PODMUCH_CAREER_STYLE -->',()=>`<style>.career-cover{--career-image:url(data:image/webp;base64,${careerImage})}\n.career-loadout{--career-gear-image:url(data:image/webp;base64,${careerGear})}\n.career-story-art{--story-image:url(data:image/webp;base64,${careerStories})}\n${careerStyle}</style>`)
   .replace('<!-- PODMUCH_RECORD_MUSIC -->',()=>`<script id="podmuch-record-music">window.PodmuchRecordMusic="${recordMusic}";</script>`)
   .replace('<!-- PODMUCH_CAREER -->',()=>`<script id="podmuch-career">${careerCode}</script>`)
   .replace('<!-- PODMUCH_MULTIPLAYER -->',()=>`<script id="podmuch-multiplayer">${multiplayerCode}</script>`)
-  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchVenueTiles="${venue}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchSkies=${JSON.stringify(skies)};\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
+  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchFlags=${JSON.stringify(flagImages)};\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchVenueTiles="${venue}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchSkies=${JSON.stringify(skies)};\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
 fs.writeFileSync(path.join(root,'Podmuch-built.html'),html);
 console.log(`${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB, jeden plik offline`);

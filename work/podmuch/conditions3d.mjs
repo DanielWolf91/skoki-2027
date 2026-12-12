@@ -46,7 +46,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   const sun=new Vector3(),weatherTint=new Color(),fogHue=new Color();
   let selected='',current=times.day,currentWeather=weather.clear;
   const lens=glowTexture();
-  const beamGeometry=new ConeGeometry(1,1,24,1,true);
+  const beamGeometry=new ConeGeometry(1,1,28,1,false);
   const up=new Vector3(0,1,0),axis=new Vector3();
   const banks=lamps.map(({source,target},index)=>{
     const lamp=new SpotLight(index%2?0xffe2c1:0xd2e6ff,0,index<4?85:113,index===0?.52:.60,.73,1.44);
@@ -69,22 +69,38 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     scene.add(bulb);
     const beam=new Mesh(beamGeometry,new ShaderMaterial({
       transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,blending:AdditiveBlending,
-      uniforms:{strength:{value:0},tint:{value:lamp.color}},
+      uniforms:{strength:{value:0},tint:{value:lamp.color},mist:{value:0},clock:{value:0}},
       vertexShader:`
-        varying float height,edge;
+        varying vec3 localPos,localEye;
         void main(){
-          vec4 point=modelViewMatrix*vec4(position,1.0);
-          edge=abs(dot(normalize(normalMatrix*normal),normalize(point.xyz)));
-          height=uv.y;
-          gl_Position=projectionMatrix*point;
+          localPos=position;
+          localEye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
-        varying float height,edge;
-        uniform float strength;
+        varying vec3 localPos,localEye;
+        uniform float strength,mist,clock;
         uniform vec3 tint;
         void main(){
-          float fade=smoothstep(.0,.46,height)*(1.0-smoothstep(.91,1.0,height));
-          gl_FragColor=vec4(tint,fade*smoothstep(.05,.79,edge)*strength);
+          // Integrate light scattering along the view ray inside a tapered light volume.
+          bool inside=abs(localEye.y)<.5&&length(localEye.xz)<.5-localEye.y;
+          if(inside==gl_FrontFacing)discard;
+          vec3 ray=localPos-localEye;
+          vec3 dir=normalize(ray);
+          vec3 start=inside?localEye:localPos;
+          float span=inside?length(ray):min(2.,(dir.y>0.?.5-start.y:-.5-start.y)/((abs(dir.y)<.0001)?.0001:dir.y));
+          float ds=max(0.,span)*.125;
+          float jitter=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
+          float density=0.;
+          for(int i=0;i<8;i++){
+            vec3 p=start+dir*((float(i)+.33+.34*jitter)*ds);
+            float h=.5-p.y,r=length(p.xz)/max(.001,h);
+            if(r>1.||h>1.)break;
+            float drift=sin(17.*p.x+8.*p.z+clock*.45)*sin(21.*p.y-6.*p.z+clock*.31);
+            float light=(1.-smoothstep(.10,.99,r))*(1.-smoothstep(.61,1.,h));
+            density+=light*(1.+.27*mist*drift)*ds/(.18+h*h*2.7);
+          }
+          gl_FragColor=vec4(tint,1.-exp(-density*strength));
           #include <colorspace_fragment>
         }`
     }));
@@ -104,7 +120,8 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   }
   banks.forEach(aimBeam);
   scene.fog=new FogExp2(0xa7c6db,.00113);
-  function apply(selection,key,hemi,fill) {
+  function apply(selection,key,hemi,fill,time) {
+    for(const {beam} of banks)beam.material.uniforms.clock.value=time;
     const id=selection.day+'-'+selection.weather;
     if(id===selected) return;
     selected=id;
@@ -141,7 +158,8 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       halo.scale.setScalar(4.2+haze*6.4);
       halo.material.opacity=.39+haze*.36;
       bulb.material.opacity=.98;
-      beam.material.uniforms.strength.value=.012+haze*.136;
+      beam.material.uniforms.mist.value=haze;
+      beam.material.uniforms.strength.value=.041+haze*.25;
     }
     environment(selection.day,cover);
   }

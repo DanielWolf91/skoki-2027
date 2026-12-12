@@ -1,4 +1,5 @@
-import {makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
+import {makeCrew} from "./crew3d.mjs";
+import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
 import {
   ACESFilmicToneMapping, BackSide, BufferAttribute, BufferGeometry, Color,
@@ -673,10 +674,13 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
   const forest=makeForest(scene);
+  const crew=makeCrew(scene);
+  const flags=await makePodiumFlags(scene,window.PodmuchFlags);
   const fireworks=makeFireworks(scene);
   const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
-  const shadows={scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const history=makeTrackMap();
+  const shadows={tracks:{value:history.texture},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
@@ -699,12 +703,13 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       world.push({chunk,detail});
     }
     forest.plant(nextFaces);
+    crew.place(nextFaces);
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
     skyConditions.setLamps(nextLamps);
     particles.setLamps(nextLamps);
   }
   setWorld(faces,lamps);
-  const dynamic=writer(16384,true);
+  const dynamic=writer(24576,true);
   const kit=new Mesh(dynamic.geometry,equipmentMaterial(skiPrint,tiles.sample));
   kit.castShadow=true;kit.receiveShadow=true;kit.frustumCulled=false;
   scene.add(kit);
@@ -721,11 +726,12 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
-    skyConditions.apply(selection,key,hemisphere,fill);
+    skyConditions.apply(selection,key,hemisphere,fill,time);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);
     } else if(portraitLight.parent) scene.remove(portraitLight);
+    history.update(hill,selection.weather==='snow');
     shadows.scene.value.set(hill.scale,skyConditions.darkness);
     materials[4].emissiveIntensity=skyConditions.darkness?.78:.025;
     const {eye,aim,up,focal,centerX,centerY}=view;
@@ -819,6 +825,8 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality);
     forest.update(camera,currentQuality);
+    crew.update(actor,camera,currentQuality);
+    flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
     video.update(camera,actor,hill,time,currentQuality);
     // Include inactive spray and hidden meshes while the athlete is still on the gate.
@@ -854,7 +862,10 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
+    history.dispose();
     forest.dispose();
+    crew.dispose();
+    flags.dispose();
     video.dispose();
     fireworks.dispose();
     for(const texture of panoramas)texture?.dispose();

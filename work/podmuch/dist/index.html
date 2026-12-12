@@ -61,7 +61,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 .flight-arc[data-side="left"] .flight-arc-left,.flight-arc[data-side="right"] .flight-arc-right{opacity:1}
 .flight-arc-marker{fill:#f0fffa;stroke:#122938;stroke-width:1.6}
 @media(prefers-reduced-motion:reduce){.flight-arc,.flight-arc-end{transition:none}}
-.replay-panel{position:absolute;z-index:1;left:50%;bottom:103px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:13px 15px;border-radius:15px;border:1px solid var(--line);background:#102630f0;box-shadow:0 10px 40px #08192052}.replay-heading,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.replay-heading strong{margin-right:auto}.replay-heading output,.replay-phase{font-size:.78rem;color:#c7dce1}.replay-phase{margin-top:2px;min-height:1.2em}.replay-panel button,.replay-panel select{font:inherit;font-size:.77rem;padding:5px 9px}.replay-panel select{color:var(--text);background:#1a343d;border:1px solid var(--line);border-radius:7px}.replay-panel input{width:100%;margin:7px 0;accent-color:#8bddff}.replay-controls label{font-size:.76rem}.replay-controls #replay-close{margin-left:auto}@media(max-width:650px){.replay-panel{bottom:57px}}
+#tv-cut[aria-pressed=true]{background:#98eedc;color:#0c3944;border-color:#98eedc} .replay-panel{position:absolute;z-index:1;left:50%;bottom:103px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:13px 15px;border-radius:15px;border:1px solid var(--line);background:#102630f0;box-shadow:0 10px 40px #08192052}.replay-heading,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.replay-heading strong{margin-right:auto}.replay-heading output,.replay-phase{font-size:.78rem;color:#c7dce1}.replay-phase{margin-top:2px;min-height:1.2em}.replay-panel button,.replay-panel select{font:inherit;font-size:.77rem;padding:5px 9px}.replay-panel select{color:var(--text);background:#1a343d;border:1px solid var(--line);border-radius:7px}.replay-panel input{width:100%;margin:7px 0;accent-color:#8bddff}.replay-controls label{font-size:.76rem}.replay-controls #replay-close{margin-left:auto}@media(max-width:650px){.replay-panel{bottom:57px}}
 .game[data-renderer="fallback"] canvas:not(#snow-screen){filter:var(--day-filter,brightness(1)) var(--weather-filter,contrast(1))}
 .game[data-renderer="fallback"][data-day="dawn"]{--day-filter:sepia(.18) brightness(.89)}.game[data-renderer="fallback"][data-day="sunset"]{--day-filter:sepia(.34) saturate(1.25) brightness(.82)}.game[data-renderer="fallback"][data-day="night"]{--day-filter:brightness(.67) saturate(.76) hue-rotate(10deg)}
 .game[data-renderer="fallback"][data-weather="overcast"],.game[data-renderer="fallback"][data-weather="snow"]{--weather-filter:saturate(.77) contrast(.94)}.game[data-renderer="fallback"][data-weather="fog"]{--weather-filter:contrast(.69) saturate(.64)}
@@ -243,7 +243,7 @@ dialog[data-kind="round-preview"] #panel-close{margin:0}
 .event-panel-actions select{max-width:100%;font:inherit;color:inherit;background:#25434e;border:1px solid var(--line);border-radius:6px;padding:5px}
 .podium-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;list-style:none;margin:8px 0}
 .podium-results li{background:#e8f6f5;color:#123f49;border-radius:6px;padding:6px;font-size:.78rem;overflow-wrap:anywhere}
-.podium-results b{display:block}.podium-results li:first-child{background:#ffdd93}
+.podium-results b{display:block}.podium-results .flag{vertical-align:middle;animation:award-rise .88s ease-out both}.podium-results li:nth-child(2) .flag{animation-delay:.19s}.podium-results li:nth-child(3) .flag{animation-delay:.38s}@keyframes award-rise{from{transform:translateY(7px);opacity:0}}@media(prefers-reduced-motion:reduce){.podium-results .flag{animation:none}}.podium-results li:first-child{background:#ffdd93}
 .podium-results .podium-prize{display:block;margin-top:3px;font-weight:750}
 #podium-panel{bottom:max(36px,env(safe-area-inset-bottom))}
 @media(max-height:500px) and (orientation:landscape){#podium-panel{bottom:max(8px,env(safe-area-inset-bottom));padding:6px 10px}.podium-results{margin:4px 0}.podium-results li{padding:4px}}
@@ -601,7 +601,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </aside>
   </div>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
-    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><output id="replay-time" class="tabular" for="replay-seek"></output></div>
+    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><button id="tv-cut" type="button" aria-pressed="true" title="Automatyczne kamery i zwolnienia">Realizacja TV</button><output id="replay-time" class="tabular" for="replay-seek"></output></div>
     <div class="replay-phase" id="replay-phase"></div>
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
@@ -913,6 +913,8 @@ function calibrateInrun(target) {
 }
 let s;
 let best=0;
+// Keep only the contact paths, never the full recordings of earlier jumpers.
+const snowRuns=[];
 let recording=null,replay=null,afterJump=null,cpuShow=null,ceremony=null;
 let onlineJump=null,onlineReview=null,onlineLive=null,roomGame=null;
 let competition=null,modeChoice='training',trialChoice=false;
@@ -1222,6 +1224,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   recording=replay=null;
   afterJump=null;
   clearRecordNotice();
+  if(ceremony)stopPodiumMusic();
   cpuShow=ceremony=null;
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
   broadcastMode(null);
@@ -1684,6 +1687,8 @@ function simulate(stepSize) {
       s.touchdownZ=s.z;
       s.touchdownYaw=s.yaw;
       s.touchdownSpeed=s.v;
+      if(Number.isFinite(s.windTarget?.leader)) s.audiencePoints=totalJumpPoints(s.distancePoints,
+        judgeJump(s).points,windCompensation(activeHill,(s.flightWind||0)/Math.max(.01,age)));
       s.touchdownVZ=s.vz;
       if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
@@ -1760,7 +1765,42 @@ function showFinalResult(element,actor,officialRows=null) {
   const pending=remaining===1?'Został 1 skok':remaining>1?`Skoki do końca: ${remaining}`:'';
   element.textContent=[result,rank,pending].filter(Boolean).join(' · ');
 }
+function storeTracks(lines) {
+  if(!lines.some(line=>line.length>1))return;
+  snowRuns.push(lines);
+  if(snowRuns.length>18)snowRuns.shift();
+  return lines;
+}
+function archiveTracks(actor) {
+  if(!recording?.frames||recording.tracks||actor.outStart===undefined)return;
+  const lines=[[],[]];
+  let prev=-Infinity;
+  for(const sample of recording.frames){
+    if(sample.state!=='outrun'||sample.x-prev<.47)continue;
+    prev=sample.x;
+    if(sample.landing==='Upadek')lines[0].push([prev,sample.z,.76]);
+    else {
+      const paths=skiPaths(sample),bands=skiContactBands(sample,paths,0,1);
+      bands.forEach(([a,b],i)=>lines[i].push([prev,sample.z+(a+b)*.5,b-a]));
+    }
+  }
+  recording.tracks=storeTracks(lines);
+}
+function archiveOpponent(row) {
+  const x0=xAtDistance(row.distance);
+  if(!x0||!Number.isFinite(row.takeoffSpeed))return;
+  const offset=Math.sin(row.bib*7.1+row.distance)*.53*hillWidth;
+  const length=Math.min(runoutEnd-x0-2,row.takeoffSpeed*(row.fall?.46:1/1.5));
+  const lines=[[],[]];
+  for(let i=0;i<=24;i++) {
+    const t=i/24,x=x0+length*t,load=smooth(.57,1,t);
+    if(row.fall)lines[0].push([x,0,.7]);
+    else for(const side of [-1,1]) lines[(side+1)/2].push([x,offset*t*t+side*(.14+.16*load),.10+.47*load]);
+  }
+  storeTracks(lines);
+}
 function finish() {
+  archiveTracks(s);
   const training=onlineJump?onlineJump.round===0:competition?competition.stage==='trial':true;
   const canWalk=s.state==='outrun'&&(training||s.landing!=='Upadek');
   s.state='result';
@@ -2737,6 +2777,7 @@ function continueOrderedRound(stamp=null) {
 }
 function scoreCpuJump() {
   const {row}=cpuShow;
+  if(!competition.jumps.has(row.bib)) archiveOpponent(row);
   competition.jumps.set(row.bib,row);
 }
 function skipCpuJump(toPlayer=false) {
@@ -2746,7 +2787,9 @@ function skipCpuJump(toPlayer=false) {
   if(toPlayer) {
     let entry=pendingJumper();
     while(entry&&!entry.human) {
-      competition.jumps.set(entry.bib,orderedOpponentJump(entry));
+      const row=orderedOpponentJump(entry);
+      archiveOpponent(row);
+      competition.jumps.set(entry.bib,row);
       entry=pendingJumper();
     }
   }
@@ -2778,7 +2821,7 @@ function cpuActor() {
   return {...base,state:'outrun',x,y:terrain(x),vx:launchSpeed*(1-brake),vy:0,v:launchSpeed*(1-brake),
     takeoffSpeed,outStart,touchdownX:end,touchdownZ:0,touchdownSpeed:launchSpeed,touchdownPose,
     touchdownAngle:Math.atan(slope(terrain,end)),landingImpact:row.fall?14:6,landingQuality:row.fall?0:1,
-    distance:row.distance,landing,brake:row.fall?0:brake*smooth(.58,1.20,age)};
+    distance:row.distance,audiencePoints:row.points,landing,brake:row.fall?0:brake*smooth(.58,1.20,age)};
 }
 function openPodium() {
   const event=competition?.events[competition.index];
@@ -2806,12 +2849,100 @@ function openOnlinePodium(hill,rows) {
     roomGame.openRoom();
   });
 }
+// Short instrumental phrases, transcribed as pitch/duration pairs. No sampled performances.
+const awardTunes={
+  POL:[116,67,3,69,1,70,4,70,4,70,3,67,1,72,2,70,2,69,2,67,2,65,3,65,1,70,6,69,2,69,4,67,6],
+  AUT:[90,72,6,70,2,69,4,69,2,70,2,72,8,70,4,70,2,69,2,69,4,69,4,67,8,67,4,65,8],
+  GER:[92,67,6,68,2,70,4,68,4,72,4,70,4,68,2,65,2,67,4,68,2,70,2,72,4,72,4,74,2,75,2,75,4,74,2,72,2,70,8],
+  SLO:[120,65,4,70,3,70,1,69,2,69,2,67,4,69,2,69,2,65,3,65,1,67,2,67,2,62,4,64,4,65,12],
+  NOR:[97,67,4,67,3,65,1,64,4,62,4,60,4,60,4,62,4,60,4,62,6,62,2,60,4,60,4,57,8],
+  FIN:[88,64,2,59,2,62,2,64,6,69,2,71,6,64,2,73,8,69,4,66,6,71,2,69,4,68,4,69,8],
+  JPN:[66,62,4,60,4,62,4,64,4,67,4,64,4,62,8,64,4,67,4,69,4,67,2,69,2,74,8],
+  SUI:[84,65,3,65,1,65,4,69,4,69,3,67,1,67,8,65,3,65,1,65,4,70,4,70,3,69,1,69,8],
+  FRA:[118,62,2,62,3,62,1,67,4,67,4,69,4,69,4,74,6,71,2,67,2,0,1,67,1,71,3,67,1,64,4,72,8],
+  ITA:[111,65,3,65,1,65,4,74,4,74,3,75,1,74,4,72,4,70,4,70,3,72,1,70,4,69,4,67,8],
+  USA:[86,67,3,64,1,60,4,64,4,67,4,72,8,76,3,74,1,72,4,64,4,66,4,67,8],
+  UKR:[80,69,6,69,2,69,2,67,2,69,2,71,2,71,6,69,2,67,4,66,4,64,4,69,4,66,4,67,6],
+  SVK:[112,67,2,69,2,70,4,70,4,70,2,70,2,69,2,70,2,72,2,70,2,69,4,67,4,70,2,72,2,74,4,74,4,74,2,74,2],
+  BUL:[84,74,4,74,4,72,3,74,1,76,4,73,2,74,2,69,8,70,4,69,8],
+  CHN:[96,62,2,67,6,67,2,67,3,67,1,62,2,64,1,66,1,67,4,67,4,0,2,71,2,67,2,69,1,71,1,74,4,74,4,71,3,71,1,67,3,71,1,74,3,71,1,69,4,69,8],
+  KAZ:[99,71,3,71,1,74,4,71,3,69,1,67,4,69,4/3,67,4/3,69,4/3,71,4,67,3,66,1,64,4,67,3,67,1,67,4,66,3,67,1,69,4,71,3,74,1,72,4,71,4],
+  fanfare:[108,55,3,55,1,60,4,64,4,67,6,64,2,67,4,72,8,71,2,69,2,67,4,72,12]
+};
+let podiumMusic=null;
+function stopPodiumMusic(){
+  if(!podiumMusic)return;
+  const {bus,sources}=podiumMusic,now=bus.context.currentTime;
+  bus.gain.cancelScheduledValues(now);
+  bus.gain.setTargetAtTime(0,now,.035);
+  for(const source of sources)source.stop(now+.16);
+  podiumMusic=null;
+}
+function playAwardTune(country) {
+  stopPodiumMusic();
+  if(!controls.sound)return;
+  enableFlightAudio();
+  if(!flightAudio)return;
+  const {context}=flightAudio;
+  const [tempo,...notes]=awardTunes[country==='EST'?'FIN':country]??awardTunes.fanfare;
+  const bus=context.createGain(),sources=[];
+  bus.gain.value=.092;
+  bus.connect(context.destination);
+  podiumMusic={bus,sources};
+  const tone=context.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.42,.29,.16,.085,.043]));
+  let when=context.currentTime+.27;
+  for(let i=0;i<notes.length;i+=2){
+    const duration=notes[i+1]*15/tempo;
+    if(notes[i])for(const [octave,level] of [[1,1],[.5,.38],[1.003,.24]]){
+      const voice=context.createOscillator(),amp=context.createGain();
+      voice.setPeriodicWave(tone);
+      voice.frequency.value=440*octave*2**((notes[i]-69)/12);
+      amp.gain.setValueAtTime(0,when);
+      amp.gain.linearRampToValueAtTime(level,when+Math.min(.046,duration*.38));
+      amp.gain.linearRampToValueAtTime(level*.68,when+duration*.88);
+      amp.gain.exponentialRampToValueAtTime(.0001,when+duration+.25);
+      voice.connect(amp);amp.connect(bus);
+      voice.start(when);voice.stop(when+duration+.26);sources.push(voice);
+    }
+    when+=duration;
+  }
+}
+function medal(draw,rank,tick) {
+  const rim=['#edb243','#c9dee7','#c67a49'][Math.min(3,rank)-1]||'#edb243';
+  const z=.012*Math.sin(5*tick)*Math.exp(-tick*.38);
+  for(const side of [-1,1]){
+    const edge=(x,y,w)=>[x,y,side*w+(y<1.4?z:0)];
+    draw([edge(-.03,1.505,.094),edge(-.03,1.505,.064),edge(.071,1.245,.001),edge(.071,1.245,.036)],'#165b8b');
+  }
+  for(const [x,r,color] of [[.077,.059,rim],[.079,.047,'#77513b'],[.081,.043,rim]]) {
+    const ring=i=>[x,1.22+r*Math.cos(i*Math.PI/8),z+r*Math.sin(i*Math.PI/8)];
+    for(let i=0;i<16;i++)draw([[x,1.22,z],ring(i),ring(i+1)],color);
+  }
+}
+function awardConfetti(into) {
+  if(ceremony.still||ceremony.time>7.5)return;
+  const {x,y,z,prop}=resultsVenue(),t=ceremony.time;
+  const colors=['#ffc54d','#f9f8df','#4be4d9','#ed6756','#ffdb71'];
+  for(let i=0;i<[84,155,250][cameraSettings.quality];i++){
+    const a=t-.42-(i%11)*.043-(i%3)*1.28;
+    if(a<=0||a>4.1)continue;
+    const sign=i%2?1:-1,spin=i*5.7+a*8;
+    const dx=sign*(2.45-(1-Math.exp(-a*1.82))*(2.4+2.35*Math.sin(i*12.7)));
+    const h=.62+(3.7+.85*Math.cos(i*2.7))*(1-Math.exp(-a*3))-a*1.28;
+    if(h<=0)continue;
+    const px=x+(3.2+dx+.14*Math.sin(spin*.58))*prop,py=y+h,pz=z+(6.6+.58*Math.sin(i*22.1+a))*prop;
+    const point=(u,v)=>[px+u*Math.cos(spin)-v*Math.sin(spin),py+u*Math.sin(spin)+v*Math.cos(spin),pz+v*Math.sin(a*7)];
+    face([point(-.012,-.031),point(.012,-.031),point(.012,.031),point(-.012,.031)],colors[i%5],into);
+  }
+}
 function showPodiumCeremony(hill,medallists,leaderBib,onClose=null) {
   const list=$('podium-results');
   list.textContent='';
   for(const row of medallists) {
     const item=document.createElement('li'),title=document.createElement('b'),score=document.createElement('span'),prize=document.createElement('span');
-    title.textContent=`${row.place}. ${row.name}`;
+    const flag=document.createElement('span');
+    flag.className='flag';flag.dataset.flag=row.country;
+    title.textContent=` ${row.place}. ${row.name}`;title.prepend(flag);
     score.textContent=`${row.country} · ${num(row.points)} pkt`;
     prize.className='podium-prize';
     prize.textContent=[row.medal,row.cheque].filter(Boolean).join(' · ');
@@ -2827,6 +2958,8 @@ function showPodiumCeremony(hill,medallists,leaderBib,onClose=null) {
   $('cpu-panel').hidden=true;
   const still=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   ceremony={medallists,leaderBib,time:still?1.95:0,still,onClose};
+  stopRecordMusic();
+  playAwardTune(medallists[0]?.country);
   broadcastMode('podium');cameraReset=true;
 }
 // Individual prize money in section 5.1 of the FIS World Cup rules for 2026/27.
@@ -2842,6 +2975,7 @@ function prizeLabel(amount,currency='EUR') {
 }
 function closePodium() {
   if(!ceremony) return;
+  stopPodiumMusic();
   const {onClose}=ceremony;
   ceremony=null;
   $('podium-panel').hidden=true;
@@ -2876,7 +3010,7 @@ function captureCareerClip(jump) {
     if(!before||i===frames.length-1||before.state!==item.state||item.tick-before.tick>=.042) compact.push(item);
   }
   const {previous,...summary}=s;
-  return {jump,summary,recording:{...recording,frames:compact}};
+  return {jump,summary,recording:{athlete:recording.athlete,conditions:recording.conditions,frames:compact}};
 }
 const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','brake','landCountdown','inrunLean'];
 function replayFrame(time,frames=recording.frames,smoothFlight=false) {
@@ -2912,7 +3046,30 @@ function recordReplayClips(frames) {
     landingStart,landingLength:landingEnd-landingStart,landingAt:landing-landingStart
   };
 }
+// Source time remains the seek bar's timebase, including during TV slow motion.
+function tvShot(time) {
+  if(!replay?.directed) return '';
+  if(time<s.flightStart-.72) return 'Najazd';
+  if(time<s.flightStart+.63) return 'Próg';
+  if(time<s.outStart-.81) return 'Profil';
+  if(time<s.outStart+1.12) return 'Lądowanie';
+  return 'Wybieg';
+}
+function tvRate(time) {
+  const lip=time-s.flightStart,land=time-s.outStart;
+  return 1-.62*Math.max(smooth(-.44,-.16,lip)*(1-smooth(.22,.53,lip)),
+    smooth(-.51,-.24,land)*(1-smooth(.32,.89,land)));
+}
 function updateReplay() {
+  const shot=tvShot(replay.time);
+  if(replay.shot!==shot) cameraReset=true;
+  replay.shot=shot;
+  const tv=$('tv-cut');
+  tv.hidden=!replay.tvAvailable;
+  tv.setAttribute('aria-pressed',String(!!shot));
+  const slow=shot&&!replay.manualRate&&tvRate(replay.time)<.92;
+  const caption=shot?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
+  if(tv.textContent!==caption)tv.textContent=caption;
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-time').textContent=clock;
   $('replay-seek').value=String(replay.time);
@@ -2947,6 +3104,8 @@ function openReplay(record=false,returnToTable=false) {
   if(record&&!clips) return false;
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
   replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable};
+  replay.tvAvailable=!record&&!careerReview&&s.outStart>s.flightStart;
+  replay.directed=replay.tvAvailable&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   $('result').hidden=true;
   broadcastMode(record?'record-replay':null);
   $('replay-panel').hidden=false;
@@ -3294,17 +3453,36 @@ function renderFlightArc(actor,skis,view,elapsed) {
   const side=visual.marker<start?'left':visual.marker>end?'right':'center';
   if(arc.dataset.side!==side) arc.dataset.side=side;
 }
+const hostNations={
+  'career-small':'POL','career-medium':'POL','career-iron':'POL','career-fis-szczyrk':'POL',
+  'career-stams':'AUT','career-villach':'AUT','career-falun':'SWE','career-falun-large':'SWE',
+  'career-predazzo-lh':'ITA','career-predazzo-nh':'ITA','career-frenstat':'CZE','career-einsiedeln':'SUI',
+  'career-kranj':'SLO','career-hinterzarten':'GER','career-rasnov':'ROU','career-kandersteg':'SUI',
+  'career-notodden':'NOR','career-klingenthal-large':'GER','career-zhangjiakou':'CHN',
+  'career-brotterode':'GER','career-iron-mountain':'USA',zakopane:'POL',wisla:'POL',szczyrk:'POL',srednia:'POL',oberstdorf:'GER',garmisch:'GER',
+  titisee:'GER',willingen:'GER',innsbruck:'AUT',bischofshofen:'AUT',planica:'SLO',vikersund:'NOR',
+  oslo:'NOR',lillehammer:'NOR',lahti:'FIN','lahti-duza':'FIN',ruka:'FIN',engelberg:'SUI',sapporo:'JPN','lake-placid':'USA'};
 function crowdReaction(actor) {
+  if(actor.ceremony)return .37+.48*(1-smooth(1.7,5,actor.tick));
+  const country=actor.appearance?.country??recording?.athlete?.country;
+  const home=country&&country===hostNations[activeHill.id];
+  const target=actor.windTarget;
+  const chasing=Number.isFinite(target?.leader);
   if(actor.state==='flight') {
     const progress=distanceAtX(actor.x)/activeHill.k;
-    return smooth(.05,.70,actor.tick-actor.flightStart)*mix(.13,.57,smooth(.40,.98,progress));
+    const close=chasing?smooth(.78,1,distanceAtX(actor.x)/Math.max(1,targetDistance(actor))):0;
+    return smooth(.05,.70,actor.tick-actor.flightStart)*(mix(.10,.51,smooth(.40,.98,progress))+
+      (home?.12:0)+close*(home?.24:.12));
   }
   if(actor.outStart===undefined||(actor.state!=='outrun'&&actor.exitAge===undefined)) return 0;
-  const age=actor.tick-actor.outStart+(actor.exitAge??0);
+  const age=actor.tick-actor.outStart;
   const distance=(actor.distance??0)/activeHill.k;
   const strength=actor.landing==='Upadek'?.08:actor.crowdRecord?1:
     mix(.19,actor.landing==='Telemark'?.95:actor.landing==='Podparcie'?.36:.72,smooth(.85,1.06,distance));
-  return strength*smooth(0,.21,age)*(1-smooth(2.1,5.4,age));
+  if(actor.landing==='Upadek') return strength*(1-smooth(.22,1.3,age));
+  const leads=chasing&&actor.audiencePoints+target.previous>target.leader;
+  const surge=leads?smooth(.38,.96,age)*(1-smooth(3.1,6.6,age))*(home?.45:.31):0;
+  return Math.min(1.18,strength*(home?1.22:.91)*smooth(0,.21,age)*(1-smooth(home?3:2,5.5,age))+surge);
 }
 function landingShock(actor) {
   const speed=normalLandingSpeed(actor);
@@ -3440,9 +3618,9 @@ function enableFlightAudio() {
 function updateFlightAudio(actor,playing) {
   if(!flightAudio) return;
   const {context,filter,gain,crowd,applause,skiFilter,skiGain}=flightAudio;
-  const response=playing&&controls.sound?crowdReaction(actor):0;
+  const response=playing&&controls.sound?crowdReaction(actor)*(actor.ceremony?.48:1):0;
   const crowdLevel=Math.round(response*100)/100;
-  const clapLevel=actor.outStart!==undefined?Math.max(0,crowdLevel-.22):0;
+  const clapLevel=actor.outStart!==undefined||actor.ceremony?Math.max(0,crowdLevel-.22):0;
   if(crowdLevel!==flightAudio.crowdLevel||clapLevel!==flightAudio.clapLevel) {
     crowd.gain.setTargetAtTime(crowdLevel*.29,context.currentTime,.12);
     applause.gain.setTargetAtTime(clapLevel*.48,context.currentTime,.10);
@@ -3481,7 +3659,7 @@ function updateFlightAudio(actor,playing) {
 }
 document.addEventListener?.('visibilitychange',()=>{
   if(document.hidden) {
-    stopRecordMusic();
+    stopRecordMusic();stopPodiumMusic();
     updateFlightAudio(s,false);
   }
 });
@@ -4191,19 +4369,72 @@ function buildResort(hill,into) {
   buildSnowcat(into);
 }
 function buildSnowcat(into) {
-  const start=into.length,x=220,z=-43,y=baseSnowfield(x,z);
+  const start=into.length,x=148,z=-29.2,y=baseSnowfield(x,z);
   for(const side of [-1,1]) {
     box(x-2.4,y-.34,z+side*1.35-.57,4.8,1.1,1.14,darkTrim,into);
     for(let i=0;i<10;i++) box(x-2.4+i*.49,y-.23,z+side*1.35-.6,.12,1.04,1.2,steel,into);
   }
   box(x-2.5,y+.66,z-1.42,5,.64,2.84,red,into);
-  box(x-.14,y+1.3,z-1.3,2.38,1.33,2.6,liftGlass,into,finishes.glass);
+  const cab=(h,side)=>[x+2.32-.35*h,y+1.30+1.33*h,z+side*1.30];
+  box(x-.14,y+1.3,z-1.29,.21,1.33,2.58,graphite,into);
+  for(const [a,b] of [[-1,-.38],[-.38,.38],[.38,1]]){
+    face([cab(0,a),cab(1,a),cab(1,b),cab(0,b)],'#38576a',into,0,null,finishes.glass);
+    beam(cab(0,a),cab(1,a),.031,graphite,into);
+    beam(cab(.08,a+.02),cab(.78,b-.08),.018,graphite,into);
+  }
+  for(const s of [-1,1]){
+    face([cab(0,s),cab(1,s),[x-.13,y+2.63,z+s*1.3],[x-.13,y+1.3,z+s*1.3]],'#47758a',into,0,null,finishes.glass);
+    box(x+1.96,y+1.06,z+s*.91-.25,.57,.236,.51,graphite,into);
+    const headlight=(h,d)=>[x+2.54,y+1.08+h,z+s*.91+d];
+    face([headlight(0,-.22),headlight(.18,-.22),headlight(.18,.22),headlight(0,.22)],'#fff0d3',into,4);
+  }
   box(x-.28,y+2.63,z-1.42,2.66,.22,2.84,red,into);
   box(x+2.24,y+.28,z-.8,1.1,.24,1.6,steel,into);
-  box(x+3.26,y-.25,z-2.4,.26,1.14,4.8,red,into);
+  const blade=(i,side)=>[x+3.32+.27*((i-3)/3)**2,y-.12+i*.17,z+side*2.39];
+  for(let i=0;i<6;i++) {
+    face([blade(i,-1),blade(i,1),blade(i+1,1),blade(i+1,-1)],i?red[i<4?1:0]:steel[1],into,0,null,finishes.coated);
+    for(const side of [-1,1])beam(blade(i,side),blade(i+1,side),.042,steel,into);
+  }
+  beam(blade(6,-1),blade(6,1),.061,brushed,into);
+  // Hydraulic lift arms, curved blade with wings, tiller and a glazed safety cab.
+  for(const sign of [-1,1]) {
+    const at=(dx,dy,dz)=>[x+dx,y+dy,z+sign*dz];
+    beam(at(1.44,.96,.78),at(3.21,.51,1.65),.102,steel,into);
+    beam(at(1.78,.44,.84),at(3.2,.26,1.87),.086,graphite,into);
+    beam(at(3.38,.06,2.36),at(3.77,.06,3.19),.115,red,into);
+    beam(at(3.38,.74,2.36),at(3.77,.74,3.19),.093,steel,into);
+    face([at(3.38,.06,2.36),at(3.77,.06,3.19),at(3.77,.74,3.19),at(3.38,.74,2.36)],'#b42627',into,0,null,finishes.coated);
+    beam(cab(0,sign),cab(1,sign),.067,red,into);
+    beam(at(.55,1.29,1.3),at(.55,2.64,1.3),.05,graphite,into);
+    beam(at(2.08,2.21,1.29),at(2.15,2.28,1.71),.038,steel,into);
+    box(...at(2.03,2.07,1.71),.24,.39,.09,darkTrim,into);
+    box(...at(.1,2.85,.94),.24,.22,.21,['#ffe7a7','#f99f20','#b56b18'],into);
+    beam(at(-1.32,1.16,.94),at(-3.06,.54,1.68),.113,steel,into);
+    for(let i=0;i<7;i++){
+      const left=at(.24+i*.264,2.68,1.46);
+      box(...left,.193,.085,.064,brushed,into);
+    }
+    for(const dx of [-1.84,-1.03,-.22,.59,1.4]){
+      const hub=at(dx,.29,1.98);
+      for(let k=0;k<12;k++){
+        const edge=n=>[hub[0]+.31*Math.cos(n*Math.PI/6),hub[1]+.31*Math.sin(n*Math.PI/6),hub[2]];
+        face([hub,edge(k),edge(k+1)],'#495661',into);
+      }
+      box(hub[0]-.097,hub[1]-.097,hub[2]-.041,.194,.194,.082,brushed,into);
+    }
+    const p=(u,v)=>at(2.4,2.91+v,.78+u);
+    face([p(0,0),p(.21,0),p(.21,.17),p(0,.17)],'#ffedbc',into,4);
+  }
+  box(x-3.61,y-.11,z-2.76,.81,.62,5.52,red,into,finishes.coated);
+  for(let i=0;i<28;i++)box(x-3.84,y-.17,z-2.7+i*.195,.46,.34,.087,graphite,into);
+  for(let i=0;i<8;i++)box(x-2.2+i*.213,y+1.29,z-.94,.118,.053,1.88,darkTrim,into);
+  box(x+1.97,y+2.85,z-1.1,.42,.29,2.2,graphite,into);
   const grade=(baseSnowfield(x+3,z)-baseSnowfield(x-3,z))/6;
+  const adjusted=new Set();
   for(let i=start;i<into.length;i++) {
-    for(const p of into[i].list) p[1]+=(p[0]-x)*grade;
+    for(const p of into[i].list) if(!adjusted.has(p)){
+      p[1]+=(p[0]-x)*grade;adjusted.add(p);
+    }
   }
 }
 function movingCabin(side) {
@@ -5240,8 +5471,137 @@ function vikersundLandmarks() {
   viewingCanopy(129*hillScale,25*hillScale,-1,'#932c3d');
 }
 
+// Design studies of local stadium silhouettes, not surveyed hill profiles.
+// Roof, finish, canopy rise, span, location along the landing slope, observation decks.
+const architecture={
+  zakopane:['gable','#86432a',2.30,11.0,87,1],wisla:['gable','#b73940',1.45,10.6,84,2],
+  planica:['wing','#4c8a47',1.75,14.4,87,2],vikersund:['sail','#ab273d',1.28,12,95,2],
+  innsbruck:['wing','#a7bac7',.88,12.4,90,1],oberstdorf:['arch','#247793',1.38,11.3,96,2],
+  garmisch:['sail','#5785a1',2.3,13.8,84,1],bischofshofen:['gable','#874f34',1.28,12.8,97,1],
+  lillehammer:['gable','#9a372e',1.91,12.9,88,2],oslo:['sail','#9eb6c4',2.76,14.7,85,2],
+  ruka:['sail','#317699',1.25,10,89,1],titisee:['gable','#74402f',2.9,11.8,90,1],
+  engelberg:['gable','#bb3830',2.2,12.3,83,2],sapporo:['wing','#244465',1.17,10.1,102,2],
+  willingen:['arch','#2b607b',1.09,12.3,88,2],'lake-placid':['arch','#236794',1.8,13.6,93,2],
+  lahti:['wing','#326498',1.31,10,84,1],'lahti-duza':['wing','#326498',1.31,12,92,2],
+  sosnowa:['gable','#36735e',1.5,10,85,1],graniowa:['arch','#3c5a77',1.65,11,90,1],
+  srebrna:['sail','#94baca',1.42,13.4,94,2],
+  'career-small':['gable','#925735',1.56,9.7,79,1],'career-medium':['gable','#954d36',1.93,10.6,85,1],
+  'career-iron':['gable','#a34937',1.25,10,88,1],'career-fis-szczyrk':['gable','#a34937',1.5,11.3,89,1],
+  'career-stams':['gable','#845437',1.71,10.8,94,1],'career-falun':['arch','#a03930',.83,10.9,82,1],
+  'career-falun-large':['arch','#a03930',1.14,12.1,85,2],'career-villach':['gable','#914735',1.28,10,81,1],
+  'career-frenstat':['arch','#3c5a79',.8,10.2,90,1],'career-einsiedeln':['sail','#ad353b',.93,11.2,85,1],
+  'career-kranj':['wing','#4c8a47',1.28,10.8,93,1],'career-hinterzarten':['gable','#664b3b',2.45,11.2,88,1],
+  'career-rasnov':['arch','#3f6b9b',1.24,10.46,92,1],'career-kandersteg':['gable','#7a4331',2.18,11.43,91,1],
+  'career-notodden':['gable','#834033',1.29,10.9,85,1],'career-klingenthal-large':['sail','#166683',2,14,92,2],
+  'career-zhangjiakou':['wing','#b64343',1.83,15.2,96,2],'career-brotterode':['gable','#674739',1.75,10,89,1],
+  'career-iron-mountain':['arch','#464e68',1.65,11.3,96,2],
+  'career-predazzo-nh':['sail','#6d963e',1.25,11.6,87,1],'career-predazzo-lh':['sail','#6d963e',1.55,13.5,89,2]
+};
+function stadiumRoof(hill,x,y,z) {
+  const [kind,paint,rise,span,,tiers]=architecture[hill.id]??['arch','#34596a',.78,10.1,89,1];
+  const wood=kind==='gable',trim=wood?['#b78967','#815439','#623c28']:brushed;
+  const finish=wood?finishes.oak:finishes.coated;
+  const profile=t=>kind==='gable'?1-Math.abs(t):kind==='wing'?t*t:
+    kind==='arch'?1-t*t:.5+.5*Math.sin(t*1.72);
+  const at=(t,d,h)=>[x+span*t/2,y+3.07+rise*profile(t)+h,z+d];
+  for(let i=0;i<16;i++){
+    const a=i/8-1,b=a+.125;
+    face([at(a,-2.61,.14),at(b,-2.61,.14),at(b,2.52,.14),at(a,2.52,.14)],'#e4f3fc',worldFaces,1);
+    face([at(a,-2.61,0),at(b,-2.61,0),at(b,2.52,0),at(a,2.52,0)],trim[1],worldFaces,0,null,finish);
+    for(const d of [-2.61,2.52]){
+      face([at(a,d,-.13),at(b,d,-.13),at(b,d,.14),at(a,d,.14)],paint,worldFaces,0,null,finish);
+      if(i%2===0&&rise*profile(a)>.14)beam([x+a*span/2,y+3,z+d*.78],at(a,d*.78,0),.059,trim,worldFaces,finish);
+      const low=t=>[x+t*span/2,y+2.99,z+d*.78];
+      face([low(a),low(b),at(b,d*.78,0),at(a,d*.78,0)],wood?'#74452f':'#386178',worldFaces,0,null,wood?finishes.oak:finishes.glass);
+    }
+    if(i%2===0)beam(at(a,-2.68,-.08),at(a,2.57,-.08),.068,trim,worldFaces,finish);
+  }
+  for(const side of [-1,1]){
+    face([at(side,-2.61,0),at(side,2.52,0),at(side,2.52,.14),at(side,-2.61,.14)],paint,worldFaces);
+    if(profile(side)>.05)face([at(side,-2.04,0),at(side,1.98,0),[x+side*span/2,y+3,z+1.98],
+      [x+side*span/2,y+3,z-2.04]],trim[1],worldFaces,0,null,finish);
+    beam([x+side*4,y+.2,z-1.6],[x+side*4,y+3,z-1.95],.106,trim,worldFaces,finish);
+  }
+  if(tiers===2) {
+    box(x-3.48,y-2.64,z-1.77,6.96,.28,3.54,graphite,worldFaces,finishes.coated);
+    box(x-3.2,y-2.36,z-1.58,6.4,2.04,3.16,liftGlass,worldFaces,finishes.glass);
+    for(let i=-3;i<=3;i++)box(x+i-.053,y-2.36,z-1.66,.106,2.08,.12,trim,worldFaces,finish);
+  }
+  const front=z-1.98;
+  face([[x-4.3,y+.08,front],[x+4.3,y+.08,front],[x+4.3,y+.21,front],[x-4.3,y+.21,front]],paint,worldFaces);
+  // Individual timing and communications mast above the main console.
+  const mast=at(.62,1.28,.1);
+  beam(mast,[mast[0],mast[1]+3.12,mast[2]],.036,steel,worldFaces);
+  for(const h of [1.32,1.76,2.2])box(mast[0]-.36,mast[1]+h,mast[2]-.03,.72,.041,.06,steel,worldFaces);
+  box(mast[0]-.06,mast[1]+3.06,mast[2]-.06,.12,.17,.12,red,worldFaces);
+}
+function regionalInrun(hill){
+  const id=hill.id;
+  const design=architecture[id];if(!design)return;
+  // Inclined steel ribs wrap the jump in Oslo and taper off at the lip in Garmisch.
+  if(id==='oslo'||id==='garmisch'){
+    if(id==='oslo'){
+      const ring=Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12)*7.5,Math.sin(i*Math.PI/12)*6.12]);
+      const top=ramp(-109.3*hillScale)+3.6*hillHeight;
+      venueLoft(-104*hillScale,top,0,ring,[[.25,.84,brushed],[.71,1,brushed],[2.36,1,liftGlass],[2.62,1.04,brushed]],
+        [finishes.steel,finishes.glass,finishes.steel]);
+      for(const [u,v] of ring)box(-104*hillScale+u-.047,top+.71,v-.047,.094,1.65,.094,steel,worldFaces);
+    }
+    const oslo=id==='oslo';
+    for(const side of [-1,1]) {
+      const rail=(i,bottom)=>{
+        const t=i/28,x=(-109+95*t)*hillScale;
+        const h=(oslo?7:4)*(1-t)**2+.75,depth=(oslo?9:5)*Math.sin(t*Math.PI)+2;
+        return [x,ramp(x)+(bottom?-depth:h)*hillHeight,side*(3.28+(oslo?3.14:1.88)*(1-t)**2)*hillWidth];
+      };
+      for(let i=0;i<28;i++){
+        const a=rail(i,false),b=rail(i+1,false),c=rail(i+1,true),d=rail(i,true);
+        beam(a,b,.12,brushed,worldFaces);beam(c,d,.17,brushed,worldFaces);
+        beam(i%2?a:b,i%2?c:d,.107,brushed,worldFaces);
+        if(oslo)face([a,b,c,d],'#98b5c9',worldFaces,8);
+        if(i%4===0)beam(d,[d[0],snowfield(d[0],d[2])-.27,d[2]],.18,steel,worldFaces);
+      }
+    }
+  }
+  if(['lillehammer','lake-placid','sapporo','ruka','lahti','lahti-duza','oberstdorf'].includes(id)){
+    const h=hillHeight,cross=hillWidth;
+    const size=id==='lahti'?1.09:id==='lahti-duza'?.8:id==='ruka'?.57:.73;
+    const offsets=id.startsWith('lahti')||id==='oberstdorf'?[size,.46]:[size];
+    offsets.forEach((f,i)=>{
+      const z=-(51+i*25)*cross;
+      const profile=(q,side)=>{
+        const x=(q*f-10*i)*hillScale;
+        const level=snowfield(x,z)+.24+Math.max(0,1-q/100)**2*.54*h;
+        return [x,q<0?Math.max(level,(baseRamp(q)*f+3)*h):level,z+side*(q<0?2.36:2.36+q*.079)*cross];
+      };
+      for(let q=-96;q<132;q+=4){
+        face([profile(q,-1),profile(q,1),profile(q+4,1),profile(q+4,-1)],'#dfedf8',worldFaces,1);
+        for(const side of [-1,1]){
+          const a=profile(q,side),b=profile(q+4,side);
+          face([a,b,[b[0],b[1]+.5,b[2]],[a[0],a[1]+.5,a[2]]],design[1],worldFaces);
+          if(q<0&&q%12===0)beam(a,[a[0],snowfield(a[0],a[2])-.42,a[2]],.31,steel,worldFaces);
+        }
+      }
+      const [x,y]=profile(-96,0);
+      box(x-3,snowfield(x,z)-1,z-1.7,3.55,y-snowfield(x,z)+2,3.4,towerConcrete,worldFaces);
+      box(x-4.1,y,z-3.23,5.55,3.41,6.46,liftGlass,worldFaces,finishes.glass);
+      box(x-4.5,y+3.41,z-3.65,6.43,.57,7.3,brushed,worldFaces);
+    });
+  }
+}
+function broadcastCrew() {
+  for(const [role,ref,side] of [['tv',64,1],['press',108,-1],['tv',131,1],['staff',151,-1],
+    ['press',167,1],['tv',187,-1],['press',199,-1],['staff',216,1],['staff',218,1],['press',228,-1]]){
+    const x=ref*hillScale,z=side*(landingWidth(x)+1.16*hillWidth);
+    const y=terrain(x)+(role==='tv'?.46:role==='press'?.14:0),floor=snowfield(x,z)-.29;
+    const depth=Math.min(1.46,1.69*hillWidth);
+    box(x-.71,floor,z-depth/2,1.42,y-floor,depth,graphite,worldFaces);
+    box(x-.74,y-.055,z-depth/2,1.48,.055,depth,brushed,worldFaces,finishes.rubber);
+    worldFaces.at(-1).crew={origin:[x,y,z],yaw:(side===1?-Math.PI:0)-(side===1?-.30:.30),role};
+  }
+}
 function judgePavilion(hill) {
-  const x=89*hillScale,z=landingWidth(x)+10*hillWidth;
+  const x=(architecture[hill.id]?.[4]??89)*hillScale,z=landingWidth(x)+10*hillWidth;
   const y=terrain(x)+7.2*hillWidth,base=snowfield(x,z)-.45;
   const accent=hill.id==='vikersund'?red:beamPaint;
   const block=(dx,h,dz,w,H,d,palette,finish=finishes.coated)=>
@@ -5274,7 +5634,7 @@ function judgePavilion(hill) {
     block(u-.035,.05,-1.62,.07,2.75,3.32,graphite);
   }
   block(-4.61,2.72,-2.14,9.22,.31,4.39,accent);
-  block(-4.65,3.03,-2.18,9.3,.14,4.47,terrace,finishes.cast);
+  stadiumRoof(hill,x,y,z);
   for(let row=0;row<8;row++)block(-1.41,-.8-row*.3,-1.16,2.82,.044,.08,graphite);
 }
 function stadiumDisplay() {
@@ -5354,6 +5714,7 @@ function buildVenueLandmarks(id) {
   }
 }
 function prepareHill(hill) {
+  snowRuns.length=0;
   activeHill=hill;
   hillScale=hill.hs/140;
   hillHeight=hillScale*(1+clamp((hill.k/hill.hs-125/140)*.16,-.025,.025));
@@ -5387,7 +5748,9 @@ function prepareHill(hill) {
     normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))}));
   worldLamps=lampPositions.map(l=>({source:warp(l.source),target:warp(l.target)}));
   buildVenueLandmarks(hill.id);
+  regionalInrun(hill);
   judgePavilion(hill);
+  broadcastCrew();
   stadiumDisplay();
   const marks=new Set([hill.k,hill.hs]);
   const gap=hill.hs<=70?5:10;
@@ -5970,6 +6333,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     head:[pose.head[0],pose.head[1],pose.head[2]+lean*.094],angle:Math.atan(slope(ramp,actor.x))};
 }
 function podiumEquipment(actor,grip,draw,geometry,world,textured) {
+  medal(draw,actor.rank,actor.tick);
   const sections=equipmentSections(actor.appearance.skiModel);
   const tail=sections[0].x;
   for(const offset of [-.062,.062]) {
@@ -6376,6 +6740,17 @@ function cameraInMotion() {
 function gateCameraBlend(actor) {
   return 1-smooth(0,1.22,actor.tick);
 }
+function tvCamera(actor,shot) {
+  if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie');
+  const {x,y,z}=actor;
+  const side=shot==='Profil',start=shot==='Najazd';
+  const zoom=side?1.18:.91;
+  const eyeX=x+(start?7.4:side?1.8:Math.min(7.7,runoutEnd-x-1.6));
+  const eyeZ=z+(start?-1.38:side?-Math.min(13,landingWidth(x)*.78):-5.6);
+  const eyeY=start?Math.max(ramp(eyeX)+1.23,y-.98):Math.max(terrain(eyeX)+1.38,y+(side?1.2:1.75));
+  return {plannedEye:[eyeX,eyeY,eyeZ],plannedAim:[x+(side?.62:.08),y+(start?.63:side?.23:.89),z],
+    focal:Math.min(zoom,Math.max(.43,width/height*(side?1.12:.9)))};
+}
 function recordReplayView(actor,landing) {
   const {x,y,z}=actor;
   const plannedEye=landing?[x+5.35,y+2.35,z-6.2]:[x+.65,y+2.2,z-8.4];
@@ -6399,10 +6774,11 @@ function viewGoal(actor=s,settings=cameraSettings) {
   if(actor.ceremony) {
     const {x,y,z,prop}=resultsVenue();
     const center=x+3.2*prop;
+    const hoist=actor.podiumDetail?smooth(4.44,5.91,actor.tick):0;
     const detail=actor.podiumDetail?smooth(2.25,3.04,actor.tick)*(1-smooth(4.25,5.28,actor.tick)):0;
-    return {plannedEye:[center-.13*prop*detail,y+mix(1.76,1.95,detail),z+4.05*prop],
-      plannedAim:[center-.13*prop*detail,y+mix(1.37,1.59,detail),z+7.12*prop],
-      focal:mix(Math.min(.64,.78*width/height),Math.min(.98,1.50*width/height),detail)};
+    return {plannedEye:[center-.13*prop*detail,y+mix(1.76,1.95,detail)+.68*hoist,z+(4.05-.46*hoist)*prop],
+      plannedAim:[center-.13*prop*detail,y+mix(1.37,1.59,detail)+1.02*hoist*prop,z+7.12*prop],
+      focal:mix(Math.min(.64,.78*width/height),Math.min(.98,1.50*width/height),detail)*(1-.24*hoist)};
   }
   const {height:offset,angle,view,zoom}=settings;
   const subject=[actor.x,actor.y+.88,actor.z||0];
@@ -6717,7 +7093,7 @@ function render(elapsed,blend=1,visualTime=0) {
     skiPitch:s.skiPitch===undefined?undefined:mix(s.previous.skiPitch??s.takeoffAngle,s.skiPitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s));
   const panorama=menuPanorama();
-  const recordReplay=!!replay?.clips;
+  const recordReplay=!!(replay?.clips||replay?.directed);
   const view=panorama?2:cameraSettings.view;
   const reset=s.camReset||cameraReset||!lastCameraActor;
   if(framing.view!==view) cameraSettling=.85;
@@ -6731,7 +7107,7 @@ function render(elapsed,blend=1,visualTime=0) {
   framing.frameY=mix(framing.frameY,cameraSettings.frameY,animation);
   const preview=panorama?{view,zoom:100,height:0,angle:-22*smooth(.2,1.15,panoramaRemaining)}:null;
   panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
-  const {plannedEye,plannedAim,focal:scale}=recordReplay?recordReplayView(actor,replay.landingShot):
+  const {plannedEye,plannedAim,focal:scale}=replay?.directed?tvCamera(actor,replay.shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   const fireworks=actor.nightCelebration&&!replay&&!ceremony&&!panorama&&!cpuShow&&!onlineLive&&
     conditions.day==='night'?actor.tick-actor.outStart:-1;
@@ -6801,10 +7177,13 @@ function render(elapsed,blend=1,visualTime=0) {
     if(otherRig) podium.push({rig:otherRig,appearance:other.appearance});
   });
   else if(!cpuShow) drawSkiTraces(afterJump&&!replay?s:actor,model);
+  if(ceremony)awardConfetti(model);
   drawLift(visualTime,model);
   visibleLeadFaces.length=0;
   if(afterJump&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces);
+  const awardFlags=ceremony?{...resultsVenue(),time:ceremony.still?0:ceremony.time,
+    codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
   buildStartBench(gate);
   const overlays=[recordFaces,visibleLeadFaces,startBench,eye[0]>benchX-1.81&&actor.x<benchX+26?startBackdrop:emptyOverlay,
@@ -6822,7 +7201,7 @@ function render(elapsed,blend=1,visualTime=0) {
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
-    try {gpu.frame(viewFrame,model,actor,rig,cameraSettings,weather,visualTime,{view,screen,fireworks,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
+    try {gpu.frame(viewFrame,model,actor,rig,cameraSettings,weather,visualTime,{view,screen,awardFlags,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
     catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();
@@ -7244,7 +7623,17 @@ $('show-venue').addEventListener('click',()=>useCamera(6));
 $('replay-close').addEventListener('click',closeReplay);
 $('replay-toggle').addEventListener('click',toggleReplay);
 $('replay-seek').addEventListener('input',e=>seekReplay(Number(e.target.value)));
-$('replay-rate').addEventListener('change',e=>{if(replay) replay.rate=Number(e.target.value);});
+$('tv-cut').addEventListener('click',()=>{
+  if(!replay?.tvAvailable)return;
+  replay.directed=!replay.directed;
+  replay.manualRate=false;
+  replay.rate=1;
+  $('replay-rate').value='1';
+  updateReplay();
+});
+$('replay-rate').addEventListener('change',e=>{
+  if(replay){replay.rate=Number(e.target.value);replay.manualRate=true;}
+});
 $('replay-takeoff').addEventListener('click',()=>seekReplayMoment(false));
 $('replay-landing').addEventListener('click',()=>seekReplayMoment(true));
 $('replay-error').addEventListener('click',()=>{
@@ -7393,7 +7782,7 @@ function controlsPanel() {
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
     if(key==='sound') {
       if(controls.sound) enableFlightAudio();
-      else stopRecordMusic();
+      else {stopRecordMusic();stopPodiumMusic();}
     }
     refreshMenu();
   });
@@ -7884,7 +8273,7 @@ function setFrameFrozen(frozen) {
   endCameraDrag();
   if(frozen) {
     updateFlightAudio(s,false);
-    stopRecordMusic();
+    stopRecordMusic();stopPodiumMusic();
     return;
   }
   last=0;
@@ -7946,8 +8335,8 @@ function frame(time) {
   let sceneTime=null;
   last=time;
   const replayMoving=replay?.playing&&!$('panel').open;
-  const ceremonyMoving=ceremony&&!ceremony.still&&ceremony.time<5.95&&!$('panel').open;
-  if(ceremonyMoving) ceremony.time=Math.min(5.95,ceremony.time+elapsed);
+  const ceremonyMoving=ceremony&&!ceremony.still&&ceremony.time<7.6&&!$('panel').open;
+  if(ceremonyMoving) ceremony.time=Math.min(7.6,ceremony.time+elapsed);
   const exitMoving=!replay&&!cpuShow&&!ceremony&&afterJump&&afterJump.time<afterJump.duration;
   if(exitMoving) afterJump.time=Math.min(afterJump.duration,afterJump.time+elapsed);
   if(cpuShow) {
@@ -7966,7 +8355,7 @@ function frame(time) {
     accumulator=0;
   } else if(replay) {
     if(replayMoving) {
-      replay.time=Math.min(replay.duration,replay.time+elapsed*replay.rate);
+      replay.time=Math.min(replay.duration,replay.time+elapsed*replay.rate*(replay.directed&&!replay.manualRate?tvRate(replay.time):1));
       if(replay.clips&&replay.time>=replay.duration) closeReplay();
       else {
         if(replay.time>=replay.duration) replay.playing=false;
@@ -8004,7 +8393,7 @@ function frame(time) {
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
   }
-  const shownActor=onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||s);
+  const shownActor=ceremony?podiumActor(ceremony.medallists[0],0):onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||s);
   if(cpuShow||onlineLive) showSpeed(shownActor);
   updateWind(shownActor);
   updateFlightAudio(shownActor,(!$('panel').open&&!document.hidden)&&(!replay||replayMoving));
