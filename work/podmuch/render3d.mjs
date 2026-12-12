@@ -145,7 +145,8 @@ function finishMaterial(material,outfit) {
     material.clearcoat=.92;
     material.clearcoatRoughness=.085;
     material.iridescence=.28;
-    material.iridescenceThicknessRange=[220,310];
+    material.iridescenceThicknessMinimum=220;
+    material.iridescenceThicknessMaximum=310;
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
@@ -709,7 +710,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     particles.setLamps(nextLamps);
   }
   setWorld(faces,lamps);
-  const dynamic=writer(24576,true);
+  const dynamic=writer(24576,true),boardKit=writer(8192,true);
   const kit=new Mesh(dynamic.geometry,equipmentMaterial(skiPrint,tiles.sample));
   kit.castShadow=true;kit.receiveShadow=true;kit.frustumCulled=false;
   scene.add(kit);
@@ -828,7 +829,23 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     crew.update(actor,camera,currentQuality);
     flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
-    video.update(camera,actor,hill,time,currentQuality);
+    // The second pass gets its own dynamic ski buffer. Restore the main rig before shadows/post.
+    video.update(camera,actor,hill,time,currentQuality,(feed,subject)=>{
+      if(!subject)return renderer.render(scene,feed);
+      const replay=hill.screen.build(subject,hill.athlete);
+      const visible=athlete.model.visible;
+      try {
+        boardKit.write(replay.faces);
+        kit.geometry=boardKit.geometry;
+        athlete.model.visible=true;
+        athlete.update(replay.rig,hill.athlete);
+        renderer.render(scene,feed);
+      } finally {
+        kit.geometry=dynamic.geometry;
+        athlete.model.visible=visible;
+        if(rig?.joints)athlete.update(rig,hill.athlete);
+      }
+    });
     // Include inactive spray and hidden meshes while the athlete is still on the gate.
     const profile=currentQuality*2+Number(skyConditions.darkness>0);
     if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
@@ -875,6 +892,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     skiPrint?.dispose();
     mountainMap?.dispose();
     for(const material of materials) material.dispose();
+    boardKit.geometry.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();
   }};

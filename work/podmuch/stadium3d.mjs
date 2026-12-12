@@ -89,11 +89,11 @@ export function makeVideoBoard(scene,renderer) {
   const lower=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:label,toneMapped:false}));
   panel.rotation.y=lower.rotation.y=-Math.PI/2;
   scene.add(panel,lower);
-  let previous='',last=-Infinity;
+  let previous='',last=-Infinity,source=null,first=0;
   const offset=new Vector3();
   return {
-    update(camera,actor,hill,time,quality){
-      const {x,y,width,name,result}=hill.screen;
+    update(camera,actor,hill,time,quality,draw){
+      const {x,y,width,name,result,clip}=hill.screen;
       const height=width*9/16;
       panel.position.set(x,y,0);
       lower.position.set(x-.04,y-height*.4,0);
@@ -104,28 +104,43 @@ export function makeVideoBoard(scene,renderer) {
       panel.visible=lower.visible=false;
       if(camera.position.x>=x||depth<0||depth>width*16||
         Math.abs(offset.x)>halfHeight*camera.aspect+width||Math.abs(offset.y)>halfHeight+height)return;
-      const current=name+'|'+result;
+      if(source!==clip?.source||clip?.age<first){
+        source=clip?.source;first=clip?.age??0;last=-Infinity;
+      }
+      const current=(clip?'R':'L')+name+'|'+result;
       if(current!==previous) {
         ctx.fillStyle='#063c48';ctx.fillRect(0,0,1024,120);
         ctx.fillStyle='#19d5b1';ctx.fillRect(0,0,12,120);
-        ctx.font='bold 56px sans-serif';ctx.textAlign='left';ctx.fillStyle='#fff';
-        ctx.fillText(name,34,81,510);
+        ctx.textAlign='left';
+        if(clip){
+          ctx.fillStyle='#be2440';ctx.fillRect(22,21,206,78);
+          ctx.font='bold 32px sans-serif';ctx.fillStyle='#fff';ctx.fillText('POWTÓRKA',32,72,187);
+        }
+        ctx.font='bold 56px sans-serif';ctx.fillStyle='#fff';
+        ctx.fillText(name,clip?248:34,81,clip?306:510);
         ctx.textAlign='right';ctx.fillStyle='#92f8db';ctx.fillText(result,997,81,416);
         label.needsUpdate=true;
       }
-      if(time<last||time-last>1/[6,10,15][quality]||current!==previous) {
-        feed.position.set(actor.x+3.45,actor.y+1.85,actor.z-4.9);
-        feed.lookAt(actor.x,actor.y+.87,actor.z);
+      const clock=clip?clip.age-first:time;
+      const fps=(clip?[12,18,24]:[6,10,15])[quality];
+      if(clock<last||clock-last>=1/fps-1e-5||current!==previous) {
+        const subject=clip?clip.sample(clock):actor;
+        const {x:ax,y:ay,z:az}=subject;
+        // Ease the framing into touchdown without a camera jump at the state change.
+        const approach=Math.min(1,Math.max(0,1-(actor.outStart-subject.tick)/.52));
+        const height=clip ? .34+.44*approach*approach*(3-2*approach) : actor.state==='flight'?.34:.78;
+        feed.position.set(ax+(clip?1.65:3.45),ay+(clip?1.55:1.85),az-(clip?5.7:4.9));
+        feed.lookAt(ax+.20,ay+height,az);
         const oldTarget=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
         try {
           renderer.shadowMap.needsUpdate=false;
           renderer.setRenderTarget(target);
-          renderer.render(scene,feed);
+          draw(feed,clip?subject:null);
         } finally {
           renderer.setRenderTarget(oldTarget);
           renderer.shadowMap.needsUpdate=shadow;
         }
-        last=time;
+        last=clock;
       }
       previous=current;
       panel.visible=lower.visible=true;

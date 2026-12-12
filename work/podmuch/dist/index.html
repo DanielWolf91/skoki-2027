@@ -1802,7 +1802,7 @@ function archiveOpponent(row) {
 function finish() {
   archiveTracks(s);
   const training=onlineJump?onlineJump.round===0:competition?competition.stage==='trial':true;
-  const canWalk=s.state==='outrun'&&(training||s.landing!=='Upadek');
+  const canWalk=s.state==='outrun';
   s.state='result';
   broadcastMode('result');
   const {marks,points}=judgeJump(s);
@@ -1870,124 +1870,170 @@ function finish() {
     afterJump=exitSequence(s,Boolean(leader),training);
   }
 }
-const exitWalkingSpeed=1.68;
+const walkCycleDistance=1.24,stepSeconds=60/110;
+const releaseTimes=[.78,1.67],walkStart=2.94;
+const turnDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+const between=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
+// A walk is a schedule of world-space foot contacts. Only the swinging boot can move.
 function exitSequence(actor,leader,trainingPodium=false) {
   const venue=resultsVenue(),{x,y,z,prop}=venue;
   const path=[[actor.x,actor.y,actor.z]];
-  if(trainingPodium&&actor.landing==='Upadek') {
-    // Follow the snow surface from the fall to the exit lane.
-    for(let next=actor.x+3;next<x+.52*prop;next+=3) {
-      path.push([next,terrain(next),actor.z]);
-    }
-  }
-  path.push(
-    [x+.52*prop,y,z-3.8*prop],
-    [x,y,z+.20],
-    [x,y-.09,z+3.48*prop]
-  );
-  if(trainingPodium) {
-    const podium=leaderPodium(venue);
-    path.push([podium.x,podium.y,podium.z-1.6*prop],
-      [podium.x,podium.y+.45*prop,podium.z-.87*prop]);
-  } else if(leader) {
-    path.push([x+3.2*prop,y-.13,z+6.12*prop],[x+3.2*prop,y-.13+.21*prop,z+6.40*prop],
-      [x+3.2*prop,y-.13+.52*prop,z+7.12*prop]);
+  const recovery=actor.landing==='Upadek'?1.36:0;
+  if(recovery)for(let next=actor.x+3;next<x+.52*prop;next+=3)path.push([next,terrain(next),actor.z]);
+  path.push([x+.48*prop,y,z-4.1*prop],[x,y,z-.98*prop],[x,y-.025,z+.98*prop],
+    [x,y-.09,z+2.35*prop]);
+  const stairs=[];
+  if(leader){
+    const podium=trainingPodium?leaderPodium(venue):{x:x+3.2*prop,y:y-.13,z:z+8.1*prop};
+    const end=trainingPodium?-.87:-1.01;
+    path.push([podium.x,podium.y,podium.z+(end-1.09)*prop]);
+    if(trainingPodium)path.splice(-1,0,[x-2.6*prop,y-.11,z+2.83*prop]);
+    stairs.push([podium.x,podium.y+.21*prop,podium.z+(trainingPodium?-1.57:-1.82)*prop],
+      [podium.x,podium.y+(trainingPodium?.45:.52)*prop,podium.z+end*prop]);
   } else {
-    const behindX=205*hillScale,behindZ=crossWidth(baseLandingWidth(190)+2.9+11.9)+2.2*prop;
-    path.push([x,snowfield(x,behindZ),behindZ],[behindX,snowfield(behindX,behindZ),behindZ]);
+    const behindZ=crossWidth(baseLandingWidth(190)+2.9+11.9)+2.2*prop;
+    path.push([x,snowfield(x,behindZ),behindZ],[205*hillScale,snowfield(x,behindZ),behindZ]);
   }
   let length=0;
-  const ends=path.slice(1).map((point,i)=>length+=Math.hypot(point[0]-path[i][0],point[2]-path[i][2]));
-  return {time:0,length,path,ends,leader,trainingPodium,
-    duration:2.45+length/exitWalkingSpeed+1.12,footprints:[],nextFootstep:0};
+  const ends=path.slice(1).map((p,i)=>length+=Math.hypot(p[0]-path[i][0],p[2]-path[i][2]));
+  const seq={time:0,path,ends,length,leader,trainingPodium,recovery,gate:resultsGate(venue),
+    footprints:[],nextFootstep:1,steps:[]};
+  const add=(point,heading,interval,stage='walk')=>{
+    const i=seq.steps.length,previous=seq.steps.at(-1),side=i%2?-1:1;
+    const spread=i===0?.139:stage==='turn'?.115:.126;
+    const position=[point[0]-Math.sin(heading)*side*spread,point[1],point[2]+Math.cos(heading)*side*spread];
+    seq.steps.push({point,heading,position,stage,side,time:(previous?.time??0)+interval});
+  };
+  add(path[0],actor.yaw,0);
+  const initial=exitStepPosition(seq,0).heading;
+  const swivel=turnDelta(actor.yaw,initial);
+  const pivots=Math.ceil(Math.abs(swivel)/.76);
+  for(let i=1;i<=pivots;i++)add(path[0],actor.yaw+swivel*i/pivots,.39,'turn');
+  for(let d=0;d<length-.001;) {
+    const {centre,heading}=exitStepPosition(seq,d);
+    const bend=Math.abs(turnDelta(heading,exitStepPosition(seq,d+.65).heading));
+    const narrow=Math.abs(centre[2]-seq.gate.z)<1.65;
+    let stride=mix(.62,.365,Math.max(narrow?.84:0,smooth(.06,.68,bend),1-smooth(0,.64,d)));
+    if(length-d>stride&&length-d<stride*1.65)stride=(length-d)*.5;
+    d=Math.min(length,d+stride);
+    const next=exitStepPosition(seq,d);
+    add(next.centre,next.heading,stepSeconds+.038*Math.min(1,bend));
+  }
+  if(leader){
+    const approach=seq.steps.at(-1);
+    const swing=turnDelta(approach.heading,Math.PI/2);
+    const count=Math.ceil(Math.abs(swing)/.72);
+    for(let i=1;i<=count;i++)add(approach.point,approach.heading+swing*i/count,.37,'turn');
+    add(approach.point,Math.PI/2,.32,'turn');
+    for(const step of stairs){
+      add(step,Math.PI/2,.60,'step');
+      add(step,Math.PI/2,.45,'join');
+    }
+    for(let i=1;i<=5;i++)add(stairs[1],Math.PI/2-i*Math.PI/5,.34,'turn');
+    add(stairs[1],-Math.PI/2,.32,'turn');
+  } else add(seq.steps.at(-1).point,seq.steps.at(-1).heading,.46,'join');
+  seq.duration=recovery+walkStart+seq.steps.at(-1).time+.63;
+  return seq;
 }
-function exitPosition(sequence,distance) {
-  const at=clamp(distance,0,sequence.length);
-  const i=sequence.ends.findIndex(end=>end>=at);
-  const from=sequence.path[i],to=sequence.path[i+1],begin=sequence.ends[i-1]||0;
-  const ratio=(at-begin)/(sequence.ends[i]-begin||1);
-  return from.map((value,axis)=>mix(value,to[axis],ratio));
+function exitPosition(seq,distance) {
+  const at=clamp(distance,0,seq.length);
+  const i=seq.ends.findIndex(end=>end>=at);
+  const begin=seq.ends[i-1]||0;
+  return between(seq.path[i],seq.path[i+1],(at-begin)/(seq.ends[i]-begin||1));
 }
-const walkCycleDistance=1.47;
-const walkStance=.53;
-// Motion cues from the supplied Mixamo walk, adapted to ski boots and the game's own rig.
+function exitStepPosition(seq,distance) {
+  const centre=exitPosition(seq,distance);
+  const trail=exitPosition(seq,distance-.49),ahead=exitPosition(seq,distance+.49);
+  const corner=.77*smooth(.06,.65,distance)*(1-smooth(seq.length-.72,seq.length,distance));
+  for(const i of [0,2])centre[i]=mix(centre[i],(trail[i]+ahead[i])*.5,corner);
+  return {centre,heading:Math.atan2(ahead[2]-trail[2],ahead[0]-trail[0])};
+}
+// Periodic samples from Standard Walk, interpolated with continuous velocity at heel strike.
 const walkBody=[
   [.002,-.018,.012,.09],[.020,-.002,.023,.05],[.019,.019,.024,-.03],[.017,-.004,.023,-.07],
   [-.005,-.017,.003,-.10],[-.019,-.001,-.008,-.05],[-.021,.017,-.011,.01],[-.016,-.004,-.002,.04]
 ];
-const walkPitch=[.13,.02,0,0,-.045,-.21,-.37,-.28,-.04,.26,.13];
-const walkLift=[0,.072,.077,.04,.064,0];
-function exitStepPosition(sequence,distance) {
-  const centre=exitPosition(sequence,distance);
-  const trail=exitPosition(sequence,distance-.39),ahead=exitPosition(sequence,distance+.45);
-  const corner=.72*smooth(.10,.78,distance)*(1-smooth(sequence.length-.88,sequence.length,distance));
-  for(const i of [0,2]) centre[i]=mix(centre[i],(trail[i]+ahead[i])*.5,corner);
-  const heading=Math.atan2(ahead[2]-trail[2],ahead[0]-trail[0]);
-  return {centre,heading,trail};
-}
-function walkContact(sequence,distance,side) {
-  const {centre,heading}=exitStepPosition(sequence,distance+.34);
-  const lateral=side*.137;
-  return {position:[centre[0]-Math.sin(heading)*lateral,centre[1],centre[2]+Math.cos(heading)*lateral],
-    heading:heading+side*.065};
+function walkSample(phase,amount) {
+  const at=(phase%1)*walkBody.length,i=Math.floor(at),u=at-i;
+  return walkBody[i].map((b,j)=>{
+    const a=walkBody[(i+7)%8][j],c=walkBody[(i+1)%8][j],d=walkBody[(i+2)%8][j];
+    return amount*(b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a))));
+  });
 }
 function walkFoot(actor,side) {
-  const cycle=actor.gait/walkCycleDistance+(side<0?.5:0);
-  const phase=cycle-Math.floor(cycle);
-  const strike=actor.gait-phase*walkCycleDistance;
-  const from=walkContact(actor.walkPath,strike,side);
-  const to=walkContact(actor.walkPath,strike+walkCycleDistance,side);
-  const swing=clamp((phase-walkStance)/(1-walkStance),0,1);
-  const travel=smooth(0,1,swing);
-  const turn=Math.atan2(Math.sin(to.heading-from.heading),Math.cos(to.heading-from.heading));
-  const relativeYaw=from.heading+turn*travel-actor.yaw;
-  const [x,y,z]=from.position.map((value,i)=>mix(value,to.position[i],travel));
+  const {steps}=actor.walkPath;
+  const half=actor.gait*2/walkCycleDistance;
+  const n=Math.floor(half+1e-8),i=n-(steps[n].side===side?0:1);
+  const first=steps[0];
+  const from=i>=0?steps[i]:{position:subtract(first.point,subtract(first.position,first.point)),heading:first.heading};
+  const to=steps[i+2]??from;
+  const phase=(half-i)*.5;
+  const swing=clamp((phase-.54)/.46,0,1);
+  const rise=Math.max(0,to.position[1]-from.position[1]);
+  const travel=smooth(rise>.10?.23:0,1,swing);
+  const heading=from.heading+turnDelta(from.heading,to.heading)*travel;
+  const [x,,z]=between(from.position,to.position,travel);
+  const y=mix(from.position[1],to.position[1],smooth(0,rise>.10?.60:1,swing));
   const dx=x-actor.x,dz=z-actor.z,cy=Math.cos(actor.yaw),sy=Math.sin(actor.yaw);
-  const point=[dx*cy+dz*sy,y-actor.y,-dx*sy+dz*cy];
-  const pitchFrame=phase*(walkPitch.length-1),pitchIndex=Math.floor(pitchFrame);
-  const pitch=mix(walkPitch[pitchIndex],walkPitch[pitchIndex+1],pitchFrame-pitchIndex);
-  const liftFrame=swing*(walkLift.length-1),liftIndex=Math.min(walkLift.length-2,Math.floor(liftFrame));
-  const lift=mix(walkLift[liftIndex],walkLift[liftIndex+1],liftFrame-liftIndex);
-  const cp=Math.cos(pitch),sp=Math.sin(pitch),cx=Math.cos(relativeYaw),sz=Math.sin(relativeYaw);
-  // Roll the rigid boot over heel or forefoot around its world-space support.
-  const pivot=pitch<0?.195:-.065,sole=.118;
+  const lift=(.083+.033*smooth(.05,.2,rise))*Math.sin(Math.PI*swing)**2;
+  const yaw=heading-actor.yaw,cx=Math.cos(yaw),sz=Math.sin(yaw);
+  const pitch=actor.gaitAmount*(.103*(1-smooth(0,.10,phase))-.19*smooth(.35,.55,phase)*(1-smooth(.56,.78,phase))+.103*smooth(.82,1,phase));
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),pivot=pitch<0?.195:-.065,sole=.118;
   const shift=pivot*(1-cp)-sole*sp;
-  const planted=[point[0]+shift*cx,point[1]+sole*cp-pivot*sp+lift,point[2]+shift*sz];
-  const amount=actor.gaitAmount;
-  const ankle=[mix(binding[0],planted[0],amount),mix(binding[1]-.041,planted[1],amount),mix(side*.151,planted[2],amount)];
-  const toe=[ankle[0]+.24*mix(1,cp*cx,amount),ankle[1]+.24*sp*amount,ankle[2]+.24*cp*sz*amount];
-  return {ankle,toe,lift};
+  const ankle=[dx*cy+dz*sy+shift*cx,y-actor.y+sole*cp-pivot*sp+lift,-dx*sy+dz*cy+shift*sz];
+  const release=releaseTimes[side<0?0:1];
+  const stepOff=clamp((actor.releaseAge-release)/.36,0,1);
+  ankle[1]+=.083*Math.sin(stepOff*Math.PI);
+  const toe=[ankle[0]+.237*cp*cx,ankle[1]+.237*sp,ankle[2]+.237*cp*sz];
+  return {ankle,toe,lift,loose:smooth(0,1,stepOff)};
 }
 function exitActor(actor,sequence) {
-  const time=sequence.time,walking=Math.max(0,time-2.45);
-  const travel=exitWalkingSpeed*(walking-.23*(1-Math.exp(-walking/.23)));
-  const distance=clamp(travel,0,sequence.length);
-  const {centre,heading,trail}=exitStepPosition(sequence,distance);
-  const lookAhead=exitPosition(sequence,distance+1.45);
-  const nextHeading=Math.atan2(lookAhead[2]-trail[2],lookAhead[0]-trail[0]);
-  const lookTurn=clamp(Math.sin(nextHeading-heading)*.64,-.38,.38);
-  const turn=smooth(1.48,2.65,time),last=distance>=sequence.length;
-  const yaw=actor.yaw+Math.atan2(Math.sin(heading-actor.yaw),Math.cos(heading-actor.yaw))*turn;
-  const endHeading=sequence.leader?-Math.PI/2:yaw;
-  const stopTurn=smooth(sequence.duration-.67,sequence.duration,time);
-  return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw:yaw+Math.atan2(Math.sin(endHeading-yaw),Math.cos(endHeading-yaw))*stopTurn,
-    tick:actor.tick+time,exitAge:time,gait:distance,walkPath:sequence,lookTurn,gaitAmount:smooth(0,.7,distance)*(1-smooth(sequence.length-.92,sequence.length,distance)),
-    onPodium:sequence.leader&&last,trainingPodium:sequence.trainingPodium,hidden:!sequence.leader&&time>=sequence.duration};
+  const {time,steps,gate}=sequence,releaseAge=time-sequence.recovery;
+  const walking=Math.max(0,releaseAge-walkStart);
+  let i=0;
+  while(i+1<steps.length&&walking>=steps[i+1].time)i++;
+  const prev=steps[Math.max(0,i-1)],a=steps[i],b=steps[i+1]||a,next=steps[i+2]||b;
+  const u=clamp((walking-a.time)/(b.time-a.time||1),0,1);
+  const progress=i+u;
+  const move=mix(u,smooth(0,1,u),a.stage==='walk'&&b.stage==='walk'?.12:.68);
+  const centre=between(between(prev.point,a.point,.5),between(a.point,b.point,.5),move);
+  // Weight stays on the lower leg until the first boot has settled on the step.
+  if(b.stage==='step')centre[1]=a.point[1];
+  if(a.stage==='step')centre[1]=mix(prev.point[1],a.point[1],smooth(0,.79,u));
+  const yaw=a.heading+turnDelta(a.heading,b.heading)*move;
+  const lookTurn=clamp(turnDelta(yaw,next.heading)*.56,-.52,.52);
+  const gateNear=1-smooth(1.7,3.05,Math.abs(centre[2]-gate.z));
+  const gaitAmount=smooth(0,.73,progress)*(1-smooth(steps.length-2,steps.length-1,progress));
+  const atStage=sequence.leader?smooth(steps.length-14,steps.length-10,progress):0;
+  return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw,brake:0,tick:actor.tick+time,
+    exitAge:time,releaseAge,gait:progress*walkCycleDistance*.5,gaitAmount,walkPath:sequence,lookTurn,
+    gateNear,atStage,onPodium:sequence.leader&&progress>=steps.length-7,trainingPodium:sequence.trainingPodium,
+    hidden:!sequence.leader&&time>=sequence.duration};
 }
 function updateFootprints(actor,sequence) {
-  if(actor.exitAge<2.45) return;
-  const limit=sequence.leader?sequence.ends.at(sequence.trainingPodium?-2:-3):sequence.length;
-  while(true) {
-    const step=sequence.nextFootstep;
-    const distance=(step+1)*walkCycleDistance*.5;
-    if(distance>actor.gait||distance>=limit) break;
-    const side=step%2?1:-1;
-    const {position:[x,y,z],heading}=walkContact(sequence,distance,side);
+  const step=actor.gait*2/walkCycleDistance;
+  while(sequence.nextFootstep<=step){
+    const {position:[x,y,z],heading,stage}=sequence.steps[sequence.nextFootstep++];
+    if(stage!=='walk')continue;
     const cos=Math.cos(heading),sin=Math.sin(heading);
     const marker=(forward,lateral)=>[x+cos*forward-sin*lateral,y+.016,z+sin*forward+cos*lateral];
     face([marker(.15,.040),marker(.18,0),marker(.15,-.040),marker(-.13,-.044),
       marker(-.17,-.020),marker(-.17,.020),marker(-.13,.044)],'#a4baca',sequence.footprints);
-    sequence.nextFootstep++;
+  }
+}
+function bindingClick(index) {
+  const context=flightAudio?.context;
+  if(!controls.sound||document.hidden||context?.state!=='running')return;
+  const now=context.currentTime;
+  for(const [delay,hz,level] of [[0,2140,.055],[.021,690,.036]]){
+    const click=context.createOscillator(),gain=context.createGain(),start=now+delay;
+    click.type='triangle';
+    click.frequency.setValueAtTime(hz*(index?.94:1),start);
+    click.frequency.exponentialRampToValueAtTime(hz*.4,start+.036);
+    gain.gain.setValueAtTime(level,start);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.052);
+    click.connect(gain);gain.connect(context.destination);
+    click.start(start);click.stop(start+.056);
   }
 }
 const rivalNames=[
@@ -2795,8 +2841,8 @@ function skipCpuJump(toPlayer=false) {
   }
   continueOrderedRound();
 }
-function cpuActor() {
-  const {row,time,end,approach,flight,appearance,takeoffSpeed,angle,startX,gate}=cpuShow;
+function cpuActor(time=cpuShow.time) {
+  const {row,end,approach,flight,appearance,takeoffSpeed,angle,startX,gate}=cpuShow;
   const launchSpeed=end/flight,base={gate,tick:time,z:0,yaw:0,wind:row.wind,windSide:0,pitch:idealFlightPitch,vz:0,
     appearance,landingTime:null,windTarget:cpuShow.windTarget,flightWind:row.wind*clamp(time-approach,0,flight),
     timing:1,takeoffTime:approach-.02,takeoffAngle:angle,lipTime:approach,flightStart:approach};
@@ -3035,6 +3081,33 @@ function replayFrame(time,frames=recording.frames,smoothFlight=false) {
   }
   return actor;
 }
+// Drive the LED wall from source time. This never seeks the game or changes the TV replay.
+function boardReplay(actor) {
+  if(ceremony||actor.outfitPreview||!['outrun','result'].includes(actor.state))return null;
+  const source=onlineLive||cpuShow||recording;
+  const frames=onlineLive?.flightFrames??recording?.frames;
+  const start=actor.flightStart,end=actor.outStart;
+  if(!(end>start)||!source||(!cpuShow&&!frames?.length))return null;
+  const length=end-start,age=Math.max(0,actor.tick-end);
+  const sample=elapsed=>{
+    const offset=elapsed%(length+.46);
+    const time=offset>=length?end:start+offset;
+    if(cpuShow)return cpuActor(time);
+    const frame=replayFrame(time,frames,!!onlineLive);
+    // In sparse network streams the contact may fall between two packets.
+    if(time>=end&&frame.state==='flight'){
+      const contact=frames.find(f=>f.state==='outrun');
+      if(contact)return {...contact,tick:end};
+    }
+    return frame;
+  };
+  return {source,age,sample};
+}
+function boardSkier(frame,appearance){
+  const rig={};
+  const faces=skier({...frame,appearance},rig);
+  return {rig,faces};
+}
 function recordReplayClips(frames) {
   const first=frames[0].tick,last=frames.at(-1).tick,takeoff=s.flightStart,landing=s.outStart;
   if(!(first<takeoff&&takeoff<landing&&landing<last&&Number.isFinite(s.takeoffSpeed))) return null;
@@ -3127,7 +3200,7 @@ function startOnlineLive(room,profile,sameHill) {
   enableFlightAudio();
   if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
   const appearance=normalizeAthlete(profile),field=onlineRoundField(room,room.current),windTarget=finalLead(field);
-  onlineLive={previousHill,appearance,windTarget,frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
+  onlineLive={previousHill,appearance,windTarget,flightFrames:[],frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
     ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance,windTarget
   }};
   $('intro').hidden=true;
@@ -3148,6 +3221,10 @@ function addOnlineLiveFrames(frames,arrived=performance.now()) {
     if(frame.tick<=last) continue;
     const actor={...frame,appearance,windTarget,windSide:frame.windSide??0,wind:frame.wind??0,landingTime:frame.landingTime??null};
     if(actor.state==='outrun') actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
+    // Keep the lip and contact even after the rolling network buffer drops older packets.
+    if(actor.state==='flight'||(actor.state==='outrun'&&live.flightFrames.at(-1)?.state==='flight')){
+      live.flightFrames.push(actor);
+    }
     buffer.push(actor);
   }
   if(buffer.at(-1)?.tick>last) {
@@ -5591,7 +5668,7 @@ function regionalInrun(hill){
 }
 function broadcastCrew() {
   for(const [role,ref,side] of [['tv',64,1],['press',108,-1],['tv',131,1],['staff',151,-1],
-    ['press',167,1],['tv',187,-1],['press',199,-1],['staff',216,1],['staff',218,1],['press',228,-1]]){
+    ['press',167,1],['tv',187,-1],['press',199,-1],['staff',200,1],['staff',206,1],['press',228,-1]]){
     const x=ref*hillScale,z=side*(landingWidth(x)+1.16*hillWidth);
     const y=terrain(x)+(role==='tv'?.46:role==='press'?.14:0),floor=snowfield(x,z)-.29;
     const depth=Math.min(1.46,1.69*hillWidth);
@@ -6035,7 +6112,7 @@ const poses={
   support:{hip:[-.26,.43,0],shoulder:[.24,.60,0],head:[.45,.77,0],knee:[.27,.28,.31],elbow:[.32,.32,.44],hand:[.48,.027,.49],spread:.06,stride:0,roll:0},
   telemark:{hip:[-.14,.62,0],shoulder:[.18,1.14,0],head:[.33,1.36,0],knee:[.16,.42,.29],elbow:[.12,1,.51],hand:[.27,.96,.79],spread:0,stride:.31,roll:0},
   upright:{hip:[-.09,.94,0],shoulder:[.02,1.51,0],head:[.061,1.715,0],knee:[.09,.54,.27],elbow:[.04,1.23,.30],hand:[.12,.95,.42],spread:0,stride:0,roll:0},
-  unclip:{hip:[-.28,.52,0],shoulder:[.25,.72,0],head:[.48,.91,0],knee:[.15,.40,.27],elbow:[.30,.44,.31],hand:[.12,.16,.29],spread:0,stride:0,roll:0},
+  unclip:{hip:[-.36,.443,0],shoulder:[.155,.60,0],head:[.353,.734,0],knee:[.15,.40,.27],elbow:[.30,.44,.31],hand:[.12,.16,.29],spread:0,stride:0,roll:0},
   carry:{hip:[-.06,.91,0],shoulder:[.04,1.45,0],head:[.087,1.664,0],knee:[.12,.49,.21],elbow:[.02,1.20,.25],hand:[.12,.96,.35],spread:0,stride:0,roll:0},
   fall:{hip:[-.22,.31,0],shoulder:[.37,.36,0],head:[.59,.50,0],knee:[.20,.24,.34],elbow:[.35,.29,.42],hand:[.57,.21,.55],spread:.13,stride:.12,roll:-.54}
 };
@@ -6269,22 +6346,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
       cupLift:lift,cupSwing:swing,headTurn:-actor.skiHand*(.23*raise+.36*salute)};
   }
   if(actor.state==='flight') return airPose(actor,technique);
-  if(actor.exitAge!==undefined) {
-    const age=actor.exitAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount;
-    const stride=Math.sin(phase*Math.PI*2)*amount;
-    const key=(phase%1)*walkBody.length,index=Math.floor(key);
-    const [hipSway,bob,chestSway,twist]=walkBody[index].map((value,i)=>
-      mix(value,walkBody[(index+1)%walkBody.length][i],key-index)*amount);
-    const crouch=smooth(.08,.61,age)*(1-smooth(1.12,2.04,age));
-    const carrying=blendPose(blendPose(poses.upright,poses.unclip,crouch),poses.carry,smooth(1.42,2.42,age));
-    const pose=actor.landing==='Upadek'?blendPose(poses.fall,carrying,smooth(0,1.15,age)):carrying;
-    for(const joint of ['hip','shoulder','head','elbow','hand']) pose[joint][1]+=bob;
-    pose.hip[2]+=hipSway;
-    pose.shoulder[2]+=chestSway;
-    pose.head[2]+=chestSway*.65;
-    return {...pose,angle:0,walkCycle:stride,walkPhase:phase,
-      headTurn:(actor.lookTurn||0)*amount,torsoTurn:twist};
-  }
+  if(actor.exitAge!==undefined)return exitPose(actor);
   if(actor.state==='outrun'||actor.state==='result') {
     const age=actor.tick-actor.outStart;
     const fall=actor.landing==='Upadek',telemark=actor.landing==='Telemark';
@@ -6425,6 +6487,77 @@ function athleteKnee(hip,ankle,guide) {
   return bendJoint(hip,ankle,athleteSegments.thigh,athleteSegments.shin,
     forward.map((n,i)=>n+lateral[i]*splay));
 }
+function exitPose(actor) {
+  const age=actor.releaseAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount;
+  if(age<0) {
+    const brace=blendPose(poses.fall,poses.support,smooth(-1.36,-.65,age));
+    return {...blendPose(brace,poses.upright,smooth(-.79,0,age)),angle:0};
+  }
+  const [hipSway,bob,chestSway,twist]=walkSample(phase,amount);
+  const reach=smooth(.19,.74,age)*(1-smooth(2.07,2.69,age));
+  const weight=smooth(.18,.67,age)*(1-smooth(1.11,1.51,age))-smooth(1.13,1.61,age)*(1-smooth(1.96,2.35,age));
+  const pose=blendPose(blendPose(poses.upright,poses.unclip,reach),poses.carry,smooth(2.47,2.93,age));
+  const tired=actor.distance<activeHill.k?smooth(2.66,3.54,age)*(1-smooth(5.1,6.6,age)):0;
+  const breath=.009*Math.sin(age*3.1)*(1-reach)-.029*Math.sin(Math.PI*clamp(age/.48,0,1));
+  pose.hip[1]+=bob;
+  pose.hip[2]=hipSway+.077*weight;
+  pose.shoulder[1]+=bob+breath-.024*tired;
+  pose.head[0]+=.074*tired;
+  pose.head[1]+=bob+breath-.068*tired;
+  pose.shoulder[2]=chestSway-.023*actor.gaitAmount+.026*weight;
+  pose.head[2]=pose.shoulder[2]-.052*weight;
+  return {...pose,angle:0,walkCycle:Math.cos(phase*Math.PI*2)*amount,
+    headTurn:actor.lookTurn*amount-.34*weight+.14*actor.gateNear,
+    torsoTurn:twist+.34*actor.lookTurn*amount-.18*weight};
+}
+function exitArm(actor,pose,side) {
+  const age=actor.releaseAge,turn=pose.torsoTurn||0,shoulder=pose.shoulder;
+  const upper=[shoulder[0]-side*.192*Math.sin(turn),shoulder[1]-.025,shoulder[2]+side*.192*Math.cos(turn)];
+  const left=side<0;
+  const reach=left?smooth(.27,.75,age):smooth(1.12,1.63,age);
+  const free=[.12, .95,side*.42];
+  let target=between(free,[.28,.45,side*.42],smooth(.23,.71,age));
+  target=between(target,[-.11,.118,side*.314],reach);
+  target=between(target,[.35,1.15,side*.305],smooth(2.05,2.62,age));
+  target=between(target,[.36,1.14,left?.055:.165],smooth(2.58,2.88,age));
+  const carry=left?[.068+.212*pose.walkCycle,.973+.04*pose.walkCycle**2,-.304]:
+    [.113-.036*pose.walkCycle,1.012+.019*pose.walkCycle,.364-.045*actor.gateNear];
+  target=between(target,carry,smooth(2.89,3.38,age));
+  const wave=left&&actor.crowdRecord&&actor.landing!=='Upadek'?smooth(3.43,4.14,age)*(1-smooth(5.65,6.42,age)):0;
+  if(wave)target=between(target,[.16,1.87,-.47+.112*Math.sin(8*age)],wave);
+  if(age<0)target=[pose.hand[0],pose.hand[1],side*pose.hand[2]];
+  const delta=subtract(target,upper),reachLength=Math.hypot(...delta);
+  const length=clamp(reachLength,.11,athleteSegments.arm+athleteSegments.forearm-.003);
+  const wrist=upper.map((v,i)=>v+delta[i]*length/Math.max(1e-6,reachLength));
+  const elbow=bendJoint(upper,wrist,athleteSegments.arm,athleteSegments.forearm,[-.25,-.11,side*(.21+.32*wave)]);
+  return [upper,elbow,wrist];
+}
+// Keep each ski rigid as it rolls about its long axis and transfers into the right glove.
+function carriedSki(actor,arms,side) {
+  const age=actor.releaseAge;
+  if(age<=2.05)return null;
+  const grips=arms.map(([,elbow,wrist])=>{
+    const axis=normalize(subtract(wrist,elbow));
+    return wrist.map((v,i)=>v+.047*axis[i]);
+  });
+  const lift=smooth(2.05,2.3,age),pair=smooth(2.63,2.94,age);
+  const grip=side<0?between(grips[0],grips[1],pair):grips[1];
+  const anchor=binding[0]+.04;
+  const centre=between([anchor,.03,side*.27],grip,lift);
+  centre[2]+=side*.031*pair;
+  const rock=.038*Math.sin(2*Math.PI*actor.gait/walkCycleDistance-.46)*actor.gaitAmount;
+  const carry=mix(1.37,.57+rock,smooth(3.19,3.94,age));
+  const pitch=Math.min(mix(mix(carry,.13,actor.gateNear),1.46,actor.atStage),
+    Math.asin(clamp((centre[1]-.063)/.943,0,1)));
+  const yaw=turnDelta(actor.yaw,Math.PI/2)*actor.gateNear*lift;
+  const roll=side*Math.PI*.5*smooth(2.33,2.69,age);
+  const cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw);
+  return (x,y,z)=>{
+    const up=(y-.03)*cr-z*sr,across=(y-.03)*sr+z*cr;
+    const run=(x-anchor)*cp-up*sp;
+    return [centre[0]+run*cy-across*sy,centre[1]+(x-anchor)*sp+up*cp,centre[2]+run*sy+across*cy];
+  };
+}
 function skier(actor=s,rig=null,skiTips=null) {
   const geometry=[];
   const outfit=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
@@ -6443,16 +6576,14 @@ function skier(actor=s,rig=null,skiTips=null) {
   function localFace(pts,c,material=0,texcoords=null) {
     if(!hideEquipment) face(pts.map(world),c,geometry,material,null,0,texcoords);
   }
-  function armPoint(point,side,swing) {
+  function armPoint(point,side) {
     if(actor.ceremony) {
       if(side===actor.skiHand) return [point[0],point[1],point[2]*side];
       return point===pose.hand?[.25-.11*pose.cupLift,1.12+pose.cupLift,side*(.29+pose.cupSwing)]:
         [.06,1.17+.54*pose.cupLift,side*.37];
     }
     const twist=point[2]*side*Math.sin(pose.torsoTurn||0);
-    if(actor.exitAge===undefined) return [point[0]-twist,point[1],point[2]*side];
-    const gait=(pose.walkCycle||0)*side;
-    return [point[0]-twist-swing*gait,point[1]+.028*gait,point[2]*side+pose.shoulder[2]*.48];
+    return [point[0]-twist,point[1],point[2]*side];
   }
   function limb(p,q,r,c,d,widthScale=1,sides=8,material=5) {
     const axis=normalize(subtract(q,p)), side=normalize(cross(axis,[0,0,1])), fwd=normalize(cross(side,axis));
@@ -6472,6 +6603,17 @@ function skier(actor=s,rig=null,skiTips=null) {
   }
   const [noseBend,tailBend]=skiDeflection(actor);
   const legs=[];
+  let walkingFeet,exitArms;
+  if(actor.exitAge!==undefined){
+    walkingFeet=[-1,1].map(side=>{
+      const foot=walkFoot(actor,side),fixed=[binding[0]+side*pose.stride,binding[1],side*skiStance(pose)];
+      return {...foot,side,ankle:between(fixed,foot.ankle,foot.loose)};
+    });
+    const pelvis=reachablePelvis(pose,walkingFeet),delta=subtract(pelvis,pose.hip);
+    pose.hip=pelvis;
+    for(const joint of [pose.shoulder,pose.head])for(let i=0;i<3;i++)joint[i]+=delta[i];
+    exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
+  }
   for(const side of [-1,1]) {
     hideEquipment=!!actor.ceremony;
     const offset=side*pose.stride, stance=actor.ceremony?.142:skiStance(pose);
@@ -6484,7 +6626,9 @@ function skier(actor=s,rig=null,skiTips=null) {
     const pitch=radians(motion*(balance*.62+gust*.38+exposed*.37*Math.sin(age*3.2+side*.8)));
     const edge=radians(motion*(side*5.6+correction*.93))+(pose.edge||0)*(pose.balanceSide||side);
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),ce=Math.cos(edge),se=Math.sin(edge);
+    const carried=exitArms&&carriedSki(actor,exitArms,side);
     function skiPoint(x,y,z) {
+      if(carried)return carried(x,y,z);
       const length=x-binding[0], up=(y-.045)*ce-z*se;
       const width=(y-.045)*se+z*ce;
       const run=length*cp-up*sp;
@@ -6497,13 +6641,7 @@ function skier(actor=s,rig=null,skiTips=null) {
         const correction=(terrain(actor.x+ground[0])-modelY-ground[1])/Math.max(.6,verticalScale);
         position[1]+=correction*(actor.outfitPreview?1:smooth(0,.07,actor.tick-actor.outStart));
       }
-      if(actor.exitAge===undefined) return position;
-      const lift=side<0?smooth(.69,1.54,actor.exitAge):smooth(1.08,1.97,actor.exitAge);
-      const hand=armPoint(pose.hand,side,.132);
-      const gripRock=.034*Math.sin(2*Math.PI*(pose.walkPhase||0)+side*.45)*(actor.gaitAmount||0);
-      const incline=clamp(Math.min((hand[1]-.065)/.89,.76+.05*side+gripRock),.045,.88);
-      const carried=[hand[0]+length*Math.sqrt(1-incline*incline)+z,hand[1]+length*incline,hand[2]+side*.026+up];
-      return position.map((value,i)=>mix(value,carried[i],lift));
+      return position;
     }
     if(rig) {
       const [x,y,z]=world(skiPoint(binding[0]+.13,.020,0));
@@ -6523,12 +6661,10 @@ function skier(actor=s,rig=null,skiTips=null) {
       return skiPoint(frontPin+(x-frontPin)*heelCos+(y-pinHeight)*heelSin,
         pinHeight-(x-frontPin)*heelSin+(y-pinHeight)*heelCos,z);
     }
-    const loose=actor.exitAge===undefined?0:(side<0?smooth(.50,.96,actor.exitAge):smooth(.88,1.32,actor.exitAge));
-    const walking=actor.exitAge!==undefined?walkFoot(actor,side):null;
-    const fromBoot=walking?[binding[0]+offset,binding[1],side*stance]:bootPoint(binding[0],binding[1],0);
+    const walking=walkingFeet?.[(side+1)/2],loose=walking?.loose??0;
+    const ankle=walking?.ankle??bootPoint(binding[0],binding[1],0);
     const fixedToe=walking?[skiToe+offset,binding[1],side*stance]:bootPoint(skiToe,binding[1],0);
-    const ankle=walking?fromBoot.map((value,i)=>mix(value,walking.ankle[i],loose)):fromBoot;
-    const toePoint=walking?fixedToe.map((value,i)=>mix(value,walking.toe[i],loose)):fixedToe;
+    const toePoint=walking?between(fixedToe,walking.toe,loose):fixedToe;
     function plate(from,to,half,top,color) {
       const corners=[[from,-half],[to,-half],[to,half],[from,half]];
       const cap=corners.map(([x,z])=>skiPoint(x,top,z));
@@ -6592,8 +6728,8 @@ function skier(actor=s,rig=null,skiTips=null) {
   function athleteArm(side) {
     const turn=pose.torsoTurn||0;
     const upper=[shoulder[0]-side*.192*Math.sin(turn),shoulder[1]-.025,shoulder[2]+side*.192*Math.cos(turn)];
-    const guide=move(armPoint(pose.elbow,side,.081)),target=move(armPoint(pose.hand,side,.132));
-    if(holdingEquipment&&(!actor.ceremony||side===actor.skiHand)) return [upper,guide,target];
+    const guide=move(armPoint(pose.elbow,side)),target=move(armPoint(pose.hand,side));
+    if(actor.ceremony&&side===actor.skiHand) return [upper,guide,target];
     const delta=subtract(target,upper),reach=Math.hypot(...delta);
     const distance=clamp(reach,.11,athleteSegments.arm+athleteSegments.forearm-.003);
     const wrist=upper.map((n,i)=>n+delta[i]*distance/Math.max(1e-6,reach));
@@ -6603,7 +6739,7 @@ function skier(actor=s,rig=null,skiTips=null) {
   const pitch=clamp((head[0]-shoulder[0])*1.42,-.15,.48);
   const headBase=[head[0]-.205*Math.sin(pitch),head[1]-.205*Math.cos(pitch),head[2]];
   const neckTop=headBase.map((coordinate,i)=>mix(coordinate,head[i],.635));
-  const arms=[athleteArm(-1),athleteArm(1)];
+  const arms=exitArms??[athleteArm(-1),athleteArm(1)];
   if(actor.ceremony) {
     const [,elbow,wrist]=arms[actor.skiHand===1?0:1];
     const reach=normalize(subtract(wrist,elbow));
@@ -6833,7 +6969,7 @@ function viewGoal(actor=s,settings=cameraSettings) {
     plannedAim=[actor.x+mix(7.9,6.5,gate),actor.y+mix(.15,.55,gate),0];
     focal=mix(.75,.84,gate);
   } else if(actor.exitAge!==undefined) {
-    const follow=smooth(1.1,3.2,actor.exitAge);
+    const follow=smooth(0,1.24,actor.exitAge);
     plannedEye=[actor.x-mix(6,3.8,follow),actor.y+mix(2.65,2.25,follow),-mix(2.1,6.6,follow)];
     plannedAim=[actor.x+mix(9,.3,follow),actor.y+mix(-.3,1.02,follow),.45*follow];
     focal=mix(.94,1.02,follow);
@@ -7197,7 +7333,7 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
-    const screen={x:boardX*hillScale-.12,y:(boardY+2.72)*hillHeight+3.26*hillWidth,width:11.6*hillWidth,
+    const screen={clip:boardReplay(actor),build:boardSkier,x:boardX*hillScale-.12,y:(boardY+2.72)*hillHeight+3.26*hillWidth,width:11.6*hillWidth,
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
@@ -8338,7 +8474,14 @@ function frame(time) {
   const ceremonyMoving=ceremony&&!ceremony.still&&ceremony.time<7.6&&!$('panel').open;
   if(ceremonyMoving) ceremony.time=Math.min(7.6,ceremony.time+elapsed);
   const exitMoving=!replay&&!cpuShow&&!ceremony&&afterJump&&afterJump.time<afterJump.duration;
-  if(exitMoving) afterJump.time=Math.min(afterJump.duration,afterJump.time+elapsed);
+  if(exitMoving) {
+    const before=afterJump.time;
+    afterJump.time=Math.min(afterJump.duration,before+elapsed);
+    releaseTimes.forEach((at,index)=>{
+      const cue=afterJump.recovery+at;
+      if(before<cue&&afterJump.time>=cue)bindingClick(index);
+    });
+  }
   if(cpuShow) {
     const before=cpuShow.time;
     if(!$('panel').open&&!cpuShow.summary) cpuShow.time=Math.min(cpuShow.duration,before+elapsed);

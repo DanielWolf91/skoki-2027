@@ -603,6 +603,32 @@ assert.equal(el('result').hidden,false);
 assert.equal(el('watch-record-replay').hidden,false);
 assert.equal(el('watch-replay').hidden,false);
 assert(vm.runInContext("recordFaces.length>12&&Math.abs(distanceAtX(xAtDistance(best))-best)<.001",context));
+assert(vm.runInContext(`(() => {
+  const end=s.outStart,duration=end-s.flightStart,original=s.tick,clip=boardReplay(s);
+  if(!clip||clip.sample(0).state!=='flight'||clip.sample(0).tick!==s.flightStart)return false;
+  const contact=clip.sample(duration+.21);
+  if(contact.state!=='outrun'||contact.tick!==end||clip.sample(duration+.5).state!=='flight')return false;
+  for(let t=0;t<duration*3;t+=1/24){
+    const frame=clip.sample(t);
+    if(frame.tick<s.flightStart||frame.tick>end)return false;
+  }
+  return s.tick===original&&!replay&&afterJump.time===0;
+})()`,context),'Telebim zapętla sam skok od progu do kontaktu bez przewijania gry');
+assert(vm.runInContext(`(() => {
+  const walk=exitSequence(s,true,true);
+  for(const time of [.78,1.22,1.67,2.1,2.68,3.3,4.7,walk.duration]){
+    walk.time=time;
+    const actor=exitActor(s,walk),rig={},tips=[];
+    skier(actor,rig,tips);
+    if(time===1.22&&(walkFoot(actor,-1).loose!==1||walkFoot(actor,1).loose!==0))return false;
+    for(const tag of ['L','R'])for(const segment of ['arm','forearm']){
+      const [a,b]=rig.joints[segment+tag];
+      if(!(Math.abs(Math.hypot(...subtract(a,b))-athleteSegments[segment])<1e-5))return false;
+    }
+    if(time>=3.3&&[0,1].some(i=>Math.hypot(...subtract(tips[i],tips[i+2]))>.17))return false;
+  }
+  return true;
+})()`,context),'Osobne odpięcia, zachowane długości ramion i para nart w jednej dłoni');
 const savedResult=el('distance').textContent;
 const savedRecord=storage.get('podmuch-record-zakopane');
 assert(vm.runInContext(`(() => {

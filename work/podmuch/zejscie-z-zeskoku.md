@@ -1,33 +1,23 @@
 # SKOKI 2027 · Zejście z zeskoku
 
-**Projekt animacji do akceptacji.** Po wyhamowaniu zawodnik ma wyglądać jak sportowiec w sztywnych butach, który musi utrzymać równowagę, zebrać dwie długie narty i bezpiecznie minąć bramkę.
+Animacja zaczyna się po wyhamowaniu. Po upadku zawodnik najpierw podpiera się i wstaje przez 1,36 s. Gracz może przejść do następnego skoku bez czekania na koniec marszu.
 
-## Co dziś zdradza animację
+| Czas od ustabilizowania pozycji | Ruch |
+|---|---|
+| 0–0,35 s | Wydech, ugięcie kolan i zwrot głowy. |
+| 0,35–1,15 s | Przeniesienie ciężaru na prawą nogę. Lewa dłoń sięga do wiązania, po kliknięciu w 0,78 s lewy but schodzi na śnieg. |
+| 1,15–2,05 s | Zmiana podpory i odpięcie prawego buta w 1,67 s. |
+| 2,05–2,94 s | Podniesienie obu nart, obrót ślizgami do siebie i przejęcie pary prawą dłonią. |
+| Marsz | Krótki pierwszy krok, na prostej 110 kroków na minutę. Po rekordzie skoczek pozdrawia trybuny, po skoku poniżej punktu K na chwilę pochyla głowę. |
+| Bramka | Zawodnik skraca kroki, opuszcza dzioby i ustawia narty wzdłuż przejścia. |
+| Stopnie | Najpierw na stopniu staje jeden but, potem skoczek unosi biodra, dostawia drugą stopę i obraca się do widowni. |
 
-Gra korzysta z rytmu „Standard Walk” i już utrzymuje but w miejscu podczas pełnego podparcia. Oba ramiona schodzą jednak w jeden symetryczny skłon. Gdy ręka trzyma nartę, obecna animacja omija obliczenie długości ramienia i przedramienia. Narty obracają się w stronę dłoni, zanim but całkowicie uwolni się z wiązania. Potem zawodnik idzie ze stałą prędkością 1,68 m/s, czyli około 137 kroków na minutę. Sztywność najmocniej widać przy skręcie i przy stawianiu pierwszych kroków.
+## Jak działa animacja
 
-## Proponowany przebieg
+- `exitSequence` rozpisuje kontakty stóp w przestrzeni skoczni. Na zakrętach zmniejsza długość kroku. `walkFoot` przenosi but między punktami, obracając stopę wokół pięty lub palców przy przetaczaniu. Odcisk powstaje w miejscu kontaktu.
+- `walkSample` interpoluje ruch miednicy i barków na podstawie próbek „Standard Walk”. `reachablePelvis` dopasowuje biodra do obu stóp. Kolana i łokcie korzystają z dwusegmentowej kinematyki odwrotnej.
+- `exitArm` steruje nadgarstkami. `carriedSki` oblicza położenie narty względem rękawicy. Obrót zachowuje długość narty. Kąt zależy od wysokości chwytu, fazy kroku, odległości od bramki i podejścia do stopni.
 
-| Faza | Obraz w grze | Warunek przejścia |
-|---|---|---|
-| 0–0,35 s | Wydech, miękkie ugięcie kolan i spojrzenie w stronę pierwszego wiązania. | Zawodnik stoi stabilnie. |
-| 0,35–1,15 s | Biodra przechodzą nad nogę podporową. Skoczek pochyla tułów, odpina drugą nartę i stawia uwolniony but obok toru narty. | But dotknął śniegu poza nartą. |
-| 1,15–2,05 s | Zmiana podpory, drugi chwyt i odpięcie. Słychać dwa osobne kliknięcia. | Obie stopy są wolne. |
-| 2,05–2,9 s | Zawodnik prostuje nogi, podnosi narty za środek i składa je ślizgami do siebie. Przejmuje parę w jedną rękę. | Środek ciężkości nart jest pod kontrolą dłoni. |
-| Marsz | Krótszy pierwszy krok, 105–115 kroków na minutę przy spokojnym marszu, praca wolnego ramienia, niewielki przechył tułowia pod obciążeniem. | Głowa i barki wyprzedzają skręt bioder. |
-| Bramka | Skrócenie kroku i opuszczenie dziobów. Skoczek obraca narty wzdłuż przejścia i kontroluje wzrokiem słupek. | Dzioby i tyły nart opuściły światło bramki. |
-| Strefa wyników | Osobne wejście na stopień. Najpierw cała stopa, później uniesienie bioder, dostawienie drugiej nogi i obrót w stronę tablicy. | Obie stopy stabilne. |
+## Sprawdzenie
 
-Czasy są wartościami do strojenia w prototypie. Gracz nadal może od razu przejść do następnego skoku.
-
-## Jak połączyć ruch z fizyką
-
-- Zachować obecny szkielet. Nagrać lub ręcznie zbudować osobne klipy odpinania, podnoszenia pary i wchodzenia na stopień. Z „Standard Walk” wykorzystać rytm miednicy oraz przeciwskręt barków.
-- Ustalać położenie stóp na powierzchni śniegu lub stopnia, potem dopasowywać biodra i kolana za pomocą dwusegmentowej kinematyki odwrotnej. Liczyć fazę kroku z pokonanej drogi. Przy skręcie skrócić krok wewnętrznej nogi.
-- Dopóki narta leży, prowadzić dłoń do wiązania. Po chwycie prowadzić nartę z punktu podparcia w dłoni. Przekazywać ruch między wiązaniem, śniegiem i ręką bez skoku położenia. Niewielką bezwładność obrotową tłumić wokół chwytu.
-- Na 1–2 kroki przed bramką sprawdzać przewidywany obrys obu nart, także przy skręcie. Dopasować kąt niesienia i tor barku do szerokości przejścia. Po zawodach stosować ten sam mechanizm podczas podejścia do podium.
-- Po rekordzie wolna ręka pozdrawia trybuny. Po słabym skoku głowa opada na chwilę. Po upadku osobna sekwencja podparcia i wstawania poprzedza chwyt nart.
-
-## Odbiór prototypu
-
-Obejrzeć z boku i od przodu w normalnym tempie i przy ¼×. Sprawdzić HS45, HS70, HS140 i HS250, dojście z obu stron wybiegu oraz obie trasy do podium i za trybuny. Mierzyć poślizg obciążonej stopy, odległość dłoni od uchwytu i minimalny prześwit od słupków. Zachować obecny test poślizgu poniżej 1 mm na płaskim odcinku pełnego podparcia. Sprawdzić ciągłość ruchu przy 30 i 60 kl./s oraz możliwość przerwania animacji przyciskiem kolejnego skoku.
+`work/verify-podmuch.cjs` sprawdza kolejność odpinania, długości ramion i położenie pary nart oraz dojście na podium Lidera po upadku. `work/verify-skoki-competition.cjs` mierzy poślizg podpartego buta i prześwit nart przy przejściu z obu stron na HS45, HS82, HS140 i HS250.
