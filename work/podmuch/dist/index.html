@@ -741,7 +741,10 @@ const athletePosePresets={
   flight:[['Neutralna',[0,0,0]],['Wąskie V',[-4,-8,-3]],['Szerokie V',[3,8,2]]]
 };
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
-const teamAthlete={...defaultAthlete,name:'Skoczek 27',livery:'team27'};
+const teamAthlete={
+  ...defaultAthlete,name:'Skoczek 27',livery:'team27',
+  suit:'#303b50',legs:'#161d2a',helmet:'#ff9d16',skis:'#ffa814',goggles:'#ffc047'
+};
 const controls={mouse:true,sensitivity:100,invert:false,sound:true};
 let frameFrozen=false;
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
@@ -6258,8 +6261,8 @@ function glidePose(pitch,age,gust) {
   const torso=radians(14+breath+gust*.35)+lean*.57;
   const shoulder=segment(hip,.50,torso);
   const head=segment(shoulder,.208,torso-radians(8+breath*.59),.006*settle*Math.sin(age*2.7));
-  const elbow=segment(shoulder,-.285,torso+radians(6),.218);
-  const hand=segment(elbow,-.257,torso+radians(5+gust*.35+breath*.8),.211+.005*settle*Math.sin(age*3.3));
+  const elbow=segment(shoulder,-.285,torso+radians(6),.248);
+  const hand=segment(elbow,-.257,torso+radians(5+gust*.35+breath*.8),.301+.005*settle*Math.sin(age*3.3));
   return {hip,shoulder,head,knee,elbow,hand,spread:0,stride:0,roll:radians(.48*settle*Math.sin(age*2.65)+gust*.23)};
 }
 function adjustTorso(pose,angle) {
@@ -6753,7 +6756,11 @@ function skier(actor=s,rig=null,skiTips=null) {
     for(const side of [-1,1]) {
       const tag=side<0?'L':'R';
       const [upper,elbow,wrist]=arms[(side+1)/2];
-      const grip=subtract(wrist,normalize(subtract(elbow,wrist)).map(n=>n*.085));
+      // Trail the glove outside the thigh when the skis open into a V.
+      const direction=normalize(subtract(wrist,elbow));
+      const trail=(pose.motion||0)*smooth(.13,.25,pose.spread);
+      direction[2]=mix(direction[2],side*.19,trail);
+      const grip=subtract(wrist,normalize(direction).map(n=>-n*.085));
       rig.joints['arm'+tag]=[upper,elbow];
       rig.joints['forearm'+tag]=[elbow,wrist];
       rig.joints['hand'+tag]=[wrist,grip];

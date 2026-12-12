@@ -70,87 +70,163 @@ def box(p,c,r,rounding):
     return np.linalg.norm(np.maximum(q,0),axis=-1)+np.minimum(np.max(q,axis=-1),0)-rounding
 
 
+def smooth(a,b,t):
+    f=np.clip((t-a)/(b-a),0,1)
+    return f*f*(3-2*f)
+
+
+def form(p, rings):
+    # Horizontal tailoring sections: height, centre, half-depth and half-width.
+    y=p[...,1]
+    h,cx,cz,rx,rz=np.asarray(rings).T
+    # Monotone cubic profiles avoid hard horizontal ridges between the sections.
+    def profile(v):
+        slope=np.diff(v)/np.diff(h)
+        tangent=np.zeros_like(v)
+        a,b=slope[:-1],slope[1:]
+        tangent[1:-1]=np.divide(2*a*b,a+b,where=a*b>0,out=np.zeros_like(a))
+        tangent[0],tangent[-1]=slope[0],slope[-1]
+        height=np.linspace(h[0],h[-1],700)
+        i=np.clip(np.searchsorted(h,height)-1,0,len(h)-2)
+        step=h[i+1]-h[i]
+        t=(height-h[i])/step
+        curve=v[i]+(v[i+1]-v[i])*t*t*(3-2*t)+step*t*(1-t)*((1-t)*tangent[i]-t*tangent[i+1])
+        return np.interp(y,height,curve)
+    x,z,depth,width=[profile(v) for v in (cx,cz,rx,rz)]
+    radial=(np.hypot((p[...,0]-x)/depth,(abs(p[...,2])-z)/width)-1)*np.minimum(depth,width)
+    return np.maximum(radial,np.maximum(h[0]-y,y-h[-1]))
+
+
 def suit(p):
     x,y,z=np.moveaxis(p,-1,0)
-    d=ellipsoid(p,[-.021,.952,0],[.130,.183,.190])
-    for center,axes in [
-        ([.019,1.095,0],[.105,.188,.150]),
-        ([.018,1.290,0],[.135,.231,.193]),
-        ([-.003,1.407,0],[.111,.108,.205]),
-        ([.026,1.461,0],[.069,.055,.077]),
-    ]:
-        d=union(d,ellipsoid(p,center,axes),.035)
-    for tag in "LR":
-        for limb,r0,r1,squash in [
-            ("arm",.070,.045,.93),("forearm",.050,.032,.93),
-            ("thigh",.103,.059,1.01),("shin",.058,.040,.93),
-        ]:
-            a,b=rig[limb+tag]
-            d=union(d,tapered(p,a,b,r0,r1,squash),.032 if limb in ("arm","thigh") else .024)
-        for joint,center,axes in [
-            ("arm",[.006,-.049,.011],[.073,.095,.075]),
-            ("thigh",[-.012,-.149,.004],[.093,.165,.086]),
-            ("shin",[-.008,-.095,-.004],[.057,.115,.045]),
-        ]:
-            origin=rig[joint+tag][0]
-            offset=[center[0],center[1],center[2]*(1 if tag=="R" else -1)]
-            d=union(d,ellipsoid(p,np.add(origin,offset),axes),.021)
-    elbows=np.exp(-((y-1.159)/.066)**2)*np.clip((np.abs(z)-.25)*15,0,1)
-    knees=np.exp(-((y-.54)/.073)**2)*np.clip((x-.012)*22,0,1)
-    hips=np.exp(-((y-.924)/.095)**2)*np.clip((np.abs(x)-.03)*13,0,1)
-    return d-.0036*np.cos(105*y+15*x+38*z)*elbows-.0037*np.sin(92*y-19*z)*knees-.003*np.cos(94*y+55*np.abs(z)+21*x)*hips
+    w=abs(z)
+    # The upper back is rounder than the front. The waist has enough ease for a deep tuck.
+    body=form(p,[
+        (.764,-.035,0,.009,.038),(.799,-.027,0,.085,.134),
+        (.862,-.028,0,.119,.182),(.92,-.022,0,.136,.196),
+        (.965,-.009,0,.132,.193),(1.05,.001,0,.117,.164),
+        (1.11,.009,0,.111,.154),(1.19,.015,0,.121,.167),
+        (1.295,.017,0,.139,.191),(1.35,.014,0,.136,.200),
+        (1.40,.008,0,.121,.213),(1.437,.003,0,.108,.216),
+        (1.464,.002,0,.092,.183),(1.49,.008,0,.074,.118),
+        (1.51,.018,0,.056,.073),(1.52,.022,0,.03,.043)])
+    # Keep a nearly straight outer seam over the knee, with shaping at calf and heel.
+    legs=form(p,[
+        (.10,-.016,.175,.038,.033),(.144,-.016,.175,.059,.055),
+        (.213,-.014,.174,.059,.058),(.285,-.021,.17,.066,.059),
+        (.374,-.021,.165,.078,.067),(.418,-.008,.161,.078,.068),
+        (.477,.013,.157,.069,.064),(.53,.019,.154,.073,.067),
+        (.56,.018,.152,.073,.068),(.62,.016,.148,.085,.074),
+        (.702,.014,.141,.098,.086),(.786,.006,.136,.108,.093),
+        (.847,-.002,.127,.115,.098),(.905,-.008,.117,.114,.098),
+        (.962,-.011,.108,.106,.091),(1.024,-.009,.095,.073,.052)])
+    sleeve=form(p,[
+        (.891,.016,.438,.026,.031),(.935,.016,.425,.046,.048),
+        (.99,.012,.406,.049,.054),(1.073,.008,.376,.061,.061),
+        (1.152,-.002,.347,.056,.060),(1.187,.002,.333,.057,.061),
+        (1.286,.017,.284,.064,.071),(1.365,.014,.246,.071,.079),
+        (1.414,.009,.218,.077,.081),(1.447,.006,.205,.068,.071),
+        (1.473,.002,.192,.053,.054),(1.492,.002,.177,.019,.024)])
+    d=union(union(body,legs,.041),sleeve,.029)
+    # Shallow compression folds, concentrated on the inside of the joints.
+    def fold(line,spread):
+        f=line/spread
+        return np.exp(-f*f)-.53*np.exp(-(f-1.42)**2)
+    elbow=smooth(.214,.304,w)*(1-smooth(.012,.065,x))
+    knee=1-smooth(-.025,.072,x)
+    hip=smooth(.01,.097,x)
+    d-=.0042*elbow*(fold(y-1.18+.28*x-.41*(w-.34),.015)+.7*fold(y-1.135-.5*x,.016))
+    d-=.0044*knee*(fold(y-.535+.41*(w-.15),.015)+.67*fold(y-.494-.35*(w-.15),.013))
+    d-=.004*hip*(fold(y-.977+.45*w,.018)+.76*fold(y-.953+.29*w,.015))*(1-smooth(.22,.28,w))
+    d-=.0038*fold(y-.253-.39*x,.014)
+    return d
+
+
+def bib_distance(p):
+    # Cut a curved neck and armholes in the front and back of a wraparound race bib.
+    x,y,z=p.T
+    # Taper below the armpit and open around the shoulder on both sides.
+    # Front and rear panels narrow toward the shoulders but meet over the top.
+    width=.196-.057*smooth(1.196,1.323,y)+.015*smooth(1.39,1.49,y)
+    side=abs(z)-width
+    cut=side+.027*(1-smooth(.015,.102,abs(x-.012)))*smooth(1.164,1.246,y)*(1-smooth(1.368,1.447,y))
+    neck=np.minimum(.080-abs(z),y-1.382-.063*(abs(z)/.083)**2)
+    return np.maximum.reduce([cut,neck,1.063+.012*np.sin(14*z)-y])
 
 
 def rgb_suit(p):
     x,y,z=p.T
-    zabs=np.abs(z)
-    mat=np.broadcast_to(color(30,46,57),(len(p),3)).copy()
-    shoulder=y-1.34+.42*x
-    taper=np.clip((.19-zabs)*20,0,1)
-    upper=np.clip((shoulder+.04)*18,0,1)*np.clip((y-1.22)*12,0,1)
-    mat=mat*(1-upper[:,None])+color(54,91,105)*upper[:,None]
-    spine=np.exp(-((zabs-.178-.14*x)/.015)**2)*np.clip((1.09-y)*7,0,1)*np.clip((y-.22)*7,0,1)
-    mat=mat*(1-spine[:,None])+color(34,80,87)*spine[:,None]
-    piping=np.maximum(np.exp(-((shoulder+.015)/.007)**2)*(1-taper)*np.clip((y-1.25)*12,0,1),
-                      np.exp(-((zabs-.184-.14*x)/.0048)**2)*np.clip((1.045-y)*10,0,1)*np.clip((y-.29)*12,0,1))
-    mat=mat*(1-piping[:,None])+color(243,113,86)*piping[:,None]
-    cuff=np.exp(-((y-.943-.06*np.abs(z))/.014)**2)*np.clip((zabs-.24)*15,0,1)
-    mat=mat*(1-cuff[:,None])+color(83,188,183)*cuff[:,None]
-    # The number tabard wraps the front and back and follows the deformed cloth.
-    bib_upper=1.365-.11*zabs
-    box_dist=np.maximum.reduce([1.105-y,y-bib_upper,zabs-.132,.072-np.abs(x)])
-    bib=np.clip(.5-box_dist/.018,0,1)
-    shoulder_straps=np.clip((.026-np.abs(zabs-.10))/.016,0,1)
-    shoulder_straps*=np.clip((y-1.30)*30,0,1)*np.clip((np.abs(x)-.038)*17,0,1)
-    bib=np.maximum(bib,shoulder_straps)
-    white=color(225,232,224)
-    cloth=np.broadcast_to(white,mat.shape).copy()
-    ribbon=np.clip((.014-np.abs(y-(1.328-.15*z)))/.011,0,1)
-    cloth=cloth*(1-ribbon[:,None])+color(37,111,113)*ribbon[:,None]
-    mat=mat*(1-bib[:,None])+cloth*bib[:,None]
-    grain=np.sin(465*x+135*z)*np.sin(443*y-219*z)
-    return np.clip(mat+grain[:,None]*.012,0,1)
+    torso=smooth(1.00,1.11,y)
+    return color(28,36,49)+torso[:,None]*color(17,21,24)
 
 
 def weights(p):
-    eligible=[n for n in names if not n.startswith(("head","neck","hand","boot"))]
-    distances=np.stack([np.linalg.norm(bone_dist(p,*rig[n])[0],axis=-1) for n in eligible],axis=1)
-    for i,n in enumerate(eligible):
-        if n=="torso":
-            distances[:,i]-=.065
-        if n.startswith("thigh"):
-            distances[:,i]-=.013
-        if n!="torso":
-            side=-1 if n.endswith("L") else 1
-            distances[:,i]+=np.maximum(-side*p[:,2],0)*1.8
-    order=np.argsort(distances,axis=1)[:,:4]
-    nearest=np.take_along_axis(distances,order,axis=1)
-    knee=np.exp(-((p[:,1]-.53)/.10)**2)
-    elbow=np.exp(-((p[:,1]-1.16)/.08)**2)*np.clip((np.abs(p[:,2])-.23)*14,0,1)
-    spread=.030+.010*np.maximum(knee,elbow)
-    influence=np.exp(-(nearest-nearest[:,0,None])/spread[:,None])
-    influence/=influence.sum(axis=1)[:,None]
-    return np.array([names.index(n) for n in eligible],dtype="u1")[order],influence
+    # Separate anatomical regions before blending adjacent joints. A sleeve must never
+    # acquire a hip weight just because the athlete's hand passes close to his thigh.
+    x,y,z=p.T
+    w=abs(z)
+    arm=smooth(.143,.267,w+.23*np.maximum(0,1.4-y))*smooth(.856,.915,y)
+    arm*=1-(1-smooth(.232,.28,w))*(1-smooth(1.23,1.39,y))
+    elbow=smooth(1.099,1.212,y)
+    thigh=(1-smooth(.849,.997,y))*(1-arm)
+    knee=smooth(.453,.596,y)
+    right=smooth(-.045,.045,z)
+    influence=np.zeros((len(p),len(names)))
+    influence[:,0]=1-thigh-arm
+    for side,f in [('L',1-right),('R',right)]:
+        for joint,total,split in [('arm',arm,elbow),('forearm',arm,1-elbow),
+                                  ('thigh',thigh,knee),('shin',thigh,1-knee)]:
+            influence[:,names.index(joint+side)]=f*total*split
+    order=np.argsort(-influence,axis=1)[:,:4]
+    w=np.take_along_axis(influence,order,axis=1)
+    return order,w/w.sum(axis=1,keepdims=True)
+
+
+def race_bib():
+    # Clip each boundary triangle at the pattern edge. Interpolate the suit's skin
+    # weights there so the new garment follows the body through every jump phase.
+    pos,n,_,j,w,tri,_=primitives[0]
+    distance=bib_distance(pos)
+    points=[]
+    links={}
+    faces=[]
+    def vertex(i,k):
+        if i>k:i,k=k,i
+        key=(i,k)
+        if key not in links:
+            links[key]=len(points)
+            t=0 if i==k else distance[i]/(distance[i]-distance[k])
+            points.append((i,k,t))
+        return links[key]
+    for corners in tri[distance[tri].min(axis=1)<=0]:
+        face=[]
+        for a,b in zip(corners,corners[[1,2,0]]):
+            if distance[a]<=0:face.append(vertex(a,a))
+            if (distance[a]<=0)!=(distance[b]<=0):face.append(vertex(a,b))
+        for i in range(2,len(face)):faces.append((face[0],face[i-1],face[i]))
+    a,b,t=zip(*points)
+    a,b,t=np.array(a),np.array(b),np.array(t)[:,None]
+    interp=lambda v:v[a]+(v[b]-v[a])*t
+    p=interp(pos)
+    normal=interp(n)
+    normal/=np.linalg.norm(normal,axis=1,keepdims=True)
+    dist=bib_distance(p)
+    x,y,z=p.T
+    hem=np.exp(-((y-1.074-.012*np.sin(14*z))/.006)**2)
+    ripples=np.cos(y*78+z*24)*np.exp(-((y-1.126)/.064)**2)
+    thickness=.005+.002*hem+.0017*ripples+.0018*np.exp(-((dist+.005)/.003)**2)
+    p=p+normal*thickness[:,None]
+    influence=np.zeros((len(pos),len(names)))
+    np.put_along_axis(influence,j,w,axis=1)
+    influence=interp(influence)
+    joints=np.argsort(-influence,axis=1)[:,:4]
+    weights=np.take_along_axis(influence,joints,axis=1)
+    weights/=weights.sum(axis=1,keepdims=True)
+    colors=np.where((y>1.317)[:,None],color(242,146,26),color(238,244,249))
+    colors[y<1.111]=color(17,36,56)
+    mat=material("Plastron",roughness=.69)
+    materials[mat]["doubleSided"]=True
+    primitives.append((p,normal,rgba_to_linear(colors),joints,weights,np.asarray(faces),mat))
 
 
 def rgba_to_linear(rgb):
@@ -237,7 +313,8 @@ fabric=material("Kombinezon • matowa tkanina",roughness=.79)
 rubber=material("Rękawice",roughness=.76)
 chinstrap=material("Pasek kasku",roughness=.79)
 collar=material("Kołnierz",roughness=.83)
-surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0147,fabric,rgb_suit)
+surface(suit,[[-.22,.23],[.064,1.57],[-.52,.52]],.0132,fabric,rgb_suit)
+race_bib()
 
 
 def add_collar():
@@ -292,15 +369,26 @@ surface(helmet_strap,[[.020,.135],[1.556,1.634],[-.10,.10]],.0048,
         chinstrap,color(23,32,39),"head",
         detail=((.056,.116,.0032),None,None))
 for tag in "LR":
-    a,b=rig["hand"+tag]
-    z=a[2]
     side=-1 if tag=="L" else 1
     def glove(p):
-        palm=tapered(p,a,b,.042,.031,.85)
-        thumb=tapered(p,[.036,.878,z], [.062,.847,z-side*.015],.020,.011,.91)
-        cuff=ellipsoid(p,[.015,.907,z+side*.004],[.043,.025,.044])
-        return union(union(palm,thumb,.015),cuff,.013)
-    surface(glove,[[-.06,.093],[.79,.97],[z-.086,z+.092]],.013,rubber,color(24,31,42),"hand"+tag)
+        # The palm faces the thigh. Four lightly curved fingers and a separate thumb.
+        q=p.copy()
+        q[...,2]=side*q[...,2]-.432+.25*(q[...,1]-.915)
+        palm=ellipsoid(q,[.027,.861,0],[.043,.056,.023])
+        cuff=box(q,[.015,.912,0],[.045,.031,.041],.028)
+        d=union(palm,cuff,.016)
+        thumb=tapered(q,[.054,.873,-.007],[.077,.82,-.024],.018,.011)
+        d=union(d,thumb,.013)
+        for k,length in enumerate([.061,.077,.082,.075]):
+            x=-.003+k*.021
+            d=union(d,tapered(q,[x,.841,0],[x+.009,.841-length,-.012],.0128,.0098),.003)
+        return d
+    def glove_ink(p):
+        x,y,z=p.T
+        # Stretch patches over the knuckles and on the inside of the palm.
+        tip=smooth(.864,.805,y)
+        return color(22,28,40)+tip[:,None]*color(13,15,20)
+    surface(glove,[[-.055,.101],[.734,.958],[side*.45-.1,side*.45+.1]],.0058,rubber,glove_ink,"hand"+tag)
 
 buffer=bytearray()
 views=[]
