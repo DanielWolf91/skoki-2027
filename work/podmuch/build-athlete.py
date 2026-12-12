@@ -355,19 +355,19 @@ add_collar()
 
 
 def helmet_strap(p):
-    chin=[.119,1.569,0]
-    straps=[]
-    for side in (-1,1):
-        a=[.033,1.622,side*.077]
-        b=[.081,1.577,side*.050]
-        straps.append(union(tapered(p,a,b,.006,.005,.78),
-                            tapered(p,b,chin,.005,.0046,.78),.0035))
-    return union(*straps,.0035)
+    # Follow the jaw from the padded earpiece around the underside of the chin.
+    q=p.copy()
+    q[...,2]=np.abs(q[...,2])
+    arc=[[.031,1.621,.068],[.059,1.598,.057],[.077,1.584,.045],
+         [.092,1.578,.032],[.107,1.574,.016],[.111,1.573,0]]
+    band=tapered(q,arc[0],arc[1],.006,.0057)
+    for a,b in zip(arc[1:],arc[2:]):
+        band=union(band,tapered(q,a,b,.0057,.0053),.0014)
+    return band
 
 
-surface(helmet_strap,[[.020,.135],[1.556,1.634],[-.10,.10]],.0048,
-        chinstrap,color(23,32,39),"head",
-        detail=((.056,.116,.0032),None,None))
+surface(helmet_strap,[[.018,.132],[1.556,1.634],[-.086,.086]],.0033,
+        chinstrap,color(23,32,39),"head")
 for tag in "LR":
     side=-1 if tag=="L" else 1
     def glove(p):

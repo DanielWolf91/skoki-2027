@@ -743,7 +743,7 @@ const athletePosePresets={
 const falconAthlete={...defaultAthlete,name:'Sokół',suit:'#158c83',legs:'#152c41',helmet:'#d9eef0',skis:'#ff836b'};
 const teamAthlete={
   ...defaultAthlete,name:'Skoczek 27',livery:'team27',
-  suit:'#303b50',legs:'#161d2a',helmet:'#ff9d16',skis:'#ffa814',goggles:'#ffc047'
+  suit:'#303b50',legs:'#161d2a',helmet:'#293345',skis:'#ffa814',goggles:'#1684e2'
 };
 const controls={mouse:true,sensitivity:100,invert:false,sound:true};
 let frameFrozen=false;
@@ -6374,6 +6374,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     if(actor.state==='outrun'&&age<landingCelebrationEnd&&celebratesLanding(actor)) {
       const start=support?.92:.72;
       const raise=smooth(start,start+.50,age)*(1-smooth(1.70,landingCelebrationEnd,age));
+      posture.smile=raise;
       const [x,y]=posture.shoulder;
       const raisedElbow=[x-.09,y+.19,.42],raisedHand=[x+.06,y+.46,.47];
       posture.elbow=posture.elbow.map((value,i)=>mix(value,raisedElbow[i],raise));
@@ -6571,6 +6572,7 @@ function skier(actor=s,rig=null,skiTips=null) {
   const yaw=actor.yaw||0,sidePosition=actor.z||0,modelY=actor.y+(actor.brake||0)*.055;
   if(rig) {
     Object.assign(rig,{origin:[actor.x,modelY,sidePosition],roll:pose.roll,angle:pose.angle,yaw,
+      smile:actor.ceremony?1:(pose.smile??0),
       headTurn:pose.headTurn??pose.torsoTurn??0,torsoTurn:pose.torsoTurn||0,joints:{},skiContacts:[]});
   }
   const rotate=poseRotation(pose,yaw),verticalScale=Math.cos(pose.angle)*Math.cos(pose.roll);
@@ -7915,9 +7917,7 @@ function controlsPanel() {
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
       <p class="setting-note">Kibice na trybunach · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan" target="_blank" rel="noopener">Cesium Man</a> © 2017 Cesium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Uproszczona siatka, zmienione proporcje, zimowe stroje i animacje dopingu.</p>
       <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
-      <p class="setting-note">Gogle Ski Goggle stworzył RomanSol (Roman5345). Wersja w grze ma mniejsze tekstury i jest dopasowana do kasku oraz twarzy. <a href="https://sketchfab.com/3d-models/ski-goggle-9cfb8ac5c0ca48ff9a8ba2fa5c081303" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
       <p class="setting-note">Model twarzy „Face” stworzył 2on. W grze dopasowano proporcje, szyję i tekstury do animowanego skoczka. <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
-      <p class="setting-note">Model „Rossignol race ski helmet” stworzył Etienne Leroy. W grze oczyszczono skan, uproszczono siatkę i dopasowano kask do twarzy oraz gogli. <a href="https://sketchfab.com/3d-models/rossignol-race-ski-helmet-6555898f925f4e8696932f048ce4ead6" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p>
       <p class="setting-note">Chód po skoku wykorzystuje rytm kroku z „Standard Walk” od Mixamo, dopasowany do butów i szkieletu skoczka. <a href="https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html" target="_blank" rel="noopener">Adobe Mixamo</a></p>
       <p class="setting-note">Panoramy wykorzystują rzeźbę terenu i teksturę z modelu „Great Mountain” autorstwa Gesy. Zmieniono skalę, obrót i wysokość pasm oraz dopasowano przejście do terenu skoczni. <a href="https://sketchfab.com/3d-models/great-mountain-dd826f1f05c544ccb671949ebca59721" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
     </details>`,'controls');
@@ -8194,7 +8194,7 @@ function athletePanel({profile:careerProfile,stockSkis,onSave,onClose}={}) {
       option.textContent=`${profile.name} · ${profile.country}`;
       picker.append(option);
     }
-    for(const [value,name] of [['team27','Skoczek 27 · SKOKI 2027'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
+    for(const [value,name] of [['team27','Skoczek 27 · Carbon Pro'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
       const option=document.createElement('option');
       option.value=value;option.textContent=name;
       picker.append(option);

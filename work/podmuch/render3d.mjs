@@ -158,43 +158,86 @@ const finishCode={
     podmuchRoughness=.63;
     podmuchRelief=.00035*edge;`,
   shell:`
-    vec3 paint=diffuseColor.rgb;
-    float peak=max(paint.r,max(paint.g,paint.b));
-    float low=min(paint.r,min(paint.g,paint.b));
-    float saturation=(peak-low)/max(peak,.001);
-    float neutral=(1.0-smoothstep(.15,.43,saturation))*smoothstep(.15,.44,peak);
-    vec3 stock=vec3(.723,.807,.745);
-    diffuseColor.rgb=max(vec3(.002),paint+neutral*(podmuchHelmet-stock)*.72);
-    float customPaint=smoothstep(.025,.12,length(podmuchHelmet-stock));
-    float pigment=smoothstep(.24,.62,saturation)*smoothstep(.06,.22,peak);
-    diffuseColor.rgb=mix(diffuseColor.rgb,podmuchHelmet*(.25+.80*sqrt(peak)),pigment*customPaint*.92);
-    float lining=(1.0-smoothstep(1.636,1.682,podmuchRest.y))*
-      smoothstep(.032,.071,podmuchRest.x)*(1.0-smoothstep(.10,.30,peak));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.049,.058),lining*.55);
-    podmuchRoughness=mix(.24+.08*(1.0-peak),.75,lining);`,
+    vec3 p=podmuchRest;
+    float panel=1.-smoothstep(1.655,1.682,p.y);
+    float sweep=1.727+.013*cos(27.*(p.x+.008))-.095*p.x;
+    float stripe=seam(p.y-sweep,.00135)*smoothstep(-.048,.025,p.x)
+      *(1.-smoothstep(.110,.139,p.x));
+    float fibre=sin(2140.*(p.x+p.y))*sin(2140.*(p.x-p.y))
+      *(1.-smoothstep(.00024,.0013,fwidth(p.y)));
+    vec3 paint=podmuchHelmet*(1.+.054*fibre);
+    paint=mix(paint,paint*.58+vec3(.012,.014,.017),panel);
+    diffuseColor.rgb=mix(paint,vec3(.94,.46,.045),stripe);
+    podmuchRoughness=.425+.08*panel-.16*stripe+.036*fibre;`,
   lens:`
-    float value=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-    diffuseColor.rgb=mix(diffuseColor.rgb,value*podmuchLens,.78);`,
+    vec3 p=podmuchRest;
+    float top=smoothstep(1.645,1.708,p.y);
+    float mirror=.55+.23*top;
+    diffuseColor.rgb=podmuchLens*mirror;
+    podmuchRoughness=.083;`,
+  skin:`
+    vec3 p=podmuchRest;
+    float side=abs(p.z);
+    float cheek=smoothstep(.011,.043,side);
+    float front=smoothstep(.023,.090,p.x);
+    float flush=front*cheek*exp(-pow(abs((p.y-1.634)*53.),2.));
+    float shadow=mix(.69,1.,smoothstep(1.574,1.614,p.y));
+    shadow*=1.-.32*smoothstep(1.637,1.660,p.y);
+    shadow*=1.-.26*cheek*(1.-smoothstep(.063,.093,p.x));
+    vec3 skin=diffuseColor.rgb*vec3(.79,.644,.535)*shadow;
+    skin*=vec3(1.+.12*flush,1.-.057*flush,1.-.047*flush);
+    float lips=1.-smoothstep(.75,1.25,length(vec2(p.z/.029,(p.y-1.608)/.010)));
+    float edge=1.598+.035*smoothstep(.012,.066,side);
+    float jaw=1.-smoothstep(edge-.006,edge+.005,p.y);
+    float moustache=(1.-smoothstep(.021,.036,side))
+      *(1.-smoothstep(.004,.012,abs(p.y-1.619+.13*side)));
+    float beard=max(jaw,moustache)*(1.-lips)*front*smoothstep(1.55,1.58,p.y);
+    vec2 cell=vec2(p.z+sign(p.z)*(.14-p.x)*.78,p.y+.32*p.x)*1120.;
+    cell+=vec2(.24*sin(cell.y*1.83),.23*cos(cell.x*1.57));
+    vec3 hash=fract(floor(cell).xyx*vec3(.1031,.1030,.0973));
+    hash+=dot(hash,hash.yzx+33.33);
+    float density=fract((hash.x+hash.y)*hash.z);
+    float hair=1.-smoothstep(.14,.37,length(fract(cell)-.5));
+    float detail=1.-smoothstep(.34,1.25,max(fwidth(cell.x),fwidth(cell.y)));
+    float grain=mix(.24,step(.38,density)*hair,detail);
+    diffuseColor.rgb=mix(skin,vec3(.016,.011,.009),beard*(.29+.62*grain));
+    podmuchRoughness=.63+.12*beard-.19*lips;`,
   boots:`
     float luminance=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
     float skin=mix(.14,.92,sqrt(clamp(luminance,0.0,1.0)));
     diffuseColor.rgb=mix(diffuseColor.rgb,podmuchBoots*skin,podmuchBootTint*.78);`
 };
+// Keep a fine mountain and forest silhouette in the lens, even with a filtered sky map.
+const lensHorizon=`
+  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+  float heading=atan(ray.z,ray.x);
+  float ridge=.11+.06*sin(heading*5.)+.035*cos(heading*13.)+.018*sin(heading*37.);
+  float tree=heading*51.;
+  float peak=1.-abs(fract(tree)*2.-1.);
+  float line=.024*sin(heading*7.)+.013*cos(heading*15.);
+  float width=max(.003,fwidth(ray.y));
+  float branches=peak*fract(sin(floor(tree)*.37)*238.7)*(1.-smoothstep(.2,1.,fwidth(tree)));
+  float wood=smoothstep(line-.06-width,line-.06+width,ray.y)
+    *(1.-smoothstep(line+branches*.093-width,line+branches*.093+width,ray.y));
+  float mountain=smoothstep(line-width,line+width,ray.y)*(1.-smoothstep(ridge-width,ridge+width,ray.y));
+  outgoingLight*=1.-.39*mountain-.42*wood;
+  outgoingLight+=podmuchLens*.12*exp(-abs(ray.y-line+.12)*15.);
+`;
 function finishMaterial(material,outfit) {
   const name=material.name;
   const kind=name==='Rękawice'?'glove':name==='Plastron'?'bib':name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
-    name==='RomanSol · szyba'?'lens':name==='TAHTO · Skan buta Ahonena'?'boots':null;
+    name==='Carbon Pro · szyba'?'lens':name.startsWith('Twarz')?'skin':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
-    material.envMapIntensity=1.17;
-    material.clearcoat=.82;
-    material.clearcoatRoughness=.16;
+    material.envMapIntensity=.78;
+    material.clearcoat=.24;
+    material.clearcoatRoughness=.32;
   } else if(kind==='lens') {
-    material.envMapIntensity=1.48;
+    material.envMapIntensity=1.16;
     material.roughness=.12;
-    material.clearcoat=.92;
+    material.clearcoat=.54;
     material.clearcoatRoughness=.085;
-    material.iridescence=.28;
+    material.iridescence=.082;
     material.iridescenceThicknessMinimum=220;
     material.iridescenceThicknessMaximum=310;
   }
@@ -220,6 +263,9 @@ function finishMaterial(material,outfit) {
       `)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,podmuchRelief);')
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;');
+    if(kind==='lens')shader.fragmentShader=shader.fragmentShader.replace(
+      '#include <opaque_fragment>',lensHorizon+'\n#include <opaque_fragment>'
+    );
   };
 }
 
@@ -238,6 +284,12 @@ function attachFace(model,face) {
   };
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),y=position.getY(i);
+    // Give the jaw breadth below the cheekbones, then taper into the neck.
+    const z=position.getZ(i);
+    const mandible=smooth(.054,.102,x)*(1-smooth(1.595,1.644,y));
+    const throat=(1-smooth(1.535,1.581,y))*smooth(1.448,1.502,y);
+    position.setXYZ(i,x+.004*mandible+.003*throat,y,
+      z*(1+.21*mandible+throat*(.065+.055*(1-smooth(1.485,1.537,y)))));
     const shoulder=1-smooth(1.476,1.515,y);
     const jaw=smooth(.064,.112,x)*smooth(1.548,1.589,y);
     const skull=Math.max(smooth(1.555,1.624,y),jaw);
@@ -249,6 +301,17 @@ function attachFace(model,face) {
     weights[offset+1]=(1-shoulder)*(1-skull);
     weights[offset+2]=(1-shoulder)*skull;
   }
+  // Small facial blend shape driven by the celebration pose.
+  const smile=new Float32Array(position.count*3);
+  for(let i=0;i<position.count;i++) {
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    const corner=Math.exp(-(((Math.abs(z)-.024)/.014)**2+((y-1.608)/.015)**2))*smooth(.092,.123,x);
+    smile[3*i]=-.0018*corner;
+    smile[3*i+1]=.0046*corner;
+    smile[3*i+2]=.0032*Math.sign(z)*corner;
+  }
+  geometry.morphTargetsRelative=true;
+  geometry.morphAttributes.position=[new BufferAttribute(smile,3)];
   geometry.setAttribute('skinIndex',new BufferAttribute(indices,4));
   geometry.setAttribute('skinWeight',new BufferAttribute(weights,4));
   const skin=new SkinnedMesh(geometry,material);
@@ -281,10 +344,7 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   }
   if(face) attachFace(model,face.scene);
   if(helmet) mount(helmet.scene,'head');
-  if(goggles) {
-    goggles.scene.position.y-=.012; // Fit the frame to the lower brow line.
-    mount(goggles.scene,'head');
-  }
+  if(goggles) mount(goggles.scene,'head');
   return rigAthlete(model);
 }
 function rigAthlete(model,ownMaterials=false,print=racePrint()) {
@@ -295,6 +355,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
     flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
+  const face=model.getObjectByName("FaceScan");
   const worn={};
   model.traverse(object=>{
     if(object.isMesh) {
@@ -321,6 +382,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   }
   function update(rig,style) {
     const {origin,roll,angle,joints,yaw=0}=rig;
+    if(face)face.morphTargetInfluences[0]=rig.smile??0;
     model.position.fromArray(origin);
     model.rotation.set(roll,-yaw,angle,'YZX');
     for(const [key,fallback] of [['suit','#365b69'],['legs','#1e2e39'],['helmet','#dde8e0'],['boots','#353e48'],['goggles','#bad9f7']]) {
