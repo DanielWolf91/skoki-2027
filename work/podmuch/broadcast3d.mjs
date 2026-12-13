@@ -1,3 +1,4 @@
+import {TemporalPass} from './temporal3d.mjs';
 import {DepthTexture,HalfFloatType,Matrix4,UnsignedIntType,Vector2,Vector3,Vector4,WebGLRenderTarget} from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
@@ -6,9 +7,13 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-const contactShadows={
+// Integrate cosine-weighted visibility between the two depth horizons of
+// each slice (Jimenez et al., Practical Realtime Strategies for Accurate
+// Indirect Occlusion). Radius and falloff are expressed in game metres.
+const gtao={
+  name:'SkiGTAO',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},
-    size:{value:new Vector2()},focalPixels:{value:0}},
+    size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -21,43 +26,82 @@ const contactShadows={
     uniform mat4 inverseProjection;
     uniform vec2 size;
     uniform float focalPixels;
-    const vec2 spokes[8]=vec2[8](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),
-      vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
+    uniform bool packDepth;
+    const float halfPi=1.570796327;
 
-    float rawDepth(vec2 uv) { return texture2D(tDepth,uv).r; }
-    vec3 viewPosition(vec2 uv,float depth) {
-      vec4 p=inverseProjection*vec4(uv*2.0-1.0,depth*2.0-1.0,1.0);
+    vec3 surface(vec2 uv) {
+      float z=texture2D(tDepth,uv).r;
+      vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);
       return p.xyz/p.w;
     }
-    float ambientContact(vec3 p,vec3 normal) {
-      float reach=clamp(focalPixels*.75/max(-p.z,1.0),2.0,18.0);
-      float sum=0.0;
-      for(int i=0;i<8;i++) {
-        float ring=i%2==0?.54:1.0;
-        vec2 uv=clamp(coords+spokes[i]*reach*ring/size,vec2(0.0),vec2(1.0));
-        vec3 delta=viewPosition(uv,rawDepth(uv))-p;
-        float separation=length(delta);
-        float facing=max(dot(normal,delta)-.016,0.0)/max(separation,.07);
-        sum+=facing*(1.0-smoothstep(.18,1.32,separation));
+
+    // Use the nearest depth difference at silhouettes, where a quad
+    // derivative can cross from the athlete onto the slope behind.
+    vec3 slopeAt(vec3 p,vec2 offset) {
+      vec3 a=p-surface(coords-offset);
+      vec3 b=surface(coords+offset)-p;
+      return abs(a.z)<abs(b.z)?a:b;
+    }
+
+    float horizon(vec3 p,vec3 eyeDir,vec2 direction,float radius,float baseline) {
+      float peak=baseline;
+      for(int k=1;k<=3;k++){
+        float fraction=float(k)/3.;
+        vec2 shift=round(direction*mix(1.,radius,fraction*fraction));
+        vec2 uv=coords+shift/size;
+        if(any(greaterThan(abs(uv-.5),vec2(.5))))continue;
+        vec3 delta=surface(uv)-p;
+        float len=max(.001,length(delta));
+        float cosAngle=(dot(delta,eyeDir)-.008)/len;
+        float weight=1.-smoothstep(.2,1.25,len);
+        peak=max(peak,mix(baseline,cosAngle,weight));
       }
-      return min(.28,sum*.11)*(1.0-smoothstep(38.0,93.0,-p.z));
+      return acos(clamp(peak,-1.,1.));
+    }
+    float visibilityIntegral(float angle,float n) {
+      return .25*(cos(n)-cos(2.*angle-n)+2.*angle*sin(n));
+    }
+    float occlusion(vec3 p,vec3 normal){
+      vec3 eyeDir=normalize(-p);
+      float radius=clamp(focalPixels*.82/max(-p.z,1.),3.,31.);
+      // Interleave slice orientations so individual taps do not leave rings.
+      float rotation=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      float visible=0.,open=0.;
+      for(int i=0;i<3;i++){
+        float angle=(float(i)+rotation)*1.04719755;
+        vec2 dir=vec2(cos(angle),sin(angle));
+        vec3 axis=normalize(cross(eyeDir,vec3(dir,0.)));
+        vec3 tangent=cross(axis,eyeDir);
+        vec2 projected=vec2(dot(normal,tangent),max(.001,dot(normal,eyeDir)));
+        float weight=length(projected);
+        float n=atan(projected.x,projected.y);
+        float right=horizon(p,eyeDir,dir,radius,cos(halfPi+n));
+        float left=horizon(p,eyeDir,-dir,radius,cos(halfPi-n));
+        visible+=weight*(visibilityIntegral(right,n)+visibilityIntegral(-left,n));
+        open+=weight*(visibilityIntegral(halfPi+n,n)+visibilityIntegral(n-halfPi,n));
+      }
+      return clamp(1.-visible/max(.001,open),0.,.68)*(1.-smoothstep(42.,94.,-p.z));
     }
     void main() {
-      float depth=rawDepth(coords);
-      vec3 p=viewPosition(coords,depth);
-      vec3 area=cross(dFdx(p),dFdy(p));
+      vec3 p=surface(coords);
       vec3 color=texture2D(tDiffuse,coords).rgb;
-      if(-p.z<93.0&&dot(area,area)>1e-15) {
-        float occlusion=ambientContact(p,normalize(area));
-        color*=1.0-.70*occlusion*(1.0-smoothstep(.17,1.3,max(color.r,max(color.g,color.b))));
+      if(-p.z<94.) {
+        vec3 dx=slopeAt(p,vec2(1./size.x,0.));
+        vec3 dy=slopeAt(p,vec2(0.,1./size.y));
+        vec3 area=cross(dx,dy);
+        if(dot(area,area)>1e-15){
+          float brightness=max(color.r,max(color.g,color.b));
+          float diffuse=1.-smoothstep(.65,2.4,brightness);
+          color*=1.-.44*diffuse*occlusion(p,normalize(area));
+        }
       }
-      gl_FragColor=vec4(color,1.0);
+      gl_FragColor=vec4(color,packDepth?-p.z:1.);
     }`
 };
 
-class ContactShadowPass extends ShaderPass {
+class GTAOPass extends ShaderPass {
   constructor() {
-    super(contactShadows);
+    super(gtao);
     this.material.depthTest=false;
     this.material.depthWrite=false;
   }
@@ -78,7 +122,10 @@ class SelectiveBloom extends ShaderPass {
     super({uniforms:{tDiffuse:{value:null},tGlow:{value:null}},vertexShader:fullscreenVertex,fragmentShader:`
       varying vec2 coords;
       uniform sampler2D tDiffuse,tGlow;
-      void main() {gl_FragColor=vec4(texture2D(tDiffuse,coords).rgb+.46*texture2D(tGlow,coords).rgb,1.0);}
+      void main() {
+        vec4 scene=texture2D(tDiffuse,coords);
+        gl_FragColor=vec4(scene.rgb+.46*texture2D(tGlow,coords).rgb,scene.a);
+      }
     `});
     this.material.depthTest=false;
     this.material.depthWrite=false;
@@ -164,20 +211,21 @@ class SelectiveBloom extends ShaderPass {
 export function makeBroadcastEffects(renderer,scene,camera,sources) {
   const target=new WebGLRenderTarget(1,1,{type:HalfFloatType,depthTexture:new DepthTexture(1,1,UnsignedIntType)});
   const composer=new EffectComposer(renderer,target);
-  const contact=new ContactShadowPass();
+  const contact=new GTAOPass();
   const bloom=new SelectiveBloom(camera,sources);
   const antialias=new SMAAPass();
   // Resolve low-contrast edges of the skis against bright snow.
   antialias._materialEdges.defines.SMAA_THRESHOLD='0.075';
   const output=new OutputPass();
   const scenePass=new RenderPass(scene,camera);
-  const passes=[scenePass,contact,bloom,antialias,output];
+  const temporal=new TemporalPass();
+  const passes=[scenePass,contact,bloom,temporal,antialias,output];
   // Keep the bloom pyramid valid before the first resize, including on 1×1 canvases.
   composer.setPixelRatio(1);
   composer.setSize(32,32);
   for(const pass of passes) composer.addPass(pass);
   let scaledWidth=0,scaledHeight=0;
-  return {render(view,height,quality,night,visor,reducedEffects){
+  return {render(view,height,quality,night,visor,reducedEffects,frame={}){
     const w=Math.max(32,renderer.domElement.width);
     const h=Math.max(32,renderer.domElement.height);
     const bloomScale=reducedEffects?.22:quality===2?.46:.30;
@@ -190,7 +238,14 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       bloom.setSize(w,h);
     }
     contact.enabled=quality===2&&!reducedEffects;
+    if(contact.enabled&&w*h<=4200000&&frame.actor&&!frame.still) {
+      temporal.begin(camera,frame);
+    } else {
+      temporal.enabled=false;
+      temporal.lastTime=-Infinity;
+    }
     if(contact.enabled) {
+      contact.uniforms.packDepth.value=temporal.enabled;
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.focalPixels.value=view.focal*h/height;
     }
@@ -198,7 +253,11 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     bloom.sceneTarget=composer.readBuffer;
     bloom.visor=visor;
     bloom.glow.strength=quality===2?.49:.38;
-    composer.render();
+    try {
+      composer.render();
+    } finally {
+      temporal.restore(camera);
+    }
   },dispose(){
     for(const pass of passes) pass.dispose();
     composer.dispose();

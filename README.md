@@ -46,7 +46,17 @@ Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmu
 - `work/podmuch/mountain-relief.bin` i `mountain-diffuse.webp` powstały z „Great Mountain” autorstwa Gesy. Próbki wysokości zapisano w siatce 97 × 97, a teksturę śniegu i skał przekonwertowano na WebP. W grze dopasowano skalę, obrót, wysokość i przejście do terenu skoczni. [Great Mountain](https://sketchfab.com/3d-models/great-mountain-dd826f1f05c544ccb671949ebca59721) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - `work/skoki-site` zawiera opcjonalny serwer zapisu i migrację bazy D1. Własne wdrożenie serwera wymaga bazy D1 i zaufanej warstwy uwierzytelniania ustawiającej nagłówek tożsamości. Wersja na GitHub Pages zapisuje dane w przeglądarce.
 
+## Obraz i dźwięk
+
+- W **Kamera i grafika → Grafika** profil Ultra włącza GTAO i czasowe wygładzanie obrazu (TAA) przy obsłudze zmiennoprzecinkowych buforów koloru. TAA działa podczas ruchu do 4,2 mln pikseli i wyłącza się przy ograniczeniu animacji. Cięcie kamery, przewinięcie lub zmiana rozmiaru okna rozpoczynają zbieranie klatek od nowa.
+- **Rekonstrukcja obrazu → WebGPU (eksperymentalna)** włącza opcjonalny etap skalowania i wyostrzania krawędzi. Scenę przygotowuje WebGL 2. Tryb wymaga obsługi WebGPU w przeglądarce i dostępnego adaptera. Po utracie urządzenia gra wyświetla bezpośrednio obraz z WebGL 2.
+- Gra oblicza mapę oświetlenia statycznego obiektu po przygotowaniu geometrii. Profil Automatyczny wykorzystuje pomiary GPU przez `EXT_disjoint_timer_query_webgl2`, jeśli są dostępne. Pola `gpuSceneMs`, `gpuSamples` i `gpuPressure` w raporcie opisują renderowanie sceny WebGL. Przeglądarki bez tych pomiarów korzystają z odstępów między klatkami.
+- Podczas turnieju, Pucharu Świata i wizyt w centrum kariery gra może przygotować teren i przeskalować geometrię kolejnej skoczni w tle. Wymaga to Worker, requestIdleCallback i miejsca na drugą skocznię w pamięci podręcznej.
+- Pełny renderer oblicza ruch śniegu na GPU. Dźwięki skoczka, trybun i nagłośnienia zmieniają położenie względem kamery. Po odpięciu nart gra dobiera warianty kroku na podstawie pozy, prędkości, skrętu i wysokości kolejnego stopnia.
+
 ## Transmisja i diagnostyka
+
+- W pełnej lokalnej powtórce **Zapisz film** przygotowuje WebM bez dźwięku (30 kl./s, VP9 lub VP8) według wybranej kamery i tempa. Przycisk pojawia się po potwierdzeniu dostępności kodera WebCodecs. Po zakodowaniu wybierz **Pobierz WebM**.
 
 - Na podium przycisk „Pobierz zdjęcie” zapisuje plik PNG z osobnego ujęcia całej grupy, bez elementów sterowania. Zmiana ujęcia nie przewija ceremonii.
 - Wiatr zmienny zależy od czasu, pozycji nad zeskokiem i prześwitu. Kompensacja nadal korzysta ze średniej składowej podłużnej w locie. W sieci klatki transmisji niosą zmierzone wartości. Znacznik `field` w powtórce określa, czy odtwarzać model przestrzenny. Jeśli serwer pominął znacznik, gra porównuje zapisane zmiany prędkości bocznej z obydwoma modelami i przy niejednoznacznym wyniku wybiera starszy model.

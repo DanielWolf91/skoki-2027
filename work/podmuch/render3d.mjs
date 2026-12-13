@@ -1,3 +1,6 @@
+import {gpuBudget} from './gpu-budget.mjs';
+import {presentation} from './presentation.mjs';
+import {venueLighting} from './venue-light.mjs';
 import {makeCrew} from "./crew3d.mjs";
 import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
@@ -765,6 +768,8 @@ function makeCrowd(faces,scene,tiles) {
 export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
+  const budget=gpuBudget(renderer.getContext());
+  const output=presentation(layer,refresh);
   layer.setAttribute('aria-hidden','true');
   renderer.outputColorSpace=SRGBColorSpace;
   renderer.toneMapping=ACESFilmicToneMapping;
@@ -844,8 +849,11 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
     side:DoubleSide,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:1.55}));
+  const lighting=venueLighting(materials,shadows.scene);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
   function setWorld(nextFaces,nextLamps) {
+    lighting.setWorld(nextFaces,nextLamps);
+    budget.reset();
     renderer.shadowMap.needsUpdate=true;
     for(const {chunk} of world) {scene.remove(chunk);chunk.geometry.dispose();}
     world=[];
@@ -886,6 +894,22 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
+    if(currentQuality!==settings.quality)budget.reset();
+    output.setEnabled(!!settings.webgpu);
+    budget.begin();
+    try {
+      drawScene(view,kitFaces,actor,rig,settings,selection,time,hill);
+    } finally {
+      budget.end();
+    }
+    output.draw(renderWidth,renderHeight);
+  }
+  function drawScene(view,kitFaces,actor,rig,settings,selection,time,hill) {
+    // Decrease non-essential detail first, preserving the player model and physics.
+    const pressure=settings.adaptive?budget.level:0;
+    if(pressure){
+      settings={...settings,renderScale:Math.min(settings.renderScale,pressure===1?.83:.69)};
+    }
     skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
@@ -1022,7 +1046,9 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
         postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
         const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
-        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects);
+        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,{
+          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather
+        });
         return;
       } catch(error) {
         console.warn('Efekty transmisji zostały wyłączone:',error);
@@ -1036,7 +1062,13 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     renderer.render(scene,camera);
   }
   reference.after(layer);
-  return {layer,resize,frame,setWorld,prepared:()=>shaderReady,usesRig:true,dispose(){
+  return {layer,resize,frame,setWorld,prepared:()=>shaderReady,usesRig:true,
+    get backend(){return output.status;},
+    metrics:()=>({...budget.report(),backend:output.status}),dispose(){
+    lighting.dispose();
+    particles.dispose();
+    budget.reset();
+    output.dispose();
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});

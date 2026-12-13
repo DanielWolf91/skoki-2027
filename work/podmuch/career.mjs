@@ -963,7 +963,7 @@ function historyView(s) {
     }).join('')}</ol>`:'<p>Tu pojawią się wyniki rozegranych konkursów.</p>'}`)}`;
 }
 
-export function mountCareer({openPanel,closePanel,readProfile,findHill,startAttempt,playReview,editProfile,simulateContest,button,resetButton,panel,body,focusMenu}) {
+export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findHill,startAttempt,playReview,editProfile,simulateContest,button,resetButton,panel,body,focusMenu}) {
   let raw=null,state=null,page='plan',notice='',inAttempt=false;
   let activeSlot='skis',selectedGear=null,activeSkill='rytm',review;
   let resetOrigin=null,menuControl=button,storyAction=null;
@@ -1021,6 +1021,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     body.querySelector('.career-story-scene')?.focus({preventScroll:true});
   }
   function render(focusCommand) {
+    if(state&&page==='plan'&&!resetOrigin&&!state.report?.contest)preloadVenue?.(hillFor(current(state).hill));
     if(state&&!resetOrigin&&(state.report?.contest||state.report?.team)) {
       const scene=requiredStory(state,current(state));
       if(scene) {openStory(scene);return;}

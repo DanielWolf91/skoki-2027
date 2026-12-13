@@ -716,6 +716,7 @@ function start(stamp=null) {
       }
     }
     useHill(competition.events[0].hill,false);
+    preloadCompetitionVenue();
     if(competition.live&&competition.stage!=='trial') {
       setRoundOrder();
       continueOrderedRound(stamp);
@@ -1333,6 +1334,7 @@ function exitSequence(actor,leader,trainingPodium=false) {
     add(stairs[1],-Math.PI/2,.32,'turn');
   } else add(seq.steps.at(-1).point,seq.steps.at(-1).heading,.46,'join');
   seq.duration=recovery+walkStart+seq.steps.at(-1).time+.63;
+  matchExitMotion(seq.steps);
   return seq;
 }
 function exitPosition(seq,distance) {
@@ -1359,6 +1361,61 @@ function walkSample(phase,amount) {
     const a=walkBody[(i+7)%8][j],c=walkBody[(i+1)%8][j],d=walkBody[(i+2)%8][j];
     return amount*(b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a))));
   });
+}
+// Retarget the captured gait into a small bank of contact-aligned half steps.
+// The contact schedule remains authoritative for both boot IK and footprints.
+function stepMotion(clip,phase) {
+  const [hip,bob,chest,twist]=walkSample(phase+clip.offset+1,1);
+  const weight=Math.cos(phase*2*Math.PI);
+  return [hip*clip.sway,bob*clip.bounce,chest*clip.sway+clip.turn*.025,
+    twist*clip.swing+clip.turn*.14,weight*clip.swing,clip.lean];
+}
+const stepClips=[
+  {stride:.62,turn:0,rise:0,sway:1,bounce:1,swing:1,lean:0},
+  {stride:.39,turn:0,rise:0,sway:.88,bounce:.68,swing:.62,lean:.008},
+  {stride:0,turn:0,rise:0,sway:.65,bounce:.34,swing:.23,lean:0},
+  {stride:.55,turn:0,rise:.24,sway:1.26,bounce:.52,swing:.46,lean:.067},
+  ...[-.63,.63].flatMap(turn=>[
+    {stride:.02,turn,rise:0,sway:1.16,bounce:.39,swing:.33,lean:.007},
+    {stride:.38,turn,rise:0,sway:1.11,bounce:.74,swing:.66,lean:.022}
+  ])
+].flatMap(clip=>[-.038,0,.038].map(offset=>({...clip,offset})));
+function matchExitMotion(steps) {
+  // Search once per foot contact. Compare the outgoing body pose and velocity
+  // with the next clip, plus the next two world-space targets on the route.
+  const poseScale=[.03,.026,.038,.16,1,.08];
+  const motionAt=(clip,phase)=>{
+    const pose=stepMotion(clip,phase);
+    const past=stepMotion(clip,phase-.035);
+    return {pose,velocity:subtract(pose,past)};
+  };
+  const candidates=[0,.5].map(phase=>stepClips.map(clip=>({clip,...motionAt(clip,phase)})));
+  for(let i=0;i<steps.length;i++){
+    const current=steps[i],next=steps[i+1]??current,future=steps[i+2]??next;
+    const travel=subtract(next.point,current.point);
+    const stride=Math.hypot(travel[0],travel[2]);
+    const turn=turnDelta(current.heading,next.heading);
+    const upcoming=turnDelta(next.heading,future.heading);
+    const outgoing=i?motionAt(steps[i-1].motion,(i%2)*.5):null;
+    let best=Infinity;
+    for(const {clip,pose,velocity} of candidates[i%2]){
+      let cost=((clip.stride-stride)/.23)**2+((clip.rise-travel[1])/.09)**2+
+        ((clip.turn-turn)/.44)**2+.35*((clip.turn-upcoming)/.55)**2+18*clip.offset**2;
+      if(outgoing)for(let k=0;k<pose.length;k++){
+        cost+=.42*((pose[k]-outgoing.pose[k])/poseScale[k])**2+
+          2*((velocity[k]-outgoing.velocity[k])/poseScale[k])**2;
+      }
+      if(cost<best){best=cost;current.motion=clip;}
+    }
+  }
+}
+function matchedWalk(actor,phase) {
+  const index=Math.floor(phase*2),steps=actor.walkPath.steps;
+  const current=steps[index].motion,previous=steps[index-1]?.motion??current;
+  const blend=smooth(0,.52,phase*2-index);
+  const pose=stepMotion(current,phase);
+  const from=blend===1?pose:stepMotion(previous,phase);
+  return between(from,pose,blend).map(v=>v*actor.gaitAmount);
 }
 function walkFoot(actor,side) {
   const {steps}=actor.walkPath;
@@ -1401,7 +1458,8 @@ function exitActor(actor,sequence) {
   if(b.stage==='step')centre[1]=a.point[1];
   if(a.stage==='step')centre[1]=mix(prev.point[1],a.point[1],smooth(0,.79,u));
   const yaw=a.heading+turnDelta(a.heading,b.heading)*move;
-  const lookTurn=clamp(turnDelta(yaw,next.heading)*.56,-.52,.52);
+  const lookAhead=b.heading+turnDelta(b.heading,next.heading)*smooth(0,1,u);
+  const lookTurn=clamp(turnDelta(yaw,lookAhead)*.56,-.52,.52);
   const gateNear=1-smooth(1.7,3.05,Math.abs(centre[2]-gate.z));
   const gaitAmount=smooth(0,.73,progress)*(1-smooth(steps.length-2,steps.length-1,progress));
   const atStage=sequence.leader?smooth(steps.length-14,steps.length-10,progress):0;
@@ -1432,7 +1490,7 @@ function bindingClick(index) {
     click.frequency.exponentialRampToValueAtTime(hz*.4,start+.036);
     gain.gain.setValueAtTime(level,start);
     gain.gain.exponentialRampToValueAtTime(.0001,start+.052);
-    click.connect(gain);gain.connect(context.destination);
+    click.connect(gain);gain.connect(flightAudio.arena?.athlete??context.destination);
     click.start(start);click.stop(start+.056);
   }
 }
@@ -1825,6 +1883,7 @@ function advanceCompetition(stamp) {
     if(competition.mode==='cup') competition.events[competition.index].leaderBib=worldCupLeader();
     competition.stage=competition.trial?'trial':openingStage();
     useHill(competition.events[competition.index].hill,false);
+    preloadCompetitionVenue();
   } else {
     competition.stage=next;
     announceHill(activeHill);
@@ -2384,7 +2443,7 @@ function playAwardTune(country) {
   const [tempo,...notes]=awardTunes[country==='EST'?'FIN':country]??awardTunes.fanfare;
   const bus=context.createGain(),sources=[];
   bus.gain.value=.092;
-  bus.connect(context.destination);
+  bus.connect(flightAudio.arena?.stadium??context.destination);
   podiumMusic={bus,sources};
   const tone=context.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.42,.29,.16,.085,.043]));
   let when=context.currentTime+.27;
@@ -2637,12 +2696,195 @@ function updateReplay() {
   $('replay-phase').textContent=[phase,landingScore,score].filter(Boolean).join(' · ');
   showSpeed(replay.actor);
 }
+// One video track in WebM. Cluster positions are relative to the Segment payload.
+// Keep each encoded frame as a separate block until the final Blob is assembled.
+function replayWebM(config,chunks) {
+  const bytes=(...values)=>Uint8Array.of(...values);
+  function uint(value){
+    const digits=[value&255];
+    while(value>=256){value=Math.floor(value/256);digits.unshift(value&255);}
+    return Uint8Array.from(digits);
+  }
+  function tag(id,...contents){
+    const size=contents.reduce((total,item)=>total+(item.size??item.byteLength),0);
+    // Four-byte EBML variable length size, reserved all-ones value excluded.
+    if(size>=0x0fffffff)throw new Error('Film przekracza limit rozmiaru.');
+    const length=bytes(0x10|(size>>>24),size>>>16,size>>>8,size);
+    return new Blob([uint(id),length,...contents]);
+  }
+  const text=value=>new TextEncoder().encode(value);
+  const number=(id,n)=>tag(id,uint(n));
+  const header=tag(0x1a45dfa3,number(0x4286,1),number(0x42f7,1),number(0x42f2,4),
+    number(0x42f3,8),tag(0x4282,text('webm')),number(0x4287,4),number(0x4285,2));
+  const duration=new DataView(new ArrayBuffer(8));
+  duration.setFloat64(0,chunks.length*1000/config.framerate);
+  const app=text('SKOKI 2027');
+  const info=tag(0x1549a966,number(0x2ad7b1,1000000),tag(0x4489,duration),tag(0x4d80,app),tag(0x5741,app));
+  const tracks=tag(0x1654ae6b,tag(0xae,number(0xd7,1),number(0x73c5,1),number(0x83,1),
+    number(0x23e383,Math.round(1e9/config.framerate)),
+    tag(0x86,text(config.codec==='vp8'?'V_VP8':'V_VP9')),
+    tag(0xe0,number(0xb0,config.width),number(0xba,config.height))));
+  const clusters=[],cues=[];
+  let position=info.size+tracks.size,start=0,blocks=[];
+  function finishCluster(){
+    if(!blocks.length)return;
+    const cluster=tag(0x1f43b675,number(0xe7,start),...blocks);
+    clusters.push(cluster);
+    cues.push(tag(0xbb,number(0xb3,start),tag(0xb7,number(0xf7,1),number(0xf1,position))));
+    position+=cluster.size;
+    blocks=[];
+  }
+  for(const {timestamp,key,data} of chunks){
+    const ms=Math.round(timestamp/1000);
+    if(key){finishCluster();start=ms;}
+    const relative=ms-start;
+    if(relative>32767||relative<0)throw new Error('Nieprawidłowy czas klatki.');
+    blocks.push(tag(0xa3,bytes(0x81,relative>>>8,relative,key?0x80:0),data));
+  }
+  finishCluster();
+  const segment=tag(0x18538067,info,tracks,...clusters,tag(0x1c53bb6b,...cues));
+  return new Blob([header,segment],{type:'video/webm'});
+}
+
+let videoJob=null;
+async function replayCodec(){
+  if(!window.VideoEncoder?.isConfigSupported||!window.VideoFrame)return null;
+  const source=gpu?.layer||canvas;
+  const scale=Math.min(1,1920/Math.max(source.width,source.height),
+    Math.sqrt(1920*1080/(source.width*source.height)));
+  const width=2*Math.floor(source.width*scale/2),height=2*Math.floor(source.height*scale/2);
+  if(!width||!height)return null;
+  for(const codec of ['vp09.00.40.08','vp8']){
+    const config={codec,width,height,framerate:30,latencyMode:'realtime',
+      bitrate:Math.round(clamp(5*width*height,1200000,11000000))};
+    try {
+      if((await VideoEncoder.isConfigSupported(config)).supported)return config;
+    } catch { /* The other codec may still be available. */ }
+  }
+  return null;
+}
+function offerReplayVideo(){
+  const target=replay,button=$('replay-video');
+  button.hidden=true;
+  if(target.clips||onlineReview||onlineJump)return;
+  replayCodec().then(config=>{
+    if(config&&replay===target)button.hidden=false;
+  });
+}
+async function encodeReplay(job,config){
+  const surface=document.createElement('canvas');
+  surface.width=config.width;surface.height=config.height;
+  const pen=surface.getContext('2d',{alpha:false});
+  const chunks=[];
+  let failure=null;
+  const encoder=new VideoEncoder({
+    output(chunk){
+      const data=new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      chunks.push({data,timestamp:chunk.timestamp,key:chunk.type==='key'});
+    },
+    error(error){failure=error;}
+  });
+  const fps=config.framerate;
+  try {
+    encoder.configure(config);
+    let time=0,index=0;
+    cameraReset=true;
+    // Drive the replay clock from the output frame number, independent of screen refresh.
+    while(time<job.source.duration){
+      if(job.cancelled||replay!==job.copy)return null;
+      if(failure)throw failure;
+      if(encoder.encodeQueueSize<5){
+        replay.time=time;
+        updateReplay();
+        render(1/fps,1,time);
+        const source=gpu?.layer||canvas;
+        const scale=Math.min(surface.width/source.width,surface.height/source.height);
+        const w=source.width*scale,h=source.height*scale;
+        pen.clearRect(0,0,surface.width,surface.height);
+        pen.drawImage(source,(surface.width-w)/2,(surface.height-h)/2,w,h);
+        const timestamp=Math.round(index*1e6/fps);
+        const frame=new VideoFrame(surface,{timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp});
+        try {encoder.encode(frame,{keyFrame:index%(fps*2)===0});}
+        finally {frame.close();}
+        const speed=replay.directed&&!replay.manualRate?tvRate(time):replay.rate;
+        time+=speed/fps;
+        index++;
+        $('video-progress').value=Math.min(1,time/replay.duration);
+      }
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+    await encoder.flush();
+    if(job.cancelled)return null;
+    if(failure||chunks.length!==index||!chunks[0]?.key)throw failure||new Error('Niepełny zapis filmu.');
+    return replayWebM(config,chunks);
+  } finally {
+    if(encoder.state!=='closed')encoder.close();
+  }
+}
+function finishVideoJob(job){
+  if(videoJob!==job)return;
+  videoJob=null;
+  job.cancelled=true;
+  if(replay===job.copy){
+    replay=job.source;
+    updateReplay();
+    cameraReset=true;
+    last=0;
+  }
+  if(job.url)URL.revokeObjectURL(job.url);
+  $('video-download').removeAttribute('href');
+}
+async function exportReplayVideo(){
+  if(!replay||replay.clips||onlineReview||onlineJump||videoJob||frameFrozen)return;
+  const dialog=$('video-dialog'),progress=$('video-progress'),status=$('video-status');
+  const download=$('video-download');
+  const job={source:replay,copy:{...replay,playing:false}};
+  videoJob=job;
+  replay=job.copy;
+  progress.hidden=false;
+  progress.value=0;
+  download.hidden=true;
+  status.textContent='Przygotowywanie powtórki · WebM · 30 kl./s · bez dźwięku';
+  $('video-close').textContent='Anuluj';
+  dialog.showModal();
+  updateFlightAudio(s,false);
+  try {
+    const config=await replayCodec();
+    if(job.cancelled)return;
+    if(!config)throw new Error('Kodek wideo jest niedostępny.');
+    const video=await encodeReplay(job,config);
+    if(job.cancelled)return;
+    if(!video)throw new Error('Przerwano powtórkę.');
+    job.url=URL.createObjectURL(video);
+    download.href=job.url;
+    download.download='Skoki-2027-'+activeHill.id+'-'+Math.round(s.distance*10)+'dm.webm';
+    download.hidden=false;
+    const size=video.size<1000000?Math.ceil(video.size/1000)+' kB':num(video.size/1e6,1)+' MB';
+    status.textContent='Film gotowy · '+config.width+' × '+config.height+' · '+size+' · bez dźwięku';
+    download.focus();
+  } catch(error) {
+    if(!job.cancelled){
+      status.textContent='Nie udało się zapisać filmu. Spróbuj ponownie w mniejszym oknie.';
+      console.warn('Eksport powtórki',error);
+    }
+  } finally {
+    if(!job.cancelled){
+      progress.hidden=true;
+      $('video-close').textContent='Wróć do powtórki';
+    }
+  }
+}
+$('video-dialog').addEventListener('close',()=>{if(videoJob)finishVideoJob(videoJob);});
+$('replay-video').addEventListener('click',exportReplayVideo);
+
 function openReplay(record=false,returnToTable=false) {
   if(s.state!=='result'||!recording?.frames.length) return false;
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
   replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable};
+  offerReplayVideo();
   replay.tvAvailable=!record&&!careerReview&&s.outStart>s.flightStart;
   replay.directed=replay.tvAvailable&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   $('result').hidden=true;
@@ -3118,7 +3360,7 @@ function showRecordNotice(actor) {
     });
     source.connect(gain);
     arena.connect(gain);
-    gain.connect(context.destination);
+    gain.connect(flightAudio.arena?.stadium??context.destination);
     source.onended=()=>{
       source.disconnect();gain.disconnect();arena.disconnect();
       for(const [delay,reflection] of reflections) {
@@ -3130,12 +3372,59 @@ function showRecordNotice(actor) {
     source.start(now,offset,recordClipSeconds);
   }).catch(()=>{});
 }
+// Position sources in camera space. The native listener stays at the origin,
+// facing -Z, so a replay camera cut moves all emitters on the same audio clock.
+function arenaAudio(context){
+  if(!context.createPanner)return null;
+  try {
+    function emitter(reference,rolloff){
+      const pan=context.createPanner();
+      if(!pan.positionX)throw new Error('AudioParam');
+      pan.panningModel='equalpower';
+      pan.distanceModel='inverse';
+      pan.refDistance=reference;
+      pan.rolloffFactor=rolloff;
+      pan.connect(context.destination);
+      return pan;
+    }
+    const athlete=emitter(9,.085),stadium=emitter(43,.22);
+    const stands=context.createGain();
+    const left=emitter(29,.21),right=emitter(29,.21);
+    // Two sections of the crowd arriving at slightly different times.
+    const diffuse=context.createDelay(.05);
+    diffuse.delayTime.value=.019;
+    stands.gain.value=.60;
+    stands.connect(left);
+    stands.connect(diffuse);
+    diffuse.connect(right);
+    let next=0;
+    function update(actor,view){
+      const now=context.currentTime;
+      if(now<next)return;
+      next=now+1/45;
+      const {eye,right:horizontal,up,forward}=view;
+      function place(node,x,y,z){
+        const relative=[x-eye[0],y-eye[1],z-eye[2]];
+        node.positionX.setTargetAtTime(dot(relative,horizontal),now,.042);
+        node.positionY.setTargetAtTime(dot(relative,up),now,.042);
+        node.positionZ.setTargetAtTime(-dot(relative,forward),now,.042);
+      }
+      place(athlete,actor.x,actor.y+.65,actor.z??0);
+      const base=terrain(176*hillScale),edge=landingWidth(190*hillScale)+7*hillWidth;
+      place(left,clamp(actor.x,163*hillScale,222*hillScale),base+3,-edge);
+      place(right,clamp(actor.x,163*hillScale,205*hillScale),base+3,edge);
+      place(stadium,runoutEnd,base+8,0);
+    }
+    return {athlete,stands,stadium,update};
+  }catch{return null;}
+}
 function enableFlightAudio() {
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!controls.sound||!Audio) return;
   try {
     if(!flightAudio) {
       const context=new Audio();
+      const arena=arenaAudio(context);
       const buffer=context.createBuffer(1,context.sampleRate*2,context.sampleRate);
       const samples=buffer.getChannelData(0);
       for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
@@ -3143,17 +3432,17 @@ function enableFlightAudio() {
       noise.buffer=buffer;noise.loop=true;
       filter.type='lowpass';filter.frequency.value=750;
       gain.gain.value=0;
-      noise.connect(filter);filter.connect(gain);gain.connect(context.destination);
+      noise.connect(filter);filter.connect(gain);gain.connect(arena?.athlete??context.destination);
       noise.start();
       const murmur=context.createBiquadFilter(),crowd=context.createGain();
       murmur.type='bandpass';murmur.frequency.value=370;murmur.Q.value=.57;
       crowd.gain.value=0;
-      noise.connect(murmur);murmur.connect(crowd);crowd.connect(context.destination);
+      noise.connect(murmur);murmur.connect(crowd);crowd.connect(arena?.stands??context.destination);
 
       const skiFilter=context.createBiquadFilter(),skiGain=context.createGain();
       skiFilter.type='bandpass';skiFilter.frequency.value=790;skiFilter.Q.value=.58;
       skiGain.gain.value=0;
-      noise.connect(skiFilter);skiFilter.connect(skiGain);skiGain.connect(context.destination);
+      noise.connect(skiFilter);skiFilter.connect(skiGain);skiGain.connect(arena?.athlete??context.destination);
 
       const clapBuffer=context.createBuffer(1,Math.round(context.sampleRate*2.4),context.sampleRate);
       const clapSamples=clapBuffer.getChannelData(0);
@@ -3171,9 +3460,9 @@ function enableFlightAudio() {
       claps.buffer=clapBuffer;claps.loop=true;
       clapFilter.type='bandpass';clapFilter.frequency.value=1240;clapFilter.Q.value=.55;
       applause.gain.value=0;
-      claps.connect(clapFilter);clapFilter.connect(applause);applause.connect(context.destination);
+      claps.connect(clapFilter);clapFilter.connect(applause);applause.connect(arena?.stands??context.destination);
       claps.start();
-      flightAudio={context,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
+      flightAudio={context,arena,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
         crowdLevel:0,clapLevel:0,active:false,turbulence:0};
       if(window.SkokiBoot) {
         flightAudio.recordBuffer=window.SkokiBoot.soundtrack()
@@ -3391,6 +3680,7 @@ try {
     }
   }
   cameraSettings.adaptive=cameraSettings.quality===1&&saved?.adaptive!==false;
+  if(saved?.webgpu===true&&window.navigator?.gpu)cameraSettings.webgpu=true;
 } catch {}
 const favoriteCameraKey='podmuch-camera-favorite';
 function cameraPreset(value) {
@@ -3463,7 +3753,8 @@ const red=['#c94634','#a8312e','#84272d'];
 paletteFinish.set(hallColors,finishes.concrete);
 paletteFinish.set(steel,finishes.steel);
 const baseLandingWidth=x=>7+Math.min(Math.max(x,0),146)*.108-5.8*smooth(206,baseRunoutEnd,x);
-const crossWidth=z=>Math.sign(z)*(Math.min(3,Math.abs(z))+Math.max(0,Math.abs(z)-3)*hillWidth);
+const scaledWidth=(z,width)=>Math.sign(z)*(Math.min(3,Math.abs(z))+Math.max(0,Math.abs(z)-3)*width);
+const crossWidth=z=>scaledWidth(z,hillWidth);
 const landingWidth=x=>crossWidth(baseLandingWidth(x/hillScale));
 function towerDrop(x,z) {
   return 28*smooth(-132,-106,x)*(1-smooth(-88,-14,x))*(1-smooth(10,55,Math.abs(z)));
@@ -5497,18 +5788,161 @@ function buildVenueLandmarks(id) {
 // Keep at most one previous venue for returning from a competition or review.
 const preparedHills=new Map();
 const hillCacheSize=(window.navigator?.deviceMemory??4)<4?1:2;
+const hillGeometryKey=hill=>JSON.stringify([hill.id,hill.name,hill.k,hill.hs,hill.inrun]);
+function venueScale(hill){
+  const length=hill.hs/140;
+  return {length,height:length*(1+clamp((hill.k/hill.hs-125/140)*.16,-.025,.025)),width:Math.sqrt(length)};
+}
+function venueInrun(hill){
+  if(hill.id==='innsbruck')return towerInrun.slice(0,towerHouseStart);
+  if(hill.id==='willingen'||hill.id==='vikersund')return hillsideInrun.slice(0,hillsideHouseStart);
+  return hill.inrun==='tower'?towerInrun:hillsideInrun;
+}
+// Build only terrain and vertex transforms off-thread. The animated objects and
+// their materials continue sharing references with the original stadium mesh.
+function venueWorkerMain(){
+  let scale,landscape,offset=0;
+  self.onmessage=({data})=>{
+    if(data.scale){
+      scale=data.scale;
+      landscape=data.setting?venueLandscape(data.setting):[];
+    }
+    if(!data.vertices){
+      const batch=landscape.slice(offset,offset+384);
+      offset+=batch.length;
+      self.postMessage({batch,done:offset===landscape.length});
+      if(offset===landscape.length)venueLandscapes.clear();
+      return;
+    }
+    const {vertices,normals}=data;
+    for(let i=0;i<vertices.length;i+=3){
+      vertices[i]*=scale.length;
+      vertices[i+1]*=scale.height;
+      vertices[i+2]=scaledWidth(vertices[i+2],scale.width);
+    }
+    for(let i=0;i<normals.length;i+=3){
+      const x=normals[i]/scale.length,y=normals[i+1]/scale.height,z=normals[i+2]/scale.width;
+      const length=Math.hypot(x,y,z)||1;
+      normals[i]=x/length;
+      normals[i+1]=y/length;
+      normals[i+2]=z/length;
+    }
+    self.postMessage(data,[vertices.buffer,normals.buffer]);
+  };
+}
+function createVenueWorker(){
+  // Share the same terrain equations in Pages and the standalone HTML. Only
+  // built-in constants are embedded here. Hill parameters travel as messages.
+  const helpers={clamp,mix,smooth,normalize,face,baseTerrain,baseRamp,baseSnowfield,baseLandingWidth,
+    mountainUV,sampleMountain,backgroundTerrain,buildMountains,venueLandscape,scaledWidth};
+  const constants={profile,baseRunoutEnd,mountainProfiles,mountainSamples,mountainRelief,summits,venueSummits};
+  const source=['"use strict"; const venueLandscapes=new Map();'];
+  for(const [name,value] of Object.entries(constants))source.push('const '+name+'='+JSON.stringify(value)+';');
+  for(const [name,fn] of Object.entries(helpers))source.push('const '+name+'='+fn.toString()+';');
+  source.push('('+venueWorkerMain.toString()+')();');
+  const url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}));
+  try{return new Worker(url,{name:'Skoki • geometria skoczni'});}
+  finally{URL.revokeObjectURL(url);}
+}
+let nextVenue=null;
+function cancelVenue(){
+  nextVenue?.worker?.terminate();
+  nextVenue=null;
+}
+function preloadVenue(hill){
+  if(!hill||hillCacheSize<2||!window.Worker||!window.requestIdleCallback||!gpu?.usesRig)return;
+  const key=hillGeometryKey(hill);
+  if(preparedHills.has(key)||nextVenue?.key===key)return;
+  cancelVenue();
+  const job=nextVenue={key,faces:null,processed:0};
+  const scale=venueScale(hill),style=landscapeStyle[hill.id];
+  const setting=venueLandscapes.has(style)?null:style;
+  let worker,backdrop=[];
+  const fail=()=>{if(nextVenue===job)cancelVenue();};
+  function idle(task){
+    window.requestIdleCallback(deadline=>{
+      if(nextVenue!==job)return;
+      if(['inrun','flight','outrun'].includes(s.state)){
+        window.setTimeout(()=>{if(nextVenue===job)idle(task);},300);
+        return;
+      }
+      if(!deadline.didTimeout&&deadline.timeRemaining()<3){idle(task);return;}
+      try{task();}catch{fail();}
+    },{timeout:350});
+  }
+  function finish(){
+    worker.terminate();
+    job.worker=null;
+    job.ready=true;
+  }
+  function sendBatch(){
+    const first=job.processed,end=Math.min(first+1024,job.faces.length);
+    let points=0,directions=0;
+    for(let i=first;i<end;i++){
+      points+=job.faces[i].list.length;
+      directions+=job.faces[i].normals?.length??0;
+    }
+    const vertices=new Float64Array(3*points),normals=new Float64Array(3*directions);
+    let v=0,n=0;
+    for(let i=first;i<end;i++){
+      const face=job.faces[i];
+      for(const point of face.list){vertices.set(point,v);v+=3;}
+      if(face.normals)for(const normal of face.normals){normals.set(normal,n);n+=3;}
+    }
+    worker.postMessage({end,vertices,normals},[vertices.buffer,normals.buffer]);
+  }
+  function receive({data}){
+    if(nextVenue!==job)return;
+    idle(()=>{
+      if(data.batch){
+        backdrop.push(...data.batch);
+        if(!data.done){worker.postMessage({});return;}
+        if(setting)venueLandscapes.set(setting,backdrop);
+        backdrop=null;
+        job.faces=venueFaces(hill,venueInrun(hill));
+        if(scale.length===1&&scale.height===1){finish();return;}
+      }else{
+        const {vertices,normals,end}=data;
+        let v=0,n=0;
+        for(let i=job.processed;i<end;i++){
+          const face=job.faces[i];
+          job.faces[i]={...face,list:face.list.map(()=>[vertices[v++],vertices[v++],vertices[v++]]),
+            normals:face.normals?.map(()=>[normals[n++],normals[n++],normals[n++]])};
+        }
+        job.processed=end;
+        if(end===job.faces.length){finish();return;}
+      }
+      sendBatch();
+    });
+  }
+  idle(()=>{
+    // The speculative venue occupies the previous venue's slot, never a third one.
+    for(const [id,entry] of preparedHills)if(entry.faces!==worldFaces)preparedHills.delete(id);
+    job.worker=worker=createVenueWorker();
+    worker.onerror=worker.onmessageerror=fail;
+    worker.onmessage=receive;
+    worker.postMessage({scale,setting});
+  });
+}
+function preloadCompetitionVenue(){
+  const next=competition.events.slice(competition.index+1).find(event=>event.hill.id!==activeHill.id);
+  if(next)preloadVenue(next.hill);
+}
 function prepareHill(hill) {
   snowRuns.length=0;
   activeHill=hill;
-  hillScale=hill.hs/140;
-  hillHeight=hillScale*(1+clamp((hill.k/hill.hs-125/140)*.16,-.025,.025));
-  hillWidth=Math.sqrt(hillScale);
+  const scale=venueScale(hill);
+  hillScale=scale.length;
+  hillHeight=scale.height;
+  hillWidth=scale.width;
   initialX=baseStart*hillScale;
   inrunSpeed=referenceInrunSpeed(hill);
   inrunDrive=calibrateInrun(inrunSpeed);
   runoutEnd=baseRunoutEnd*hillScale;
   buildDistances();
-  const key=JSON.stringify([hill.id,hill.name,hill.k,hill.hs,hill.inrun]);
+  const key=hillGeometryKey(hill);
+  const staged=nextVenue?.key===key?nextVenue:null;
+  cancelVenue();
   const cached=preparedHills.get(key);
   if(cached) {
     preparedHills.delete(key);
@@ -5520,14 +5954,14 @@ function prepareHill(hill) {
     eventBoards.splice(0,eventBoards.length,...cached.boards);
   } else {
     if(preparedHills.size>=hillCacheSize)preparedHills.delete(preparedHills.keys().next().value);
-    buildHillGeometry(hill);
+    buildHillGeometry(hill,staged);
     preparedHills.set(key,{faces:worldFaces,lamps:worldLamps,start:podiumStageStart,end:podiumStageEnd,boards:eventBoards.slice()});
   }
   refreshMenu();
   updateRecordLine();
   updateEventScreens();
 }
-function buildHillGeometry(hill) {
+function buildHillGeometry(hill,staged) {
   const warp=([x,y,z])=>[x*hillScale,y*hillHeight,crossWidth(z)];
   const transformMotion=motion=>{
     if(!motion) return undefined;
@@ -5541,15 +5975,21 @@ function buildHillGeometry(hill) {
     }
     return out;
   };
-  let inrun=hill.inrun==='tower'?towerInrun:hillsideInrun;
-  if(hill.id==='innsbruck') inrun=towerInrun.slice(0,towerHouseStart);
-  if(hill.id==='willingen'||hill.id==='vikersund') inrun=hillsideInrun.slice(0,hillsideHouseStart);
-  const baseFaces=venueFaces(hill,inrun);
+  const baseFaces=staged?.faces??venueFaces(hill,venueInrun(hill));
   buildResort(hill,baseFaces);
-  if(hillScale===1&&hillHeight===1) worldFaces=baseFaces;
-  else worldFaces=baseFaces.map(f=>({...f,list:f.list.map(warp),motion:transformMotion(f.motion),
-    supporter:f.supporter?{...f.supporter,origin:warp(f.supporter.origin),height:f.supporter.height*Math.min(hillScale,hillWidth)}:undefined,
-    normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))}));
+  if(hillScale!==1||hillHeight!==1){
+    const prepared=staged?.processed??0;
+    for(let i=0;i<baseFaces.length;i++){
+      const f=baseFaces[i];
+      if(i<prepared&&!f.motion&&!f.supporter)continue;
+      const points=i<prepared?f:{...f,list:f.list.map(warp),
+        normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))};
+      if(f.motion)points.motion=transformMotion(f.motion);
+      if(f.supporter)points.supporter={...f.supporter,origin:warp(f.supporter.origin),height:f.supporter.height*Math.min(hillScale,hillWidth)};
+      baseFaces[i]=points;
+    }
+  }
+  worldFaces=baseFaces;
   worldLamps=lampPositions.map(l=>({source:warp(l.source),target:warp(l.target)}));
   buildVenueLandmarks(hill.id);
   eventDistrict(hill);
@@ -6257,7 +6697,7 @@ function exitPose(actor) {
     const brace=blendPose(poses.fall,poses.support,smooth(-1.36,-.65,age));
     return {...blendPose(brace,poses.upright,smooth(-.79,0,age)),angle:0};
   }
-  const [hipSway,bob,chestSway,twist]=walkSample(phase,amount);
+  const [hipSway,bob,chestSway,twist,walkCycle,lean]=matchedWalk(actor,phase);
   const reach=smooth(.19,.74,age)*(1-smooth(2.07,2.69,age));
   const weight=smooth(.18,.67,age)*(1-smooth(1.11,1.51,age))-smooth(1.13,1.61,age)*(1-smooth(1.96,2.35,age));
   const pose=blendPose(blendPose(poses.upright,poses.unclip,reach),poses.carry,smooth(2.47,2.93,age));
@@ -6266,11 +6706,12 @@ function exitPose(actor) {
   pose.hip[1]+=bob;
   pose.hip[2]=hipSway+.077*weight;
   pose.shoulder[1]+=bob+breath-.024*tired;
-  pose.head[0]+=.074*tired;
+  pose.shoulder[0]+=lean;
+  pose.head[0]+=.074*tired+lean;
   pose.head[1]+=bob+breath-.068*tired;
   pose.shoulder[2]=chestSway-.023*actor.gaitAmount+.026*weight;
   pose.head[2]=pose.shoulder[2]-.052*weight;
-  return {...pose,angle:0,walkCycle:Math.cos(phase*Math.PI*2)*amount,
+  return {...pose,angle:0,walkCycle,
     headTurn:actor.lookTurn*amount-.34*weight+.14*actor.gateNear,
     torsoTurn:twist+.34*actor.lookTurn*amount-.18*weight};
 }
@@ -6905,9 +7346,12 @@ const landingPowderSamples=Array.from({length:64},(_,i)=>{
   };
   return {delay:sample(1),speed:sample(2),side:sample(3),lift:sample(4),size:sample(5),life:sample(6)};
 });
-function landingPowder(actor,age,impact,quality) {
-  const blades=skiPaths({...actor,x:actor.touchdownX??actor.x,z:actor.touchdownZ??actor.z,
+function landingPaths(actor){
+  return skiPaths({...actor,x:actor.touchdownX??actor.x,z:actor.touchdownZ??actor.z,
     tick:actor.outStart,yaw:actor.touchdownYaw??actor.yaw,brake:0});
+}
+function landingPowder(actor,age,impact,quality) {
+  const blades=landingPaths(actor);
   const speed=actor.touchdownSpeed??actor.v,lateral=actor.touchdownVZ??0;
   const telemark=actor.landing==='Telemark',strength=clamp(impact,.35,1.3);
   const budget=quality===2?64:quality===1?46:28;
@@ -7141,6 +7585,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
   const model=actor.hidden?[]:skier(actor,rig,skiTips);
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
+  if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
   else hideFlightArc();
   const podium=[];
@@ -7168,9 +7613,7 @@ function render(elapsed,blend=1,visualTime=0) {
   if(!rig) for(const faces of overlays) model.push(...faces);
   const contact=skiContact(actor),shadow=jumperShadow(actor);
   if(!rig) snowSpray(actor,model,contact);
-  else if(contact.impact&&!contact.fall&&contact.skid<=.055) {
-    contact.powder=landingPowder(actor,contact.age,contact.impact,cameraSettings.quality);
-  }
+  else if(contact.impact&&!contact.fall&&contact.skid<=.035)contact.landingPaths=landingPaths(actor);
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
@@ -7422,6 +7865,7 @@ function clearHeldControls() {
 }
 $('meet-intro').addEventListener('click',endOpening);
 window.addEventListener('keydown',e=>{
+  if(videoJob)return;
   if(openingFilm){
     e.preventDefault();
     if(!e.repeat&&['Space','Escape','Enter'].includes(e.code))endOpening();
@@ -8210,7 +8654,9 @@ function settingsPanel(refresh=false) {
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
     <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Wysoka jakość','Ultra','Automatyczny'],cameraSettings.quality===1&&cameraSettings.adaptive?3:cameraSettings.quality)+
-    `<p class="setting-note">Profil Automatyczny dopasowuje rozdzielczość sceny 3D do płynności gry. Pozostałe profile używają stałej skali podczas skoku.</p>
+    (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
+      '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
+    `<p class="setting-note">Profil Automatyczny dopasowuje efekty i rozdzielczość do płynności gry. Ultra dodaje cieniowanie GTAO i wygładzanie w ruchu.</p>
     <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
@@ -8249,6 +8695,14 @@ function settingsPanel(refresh=false) {
   });
   function applyGraphics() {
     renderScale.reset();resizeScene();cameraReset=true;saveCamera();
+  }
+  if(gpu?.metrics&&window.navigator?.gpu){
+    $('gpu-status').textContent=gpu.backend;
+    $('webgpu').addEventListener('change',event=>{
+      if(event.target.value==='1')cameraSettings.webgpu=true;
+      else delete cameraSettings.webgpu;
+      applyGraphics();
+    });
   }
   $('quality').addEventListener('change',e=>{
     const profile=Number(e.target.value);
@@ -8381,6 +8835,7 @@ if(frameSamples) window.skokiPerf={
       worstActiveMs:Math.max(0,...frameSamples.filter(sample=>sample.active).map(sample=>sample.interval)),frameIntervalMs:summarize(frameSamples.map(sample=>sample.interval)),
       cpuFrameMs:summarize(frameSamples.map(sample=>sample.cpu)),
       sceneCpuMs:summarize(frameSamples.flatMap(sample=>sample.scene===null?[]:[sample.scene])),
+      ...gpu?.metrics?.(),
       quality:cameraSettings.quality,width,height,pixelRatio:ratio,
       renderScale:cameraSettings.adaptive&&gpu?.usesRig?renderScale.factor:1,
       renderWidth:(gpu?.layer||canvas).width,renderHeight:(gpu?.layer||canvas).height};
@@ -8403,7 +8858,7 @@ function storePodiumPhoto(){
 }
 function frame(time) {
   requestAnimationFrame(frame);
-  if(frameFrozen||loadingScene) return;
+  if(frameFrozen||loadingScene||videoJob) return;
   if(document.hidden||resultsPanelOpen()) {
     last=0;
     accumulator=0;
@@ -8499,6 +8954,10 @@ function frame(time) {
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
     render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,onlineLive?.actor.tick??replay?.actor.tick??time*.001);
+    if(modal&&$('panel').dataset.kind==='camera'&&gpu?.backend){
+      const status=$('gpu-status');
+      if(status&&status.textContent!==gpu.backend)status.textContent=gpu.backend;
+    }
     if(ceremony?.capture&&ceremony.time>=1.55)storePodiumPhoto();
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
@@ -8525,7 +8984,7 @@ const careerButton=$('menu-career');
 function mountCareer() {
   window.PodmuchCareer.mountCareer({
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
-    findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
+    preloadVenue,findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
     simulateContest:simulateCareerContest,button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
     focusMenu:target=>{if(s.state==='ready'&&!$('panel').open) (target&&!target.hidden?target:careerButton).focus();}
   });

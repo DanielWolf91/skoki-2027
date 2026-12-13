@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, ConeGeometry, DataTexture, DoubleSide, DynamicDrawUsage,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, ConeGeometry, DataTexture, DoubleSide,
   FogExp2, LinearFilter, Mesh, Points, RGBAFormat, ShaderMaterial, SpotLight, Sprite, SpriteMaterial, Vector3, Vector4
 } from 'three';
 
@@ -220,7 +220,7 @@ function snowFragment(airborne) {return `
   }`;}
 
 function flurries(lamps) {
-  const count=1280,values=new Float32Array(count*3);
+  const count=2400,values=new Float32Array(count*3);
   for(let i=0;i<values.length;i++) values[i]=seeded(i);
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new BufferAttribute(values,3));
@@ -246,7 +246,7 @@ function flurries(lamps) {
         float angle=position.x*27.0+clock.x*(.7+position.z);
         vec3 volume=vec3(56.0,27.0,46.0);
         float s=.44+position.z*.94;
-        vec3 stepWind=clock.x*vec3(-clock.y*(.48+s*.40),-s,clock.w*(.55+s*.40)+position.x*.43);
+        vec3 stepWind=vec3(-clock.y*(.48+s*.40),-clock.x*s,clock.w*(.55+s*.40)+clock.x*(position.x-.5)*.43);
         vec3 p=mod(position*volume+stepWind-origin+volume*.5,volume)-volume*.5;
         p.x+=sin(clock.x*1.82+position.y*105.0)*.52;
         p.z+=cos(clock.x+position.z*94.0)*.59;
@@ -275,42 +275,122 @@ function flurries(lamps) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
+  let lastTime=null;
+  uniforms.clock.value.set(0,0,0,0);
   return {object,setLamps,update(view,actor,settings,time,ratio,darkness) {
     object.visible=settings.weather==='snow';
     if(!object.visible) return;
-    const budget=settings.quality===2?count:settings.quality===1?870:485;
+    const budget=settings.quality===2?count:settings.quality===1?1280:485;
+    // Integrate the wind over the frame, avoiding jumps when a gust arrives late in the contest.
+    const dt=lastTime===null||settings.still?0:clamp(time-lastTime,-.12,.12);
+    lastTime=time;
+    const clock=uniforms.clock.value;
+    clock.x+=dt;
+    clock.y+=(actor.wind??0)*dt;
+    clock.z=view.focal*ratio;
+    clock.w+=(actor.windSide??0)*dt;
     geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)*(settings.snowfall??1)));
     uniforms.origin.value.fromArray(view.eye);
-    uniforms.clock.value.set(time,actor.wind,view.focal*ratio,actor.windSide);
     uniforms.tint.value.set(darkness?0xc6dff7:0xf2f7ff);
     uniforms.dark.value=darkness;
   }};
 }
 
-const powderSamples=Array.from({length:145},(_,i)=>({
-  delay:seeded(i*5)*.18,back:2.6+seeded(i*5+1)*5.6,side:(seeded(i*5+2)-.5)*6.5,
-  lift:.82+seeded(i*5+3)*3.2,size:.028+seeded(i*5+4)*.103
-}));
+// A persistent buffer of launch seeds. Compute each grain analytically from the
+// event clock, so scrubbing or playing a slow replay does not accumulate drift.
 function spray(terrain) {
-  const positions=new Float32Array(powderSamples.length*3),visuals=new Float32Array(powderSamples.length*2);
+  const capacity=384;
+  const seeds=new Float32Array(capacity*3),shape=new Float32Array(capacity*3);
+  for(let i=0;i<capacity;i++){
+    for(let j=0;j<3;j++){
+      seeds[i*3+j]=seeded(i*7+j);
+      shape[i*3+j]=seeded(i*7+j+3);
+    }
+  }
   const geometry=new BufferGeometry();
-  const position=new BufferAttribute(positions,3).setUsage(DynamicDrawUsage);
-  const visual=new BufferAttribute(visuals,2).setUsage(DynamicDrawUsage);
-  geometry.setAttribute('position',position);
-  geometry.setAttribute('flake',visual);
-  const uniforms={focal:{value:800},tint:{value:new Color(0xebf3ff)}};
+  geometry.setAttribute('position',new BufferAttribute(seeds,3));
+  geometry.setAttribute('shape',new BufferAttribute(shape,3));
+  const blades=[new Vector4(),new Vector4()];
+  const floor=new Float32Array(25);
+  const uniforms={
+    focal:{value:800},tint:{value:new Color(0xebf3ff)},blade:{value:blades},
+    eventTime:{value:0},mode:{value:0},strength:{value:0},speed:{value:0},
+    lateral:{value:0},fan:{value:0},telemark:{value:false},wind:{value:new Vector3()},
+    floorStart:{value:0},floorStep:{value:1},heights:{value:floor}
+  };
   const material=new ShaderMaterial({uniforms,transparent:true,depthWrite:false,
     vertexShader:`
-      attribute vec2 flake;
-      uniform float focal;
+      attribute vec3 shape;
+      uniform float focal,eventTime,strength,speed,lateral,fan,floorStart,floorStep;
+      uniform float heights[25];
+      uniform int mode;
+      uniform bool telemark;
+      uniform vec4 blade[2];
+      uniform vec3 wind;
       varying float visibleAmount,resolved;
       varying vec2 grainAxis;
+      float surface(float x) {
+        float u=clamp((x-floorStart)/floorStep,0.0,23.999);
+        int i=int(u);
+        return mix(heights[i],heights[i+1],fract(u));
+      }
       void main() {
-        float angle=flake.x*97.0;
-        vec4 mv=modelViewMatrix*vec4(position,1.0);
-        gl_PointSize=clamp(flake.x*focal/max(.35,-mv.z),1.0,32.0);
-        visibleAmount=flake.y;
+        int foot=gl_VertexID%2;
+        float side=foot==0?-1.0:1.0;
+        bool launch=mode==0,landing=mode==1,braking=mode==2,fall=mode==3;
+        float load=landing&&telemark?(foot==0?.64:1.12):1.0;
+        float delay=landing?.014+position.x*.083+(telemark&&foot==0?.032:0.0):
+          position.x*(fall?.26:.077);
+        float life=landing?.16+.18*shape.z:(fall?.59:.23)+.32*shape.y;
+        float t=braking?mod(eventTime*.81+position.x*1.7,life):eventTime-delay;
+        if(t<=0.0||t>=life){
+          gl_Position=vec4(2.0,2.0,2.0,1.0);
+          gl_PointSize=1.0;
+          return;
+        }
+        vec4 ski=blade[foot];
+        vec2 axis=ski.zw;
+        vec2 across=vec2(-axis.y,axis.x);
+        float tail=landing?-.16-.62*position.y:-.43-.34*position.x;
+        vec2 xz=ski.xy+axis*tail+across*(side*.047);
+        float vx=2.6+position.y*5.6;
+        float vz=(position.z-.5)*6.5;
+        float lift=.82+3.2*shape.x;
+        float diameter=.028+shape.y*.103;
+        float intensity=1.0;
+        if(landing){
+          float eject=side*mix(.18,1.45,position.z)*(.68+.32*strength)*load;
+          xz+=vec2(speed*(delay+t*mix(.61,.86,position.y)),lateral*(delay+t*.7))+across*t*eject;
+          lift=mix(.65,2.1,shape.x)*sqrt(strength)*load;
+          diameter=mix(.036,.104,shape.y)*(1.0+t*2.0);
+          intensity=(.21+.26*strength)*load;
+        }else if(braking){
+          xz+=t*vec2(-speed*.47-vx,vz*(1.0+strength*.55)+(fan==0.0?side:fan)*strength*5.2);
+          lift*=.70+strength;
+          diameter*=1.0+strength*1.20;
+          intensity=.78*strength;
+        }else if(fall){
+          xz+=vec2(delay*speed+t*(speed*.33-vx),delay*lateral+t*vz*2.5);
+          lift*=strength;
+          diameter*=sqrt(strength);
+          intensity=.46*strength;
+        }else{
+          xz+=t*vec2(-vx-3.7,vz*.47);
+          intensity=.34;
+        }
+        xz+=wind.xz*t*t*(.46+.6*shape.z);
+        float height=max(0.0,t*lift-4.9*t*t);
+        if(!landing){
+          height*=braking?.78:fall?.64:.48;
+          diameter*=1.0+t*2.8;
+        }
+        float y=launch?.075-xz.x*.183:surface(xz.x)+.034;
+        vec4 mv=modelViewMatrix*vec4(xz.x,y+height,xz.y,1.0);
+        gl_PointSize=clamp(diameter*focal/max(.35,-mv.z),1.0,32.0);
+        float decay=smoothstep(0.0,.026,t)*(1.0-smoothstep(life*.22,life,t));
+        visibleAmount=decay*intensity*smoothstep(.35,1.2,-mv.z);
         resolved=smoothstep(2.5,6.0,gl_PointSize);
+        float angle=shape.y*27.0+t*shape.x*12.0;
         grainAxis=vec2(cos(angle),sin(angle));
         gl_Position=projectionMatrix*mv;
       }`,
@@ -319,51 +399,41 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall,powder},skiContacts) {
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall,landingPaths},skiContacts) {
     const braking=skid>.035;
-    const down=impact>0;
     const launchAge=actor.tick-actor.flightStart;
     const launch=actor.state==='flight'&&launchAge>=0&&launchAge<.42;
-    object.visible=braking||down||launch;
-    if(!object.visible) return;
-    const budget=settings.quality===2?145:settings.quality===1?102:61;
-    const speed=actor.touchdownSpeed??actor.v;
-    const strength=braking?skid:down?impact:1;
-    const max=powder?0:braking?budget:down?Math.floor(budget*mix(.54,1,clamp(impact-.57,0,1))):29;
-    const spread=braking?1+skid*.55:fall?2.5:actor.landing==='Telemark'?.55:1.18;
+    object.visible=braking||impact>0||launch;
+    if(!object.visible)return;
+    const landing=!braking&&!launch&&!fall;
+    const budget=settings.quality===2?capacity:settings.quality===1?210:90;
+    const particles=launch?.23:landing?.53:1;
+    geometry.setDrawRange(0,Math.ceil(budget*particles*(settings.renderScale??1)*.5)*2);
+    uniforms.eventTime.value=launch?launchAge:braking?actor.tick:age;
+    uniforms.mode.value=launch?0:braking?2:fall?3:1;
+    uniforms.strength.value=braking?skid:impact;
+    uniforms.speed.value=braking?actor.v:actor.touchdownSpeed??actor.v;
+    uniforms.lateral.value=actor.touchdownVZ??0;
+    uniforms.fan.value=actor.runout?.plow?0:-Math.sign(actor.yaw||0);
+    uniforms.telemark.value=actor.landing==='Telemark';
+    uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
+    const x=braking?actor.x:actor.touchdownX??actor.x;
+    const z=braking?actor.z:actor.touchdownZ??actor.z;
     const yaw=braking?actor.yaw||0:actor.touchdownYaw||0;
-    const cos=Math.cos(yaw),sin=Math.sin(yaw);
-    let count=0;
-    if(powder) for(const {x,y,z,size,opacity} of powder) {
-      position.setXYZ(count,x,y,z);
-      visual.setXY(count,size,opacity);
-      count++;
+    for(let i=0;i<2;i++){
+      const side=i*2-1;
+      const ski=braking?skiContacts?.[i]:landingPaths?.[i];
+      if(launch) blades[i].set(0,side*.27,1,0);
+      else if(ski) blades[i].set(ski.x,ski.z,ski.dx??Math.cos(ski.angle),ski.dz??Math.sin(ski.angle));
+      else blades[i].set(x-side*.29*Math.sin(yaw),z+side*.29*Math.cos(yaw),Math.cos(yaw),Math.sin(yaw));
     }
-    for(let i=0;i<max;i++) {
-      const sample=powderSamples[i],life=(braking?.23:down?(fall?.59:.32):.25)+sample.size*2.8;
-      const delay=sample.delay*(down?(fall?1.45:.67):.43);
-      const t=braking?(actor.tick*.81+sample.delay*9.4)%life:(down?age:launchAge)-delay;
-      if(t<=0||t>=life) continue;
-      const decay=ease(0,.035,t)*(1-ease(life*.25,life,t));
-      const blade=i%2?1:-1;
-      const ski=braking?skiContacts?.[i%2]:null;
-      const tail=-.43-sample.delay*1.8+(!braking&&down?blade*(actor.touchdownPose?.stride??0):0);
-      const edgeX=tail*cos-blade*.29*sin,edgeZ=tail*sin+blade*.29*cos;
-      const x=braking?(ski?ski.x+tail*Math.cos(ski.angle):actor.x+edgeX)-t*(actor.v*.47+sample.back):
-        down?actor.touchdownX+edgeX+delay*speed+t*(speed*.33-sample.back):-.45-t*(sample.back+3.7);
-      const lift=Math.max(0,t*sample.lift*(braking?.70+skid:strength)-4.8*t*t)*(braking?.78:down?(fall?.64:1):.48);
-      const y=(braking||down?terrain(x):.02-x*.183)+.055+lift;
-      const fan=braking?(actor.runout?.plow?blade:-Math.sign(yaw)||blade)*skid*5.2:0;
-      const z=braking?(ski?ski.z+tail*Math.sin(ski.angle):actor.z+edgeZ)+t*(sample.side*spread+fan):
-        down?actor.touchdownZ+edgeZ+delay*(actor.touchdownVZ??0)+t*sample.side*spread:blade*.29+t*sample.side*.47;
-      const size=sample.size*(1+t*2.8)*(braking?1+skid*1.20:Math.sqrt(strength));
-      const opacity=decay*(braking?.92*skid:down?.57*strength:.36);
-      position.setXYZ(count,x,y,z);
-      visual.setXY(count,size,opacity);
-      count++;
+    // One small height strip follows the emitter and respects custom hill profiles.
+    if(!launch){
+      const start=Math.floor(x)-(braking?20:5),step=braking?1:1.5;
+      for(let i=0;i<floor.length;i++)floor[i]=terrain(start+i*step);
+      uniforms.floorStep.value=step;
+      uniforms.floorStart.value=start;
     }
-    geometry.setDrawRange(0,count);
-    position.needsUpdate=visual.needsUpdate=true;
     uniforms.focal.value=view.focal*ratio;
     uniforms.tint.value.set(darkness?0xb9d1f2:0xf3f9ff);
   }};
@@ -372,7 +442,13 @@ function spray(terrain) {
 export function makeParticles(scene,terrain,lamps) {
   const snow=flurries(lamps),powder=spray(terrain);
   scene.add(snow.object,powder.object);
-  return {setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
+  return {dispose(){
+    for(const {object} of [snow,powder]){
+      scene.remove(object);
+      object.geometry.dispose();
+      object.material.dispose();
+    }
+  },setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
     snow.update(view,actor,settings,time,ratio,darkness);
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
   }};
