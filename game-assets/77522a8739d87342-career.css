@@ -269,6 +269,24 @@
 .career-story-choices button{text-align:left;white-space:normal;min-height:44px}
 .career-story-layout summary{cursor:pointer;font-weight:700}
 .career-story-log{margin-top:10px}
+
+.trophy-display{display:grid;grid-template-columns: minmax(210px,45%) 1fr;align-items:center;gap:12px;padding:12px 20px;border:1px solid #47757f;border-radius:16px;background:radial-gradient(ellipse at 22% 55%,#226172,#0d303e 46%,#0a1c2a 90%)}
+.trophy-display canvas{position:static;width:100%;height:auto;max-height:265px;object-fit:contain;touch-action:pan-y;cursor:grab;background:radial-gradient(ellipse 42% 6% at 50% 91%,#081f2bdd,transparent)}
+.trophy-display canvas:active{cursor:grabbing}
+.trophy-display small,.award-album{color:#b4d7e2}
+.trophy-display h3{margin:6px 0;color:#fff;font-size:clamp(18px,2.4vw,27px);line-height:1.15}
+.award-pager{display:flex;gap:18px;align-items:center;margin:14px 0}
+.award-pager b{font-variant-numeric:tabular-nums;color:#92f5df}
+.award-pager button{font-size:24px;padding:0;min-height:44px;width:44px}
+.award-album{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px;font-size:.86rem}
+.award-album figure{margin:0;overflow:hidden;border:1px solid #43616e;border-radius:12px;background:#102e3c}
+.award-album img{width:100%;height:166px;display:block;object-fit:contain;background:#081e2c}
+.award-album figcaption{padding:9px 12px}
+@media(max-width:680px){
+  .trophy-display{grid-template-columns:1fr;text-align:center;padding:8px 10px 14px;gap:0;background:radial-gradient(ellipse at 50% 30%,#226172,#0a1c2a 75%)}
+  .trophy-display canvas{max-height:190px}
+  .award-pager{justify-content:center;margin:8px 0}
+}
 .career-cover{--career-image:url(b3aa851a57ffa7ec-career-hill.webp)}
 .career-loadout{--career-gear-image:url(10b44f672abb96ea-career-gear-variants.webp)}
 .career-story-art{--story-image:url(001a8bad3e61fb7a-career-story-scenes.webp)}

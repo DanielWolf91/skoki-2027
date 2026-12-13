@@ -65,11 +65,23 @@ export function careerVideoLibrary() {
     writes.set(name,pending);
     pending.finally(()=>{if(writes.get(name)===pending) writes.delete(name);});
   }
+  function photo(id,photo){
+    const name=key(id,'@podium');
+    const pending=(writes.get(name)??Promise.resolve()).then(async()=>{
+      const rows=cache.get(name)??await access('readonly',store=>store.get(name))??[];
+      const updated=[photo,...rows.filter(row=>row.id!==photo.id)].slice(0,8);
+      cache.set(name,updated);
+      await access('readwrite',store=>store.put(updated,name));
+    });
+    writes.set(name,pending);
+    pending.finally(()=>{if(writes.get(name)===pending)writes.delete(name);});
+    return pending;
+  }
   async function remove(id) {
     const prefix=id+':';
-    for(const name of cache.keys()) if(name.startsWith(prefix)) cache.delete(name);
     await Promise.all([...writes].filter(([name])=>name.startsWith(prefix)).map(([,pending])=>pending));
+    for(const name of cache.keys()) if(name.startsWith(prefix)) cache.delete(name);
     await access('readwrite',store=>store.delete(IDBKeyRange.bound(prefix,prefix+'\uffff')));
   }
-  return {read,add,remove};
+  return {read,add,photo,remove};
 }

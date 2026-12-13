@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {alignedTime,beginAttempt,careerPayout,chapters,escapeHTML,eventFor,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,scheduleFor,storageKey,tourStanding} from './career.mjs';
+import {alignedTime,beginAttempt,careerAwards,careerPayout,chapters,escapeHTML,eventFor,finishAttempt,loadCareer,mountCareer,newCareer,nextWeek,preparation,raceFormat,scheduleFor,storageKey,tourStanding} from './career.mjs';
 import {gear,slots,gearUnlocked,gearFinish,gearAppearance,loadout,simulateKit} from './career-workshop.mjs';
 import {nextSkill,recordSkillJump} from './career-skills.mjs';
 import {careerStories} from './career-stories.mjs';
@@ -8,12 +8,32 @@ import {extraCareerStories} from './career-stories-extra.mjs';
 import {sponsorTerms} from './career-sponsors.mjs';
 import {seasonTable,nationalSelection,canTeamStart} from './career-selection.mjs';
 import {coachSuggestion} from './career-coach.mjs';
-import {mergeReview,practiceFor} from './career-video.mjs';
+import {careerVideoLibrary,mergeReview,practiceFor} from './career-video.mjs';
 
 const profile={name:'Hanna & <Góral>',country:'FIN',suit:'#aa0044'};
 const jump={distance:43.5,timing:.96,lead:12,landing:'Telemark',flight:.08,landingMs:247};
 const report={place:1,points:292,unfinished:false};
 const make=()=>newCareer(profile,'podhale','technique','test-career');
+{
+  const state=make();
+  assert.deepEqual(careerAwards(state),[]);
+  const season={chapter:4,season:1,calendarVersion:state.calendarVersion};
+  state.history=scheduleFor(season).map((_,week)=>({...season,place:1,week,rivals:[['AUT','Test',2]]}));
+  const last=state.history.pop();
+  assert(!careerAwards(state).some(t=>t.kind==='globe'));
+  state.history.push(last);
+  assert.equal(careerAwards(state).filter(t=>t.kind==='globe').length,1);
+  const worlds={...season,chapter:5,season:2,championship:0};
+  state.history.push({...worlds,place:2,week:scheduleFor(worlds).findIndex(race=>race.medals)});
+  assert.equal(careerAwards(state)[0].kind,'medal');
+  const library=careerVideoLibrary();
+  for(let id=0;id<11;id++)library.photo(state.id,{id});
+  await library.photo(state.id,{id:5});
+  const album=await library.read(state.id,'@podium');
+  assert.deepEqual(album.map(row=>row.id),[5,10,9,8,7,6,4,3]);
+  await library.remove(state.id);
+  assert.equal(await library.read(state.id,'@podium'),null);
+}
 const selection=make();
 selection.chapter=3;selection.week=scheduleFor(selection).findIndex(race=>race.date==='2027-01-17');
 assert(selection.week>0);

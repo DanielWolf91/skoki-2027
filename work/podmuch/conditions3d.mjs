@@ -279,7 +279,7 @@ function flurries(lamps) {
     object.visible=settings.weather==='snow';
     if(!object.visible) return;
     const budget=settings.quality===2?count:settings.quality===1?870:485;
-    geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)));
+    geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)*(settings.snowfall??1)));
     uniforms.origin.value.fromArray(view.eye);
     uniforms.clock.value.set(time,actor.wind,view.focal*ratio,actor.windSide);
     uniforms.tint.value.set(darkness?0xc6dff7:0xf2f7ff);

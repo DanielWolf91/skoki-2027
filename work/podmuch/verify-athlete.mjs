@@ -79,7 +79,11 @@ const head=bindings.get('head').object;
 const helmet=head.getObjectByName('helmet');
 assert.equal(helmet.material.name,'Kask Carbon Pro');
 assert.equal(head.getObjectByName('goggles').material.name,'Carbon Pro · szyba');
-assert.equal(skin.morphTargetInfluences.length,1);
+assert.equal(skin.morphTargetInfluences.length,5);
+for(const target of skin.geometry.morphAttributes.position) {
+  assert(target.array.every(value=>Number.isFinite(value)&&Math.abs(value)<.026));
+  assert(target.array.some(value=>Math.abs(value)>.001));
+}
 // The scan and pads share the rig's resting coordinates.
 const cheekMaterial=new MeshBasicMaterial({side:DoubleSide});
 const restFace=new Mesh(skin.geometry,cheekMaterial);
@@ -210,7 +214,7 @@ for(const {name,rig,skis} of shots) {
   const uv=topsheets.flatMap(face=>face.texcoords);
   assert(uv.some(([u])=>u===0)&&uv.some(([u])=>u===1),'Grafika obejmuje całą długość narty.');
   assert(uv.every(([u,v])=>u>=0&&u<=1&&v>=0&&v<=1));
-  assert.equal(skis.filter(face=>face.material===6).length,28,'Wiązania i linki obu nart.');
+  assert.equal(skis.filter(face=>face.material===6).length,32,'Wiązania i linki obu nart.');
   for(const [joint,[start,end]] of Object.entries(rig.joints)) {
     if(!/^(thigh|shin|arm|forearm)[LR]$/.test(joint)) continue;
     const measured=Math.hypot(...end.map((value,i)=>value-start[i]));

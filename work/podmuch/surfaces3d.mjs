@@ -93,6 +93,7 @@ export function makeSnowMaterial(style,detail,shadows) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
     shader.uniforms.runHistory=shadows.tracks;
+    shader.uniforms.trackSnow=shadows.trackSnow;
     shader.uniforms.snowScene=shadows.scene;
     shader.uniforms.snowContact={value:shadows.contact};
     shader.uniforms.snowSkis={value:shadows.skis};
@@ -105,6 +106,7 @@ export function makeSnowMaterial(style,detail,shadows) {
       varying float windowSpill;
       uniform sampler2D runHistory;
       uniform vec2 snowScene;
+      uniform float trackSnow;
       uniform vec4 snowContact,snowSkis[2],snowLanding;
       float skiShade(vec4 path,vec3 p) {
         vec2 d=p.xz-path.xz;
@@ -157,6 +159,9 @@ export function makeSnowMaterial(style,detail,shadows) {
       ${style==='ice'?`
       float polish=1.0-smoothstep(.018,.049,abs(abs(ground.y+.005)-.27));
       diffuseColor.rgb*=mix(vec3(.79,.88,.94),vec3(.94,1.01,1.04),polish);
+      // More fresh snow sticks to the lips of the groove than the ski contact patch.
+      float dust=trackSnow*(1.-.73*polish)*(.6+.4*smoothstep(.15,.83,grain.a+.24*wind));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.925,.975),dust);
       `:''}
       diffuseColor.rgb*=1.0+${f(variation)}*(grain.a-.50)+.033*drift+.023*wind-.033*grooves;
       if(snowLanding.w>0.0) {
@@ -166,7 +171,7 @@ export function makeSnowMaterial(style,detail,shadows) {
       }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
-      ${style==='ice'?'roughnessFactor=mix(.44,roughnessFactor*.72,polish);':''}
+      ${style==='ice'?'roughnessFactor=mix(mix(.44,roughnessFactor*.72,polish),.81,dust);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};
       slopes.y+=cos(ridges)*groom*.091+.36*bank;

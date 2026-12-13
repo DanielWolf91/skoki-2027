@@ -18,6 +18,14 @@ Na GitHub Pages publikuj razem wygenerowane `index.html`, `sw.js` i katalog `gam
 
 Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmuch-built.html`, który można otworzyć bez serwera. Do zbudowania wyłącznie wersji jednoplikowej wystarczy `npm run build`.
 
+## Oprawa zawodów i trofea
+
+- Przed pierwszą serią na danym obiekcie gra pokazuje stadion i strefę przygotowań. Kliknięcie, dotknięcie, spacja, Enter lub Escape pomijają wprowadzenie. Odliczanie na belce i skok rywala ruszają dopiero po nim. Systemowe ograniczenie animacji wyłącza wprowadzenie.
+- W kreatorze w zakładce Profil można wybrać rysy twarzy i zarost. Warianty korzystają z jednego modelu i deformacji siatki w pełnym trybie graficznym.
+- W konkursach lokalnych pogoda mieszana korzysta z ziarna zawodów. Pora dnia jest stała w obrębie konkursu. Siła opadów, czas od początku opadów i pozycja w kolejce wpływają na opór torów. Przed kolejną serią tory są czyszczone.
+- W karierze otwórz **Sezon → Trofea**. Przeciągnij model lub ustaw na nim fokus i użyj strzałek. Moduł `career-cabinet.mjs` renderuje tylko przy otwarciu widoku i interakcji. Gablotka korzysta z historii kariery. Do wyliczenia Kryształowej Kuli potrzeba wyników rywali z pełnego sezonu Pucharu Świata.
+- Od tej wersji po 1,55 s oglądania ceremonii z własnym zawodnikiem na podium gra zapisuje zdjęcie w tej przeglądarce. Album przechowuje do ośmiu ujęć na karierę w IndexedDB. Bez tej bazy zdjęcia pozostają w pamięci do odświeżenia strony. Reset kariery usuwa też album.
+
 ## Pliki projektu
 
 - `work/podmuch/web/` zawiera ekran startowy, ładowanie zasobów, dekoder w osobnym wątku i obsługę pamięci podręcznej. Moduły kariery i multiplayera są pobierane przy wejściu do trybu. Pliki w `game-assets/` generuje skrypt budujący wersję na Pages.

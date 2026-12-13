@@ -7,6 +7,7 @@ import {seasonTable,nationalSelection,canGuestStart,losesWorldCupPlace,canTeamSt
 import {schedules,fullSchedules,latestCalendarVersion,championshipSchedules,championshipEditions,calendarHills,calendarSources} from './career-calendar.mjs';
 import {coachSuggestion,coachMetric,evaluateCoachPlan} from './career-coach.mjs';
 export {careerPayout} from './career-finance.mjs';
+import {mountCabinet} from './career-cabinet.mjs';
 import {careerVideoLibrary,practiceFor} from './career-video.mjs';
 export {alignedTime} from './career-video.mjs';
 
@@ -899,7 +900,33 @@ function financeView(s) {
     <a href="${worldCupRules}" target="_blank" rel="noopener">Tabela Pucharu Świata</a></p>
     <p>Premie mistrzowskie i umowy sponsorów to kwoty przyjęte w karierze.</p>`)}`;
 }
-function cabinetView(s) {
+export function careerAwards(s){
+  const awards=[],seasons=new Map();
+  for(const entry of s.history){
+    if(!seasons.has(entry.season))seasons.set(entry.season,[]);
+    seasons.get(entry.season).push(entry);
+    if(!(entry.place>=1&&entry.place<=3))continue;
+    const race=eventFor(entry);
+    if(!race)continue;
+    const medal=race.medals;
+    awards.push({kind:medal?'medal':'cup',season:entry.season,place:entry.place,
+      title:race.title,detail:medal?['Złoty medal','Srebrny medal','Brązowy medal'][entry.place-1]:entry.place+'. miejsce'});
+  }
+  for(const [season,entries] of seasons){
+    const tour=tourStanding(entries);
+    if(tour?.rounds===4&&tour.place&&tour.place<=3)awards.push({kind:'cup',place:tour.place,
+      title:'Turniej Czterech Skoczni',detail:tour.place+'. miejsce w turnieju',season});
+    const last=entries.at(-1),calendar=scheduleFor(last);
+    if(!calendar||last.chapter<4||last.guest||entries.length!==calendar.length||last.week!==calendar.length-1)continue;
+    const cup=entries.filter(row=>(row.cycle??row.chapter)===4);
+    if(!cup.length||cup.some(row=>!row.rivals?.length))continue;
+    const player=seasonTable(cup,4,season,s.profile).rows.find(row=>row.player);
+    if(player?.place===1)awards.push({kind:'globe',season,place:1,title:'Kryształowa Kula',
+      detail:'Puchar Świata · '+player.points+' pkt'});
+  }
+  return awards.reverse().sort((a,b)=>b.season-a.season);
+}
+function cabinetView(s,items) {
   const championships={olympic:'Igrzyska olimpijskie',world:'Mistrzostwa świata',flying:'MŚ w lotach'};
   const seasons=new Map();
   for(const item of s.history) {
@@ -910,7 +937,16 @@ function cabinetView(s) {
   const tours=[...seasons.values()].map(tourStanding).filter(result=>result.rounds===4&&result.place);
   const best=tours.reduce((top,result)=>!top||result.place<top.place?result:top,null);
   const medalCount=rows=>['🥇','🥈','🥉'].map((icon,i)=>icon+' '+rows.filter(row=>row.place===i+1).length).join(' · ');
-  return `<h3 class="career-section">Gablotka trofeów</h3><div class="career-split career-medals">
+  return `<h3 class="career-section">Gablotka trofeów · ${items.length}</h3>
+    ${items.length?`<section class="trophy-display">
+      <canvas tabindex="0" aria-label="Obracaj trofeum przeciągnięciem lub strzałkami" width="600" height="480"></canvas>
+      <div aria-live="polite"><small id="award-detail"></small><h3 id="award-title"></h3>
+      <div class="award-pager"><button type="button" aria-label="Poprzednie trofeum" data-award="-1">‹</button>
+      <b id="award-index"></b><button type="button" aria-label="Następne trofeum" data-award="1">›</button></div>
+      <small>Przeciągnij, aby obrócić trofeum</small></div></section>`:
+      card('<h4>Pierwsze trofeum</h4><p>Stań na podium w konkursie, żeby zapełnić gablotę.</p>')}
+    <h3 class="career-section">Zdjęcia z podium</h3><div class="award-album">Tu pojawią się zdjęcia z oglądanych ceremonii z Twoim udziałem.</div>
+    <div class="career-split career-medals">
     ${Object.entries(championships).map(([kind,label])=>card(`<div class="career-trophy" aria-hidden="true">${{olympic:'🏅',world:'🏆',flying:'🦅'}[kind]}</div>
       <h4>${label}</h4><p>${medalCount(s.history.filter(row=>eventFor(row)?.medals===kind))}</p>`)).join('')}
     ${card(`<div class="career-trophy" aria-hidden="true">🏔️</div><h4>Turniej Czterech Skoczni</h4>
@@ -998,6 +1034,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const active=careerSections.find(([,pages])=>pages.includes(page))?.[1];
     const titles=[['olympic','Mistrz olimpijski'],['world','Mistrz świata'],['flying','Mistrz świata w lotach']];
     const title=state&&titles.find(([id])=>titleEarned(state,id))?.[1];
+    const awards=page==='cabinet'&&state&&!resetView?careerAwards(state):null;
     const content=resetView??(state?`<div class="career-profile">
        <div><h3>${escapeHTML(state.profile.name)}</h3><p>${clubs[state.club].name} · ${chapter.name} · Sezon ${state.season}${title?' · '+title:''}</p></div>
        <dl><div><dt>Budżet</dt><dd>${money(state.budget)}</dd></div><div><dt>Pkt umiejętności</dt><dd>${state.xp}</dd></div>
@@ -1008,7 +1045,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
        ${({plan:()=>planView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
          gear:()=>gearView(state,hillName,activeSlot,selectedGear),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
-         finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state),save:()=>card(`<h3>Ustawienia kariery</h3>
+         finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state,awards),save:()=>card(`<h3>Ustawienia kariery</h3>
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>
            <p>Łatwy osłabia rywali. Na Trudnym skaczą dalej, zdobywają lepsze noty i rzadziej upadają. Zmiana obowiązuje od następnego startu.</p>
            <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}</div></div>`:setupView());
@@ -1035,6 +1072,7 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
       panel.scrollTop=0;
       body.querySelector('[data-primary], input')?.focus({preventScroll:true});
     }
+    if(awards)mountCabinet(body,awards,library.read(state.id,'@podium'));
   }
   function loadVideo() {
     const id=state?.id,hill=state?.reviewHill;
@@ -1101,7 +1139,11 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     let expectedRaw=raw;
     inAttempt=true;
     closePanel();
+    const season=state.season;
     startAttempt({...config,
+      savePodium:pending.kind!=='contest'?null:(image,place)=>{
+        if(state?.id===career)library.photo(career,{id,image,caption:hill.name+' · '+place+'. miejsce · Sezon '+season});
+      },
       hillBest:pending.kind==='contest'?()=>state.mediaBests[race.hill]??0:null,
       onResult(jump,result,checkpoint,clip) {
         if(raw!==expectedRaw||state?.pending?.id!==id) return 'stale';

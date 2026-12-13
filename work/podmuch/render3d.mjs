@@ -27,7 +27,7 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
 
 const restCoordinates=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens;
-  uniform vec2 podmuchBib,podmuchFlow;
+  uniform vec2 podmuchBib,podmuchFlow,podmuchTraits;
   uniform float podmuchTeamLivery,podmuchBootTint;
   uniform sampler2D podmuchPrint;
   float bibInk(vec2 uv,vec2 cell,vec2 size) {
@@ -135,7 +135,12 @@ const finishCode={
     float stitched=edge*seam(abs(panel)-.005,.0013)*stitches;
     float zipper=seam(width,.0035)*step(.05,p.x)*smoothstep(.93,.95,p.y);
     dye*=1.-.41*seamEdge-.62*zipper;
-    diffuseColor.rgb=dye+stitched*.032;
+    // Flatlock seams around the sleeve panels and contrasting knee reinforcement.
+    float gusset=leg*outside*(1.-smoothstep(.082,.087,abs(p.y-.544+.32*p.x)));
+    dye*=1.-.19*gusset;
+    float piping=seam(abs(p.y-.544+.32*p.x)-.086,.002)*leg*outside;
+    piping+=arm*seam(p.y-1.11+.28*p.x,.004);
+    diffuseColor.rgb=mix(dye,gold,.78*piping)+stitched*.032;
     float weaveA=dot(p,vec3(532.0,109.0,-235.0));
     float weaveB=dot(p,vec3(-248.0,466.0,153.0));
     float threadFade=1.0-smoothstep(.58,2.4,max(fwidth(weaveA),fwidth(weaveB)));
@@ -172,6 +177,11 @@ const finishCode={
     vec3 paint=podmuchHelmet*(1.+.054*fibre);
     paint=mix(paint,paint*.58+vec3(.012,.014,.017),panel);
     diffuseColor.rgb=mix(paint,vec3(.94,.46,.045),stripe);
+    float rail=abs(p.z)-.047-.018*cos(23.*p.x);
+    float vent=seam(rail,.006)*smoothstep(1.733,1.754,p.y)*(1.-smoothstep(.052,.073,abs(p.x)));
+    float rim=seam(abs(rail)-.007,.0018)*smoothstep(1.74,1.755,p.y);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.007,.012,.018),vent*.84)+rim*.13;
+    podmuchRelief=.00072*rim-.0028*vent;
     podmuchRoughness=.425+.08*panel-.16*stripe+.036*fibre;`,
   lens:`
     vec3 p=podmuchRest;
@@ -195,7 +205,8 @@ const finishCode={
     float jaw=1.-smoothstep(edge-.006,edge+.005,p.y);
     float moustache=(1.-smoothstep(.021,.036,side))
       *(1.-smoothstep(.004,.012,abs(p.y-1.619+.13*side)));
-    float beard=max(jaw,moustache)*(1.-lips)*front*smoothstep(1.55,1.58,p.y);
+    float beard=max(jaw,moustache)*(1.-lips)*front*smoothstep(1.55,1.58,p.y)*podmuchTraits.y;
+    skin*=mix(vec3(1.08,1.055,1.02),vec3(.49,.36,.31),podmuchTraits.x);
     vec2 cell=vec2(p.z+sign(p.z)*(.14-p.x)*.78,p.y+.32*p.x)*1120.;
     cell+=vec2(.24*sin(cell.y*1.83),.23*cos(cell.x*1.57));
     vec3 hash=fract(floor(cell).xyx*vec3(.1031,.1030,.0973));
@@ -255,6 +266,7 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchLens={value:outfit.goggles};
     shader.uniforms.podmuchBootTint=outfit.bootTint;
     shader.uniforms.podmuchFlex={value:outfit.flex};
+    shader.uniforms.podmuchTraits={value:outfit.traits};
     shader.uniforms.podmuchFlow={value:outfit.flow};
     shader.uniforms.podmuchBib={value:outfit.bib};
     shader.uniforms.podmuchTeamLivery=outfit.team;
@@ -307,16 +319,25 @@ function attachFace(model,face) {
     weights[offset+2]=(1-shoulder)*skull;
   }
   // Small facial blend shape driven by the celebration pose.
-  const smile=new Float32Array(position.count*3);
+  const [smile,breadth,chin,nose,breath]=Array.from({length:5},()=>new Float32Array(position.count*3));
   for(let i=0;i<position.count;i++) {
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
     const corner=Math.exp(-(((Math.abs(z)-.024)/.014)**2+((y-1.608)/.015)**2))*smooth(.092,.123,x);
+    // Keep the eye socket, ear pads and neck joins on the original contact surfaces.
+    const lower=smooth(1.545,1.582,y)*(1-smooth(1.62,1.659,y))*smooth(.015,.083,x);
+    const tip=Math.exp(-(((y-1.636)/.013)**2+(z/.019)**2))*smooth(.116,.139,x);
+    breadth[3*i+2]=.17*z*lower;
+    chin[3*i]=.009*lower*smooth(.104,.126,x);
+    chin[3*i+1]=-.009*lower*(1-smooth(1.577,1.612,y));
+    nose[3*i]=.008*tip;
+    nose[3*i+2]=.17*z*tip;
+    breath[3*i+1]=-.0037*lower*(1-smooth(1.60,1.611,y))*smooth(.082,.12,x);
     smile[3*i]=-.0018*corner;
     smile[3*i+1]=.0046*corner;
     smile[3*i+2]=.0032*Math.sign(z)*corner;
   }
   geometry.morphTargetsRelative=true;
-  geometry.morphAttributes.position=[new BufferAttribute(smile,3)];
+  geometry.morphAttributes.position=[smile,breadth,chin,nose,breath].map(array=>new BufferAttribute(array,3));
   geometry.setAttribute('skinIndex',new BufferAttribute(indices,4));
   geometry.setAttribute('skinWeight',new BufferAttribute(weights,4));
   const skin=new SkinnedMesh(geometry,material);
@@ -359,7 +380,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const prepared=new Set();
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
-    flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
+    traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
   const face=model.getObjectByName("FaceScan");
   const worn={};
   model.traverse(object=>{
@@ -387,7 +408,16 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   }
   function update(rig,style) {
     const {origin,roll,angle,joints,yaw=0}=rig;
-    if(face)face.morphTargetInfluences[0]=rig.smile??0;
+    if(face) {
+      const id=style?.faceId??0;
+      const shape=face.morphTargetInfluences;
+      shape[0]=rig.smile??0;
+      shape[1]=id?((id%4)-1.5)*.64:0;
+      shape[2]=id?(Math.floor(id/4)-1.5)*.6:0;
+      shape[3]=id?Math.sin(2.42*id):0;
+      shape[4]=rig.breath??0;
+      outfit.traits.set(id?(id*7%16)/16:.13,style?.beard??(id?[.03,.52,1,1.38][id%4]:1));
+    }
     model.position.fromArray(origin);
     model.rotation.set(roll,-yaw,angle,'YZX');
     for(const [key,fallback] of [['suit','#365b69'],['legs','#1e2e39'],['helmet','#dde8e0'],['boots','#353e48'],['goggles','#bad9f7']]) {
@@ -809,7 +839,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const history=makeTrackMap();
-  const shadows={tracks:{value:history.texture},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const shadows={trackSnow:{value:0},tracks:{value:history.texture},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
@@ -936,8 +966,9 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       other.update(podium[i].rig,podium[i].appearance);
     }
     for(let i=podium.length;i<podiumAthletes.length;i++) podiumAthletes[i].model.visible=false;
+    shadows.trackSnow.value=selection.trackSnow??0;
     const grounded=actor.state==='flight'?clamp(1-(actor.tick-actor.flightStart)*8,0,1):1;
-    const groundAmount=actor.hidden||!rig?.skiContacts||actor.ceremony||actor.exitAge!==undefined?0:grounded;
+    const groundAmount=actor.hidden||!rig?.skiContacts||actor.ceremony||actor.stageDeck||actor.exitAge!==undefined?0:grounded;
     shadows.contact.set(actor.x,Math.tan(rig?.angle??0),actor.z,groundAmount);
     if(groundAmount) {
       for(let i=0;i<2;i++) {
@@ -953,7 +984,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
+    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);

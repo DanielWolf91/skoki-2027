@@ -57,6 +57,25 @@ const select = (value, trial) => {
 function chooseGate(gate) {
   el('start-gate').events.change({target:{value:String(gate)}});
 }
+assert(run(`
+  (() => {
+    const saved={...conditionMode};
+    competition=createCompetition('contest',activeHill,false);
+    competition.stage='final';
+    competition.order=competition.roster;
+    conditionMode.weather='snow';
+    const last=competition.order.length-1,early=meetWeather('first',0),late=meetWeather('final',last);
+    const rival=competition.order[last];
+    const snowSpeed=simulatedJump(rival,'final',activeHill).takeoffSpeed;
+    conditionMode.weather='clear';
+    const drySpeed=simulatedJump(rival,'final',activeHill).takeoffSpeed;
+    const dry=meetWeather('final',last);
+    Object.assign(conditionMode,saved);
+    competition=null;
+    return early.day===late.day&&early.snowfall<late.snowfall&&early.trackSnow===0&&
+      late.trackSnow>.9&&dry.trackSnow===0&&drySpeed>snowSpeed;
+  })()
+`),'Opady i narastający opór torów przy stałej porze zawodów');
 assert.equal(el('start-gate').value,'8');
 const gateSpeeds=[1,8,12].map(gate=>{
   chooseGate(gate);

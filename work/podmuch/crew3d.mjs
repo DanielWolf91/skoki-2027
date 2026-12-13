@@ -33,6 +33,7 @@ function parts(){
 }
 function station(role){
   const base=parts(),top=parts();
+  const wax=role==='wax';
   const tv=role==='tv',press=role==='press',camera=tv||press;
   const dark=0x202c3b,rubber=0x111921,steel=0x9caab5,trim=0xf5f2e7;
   const vest=tv?0x3389a3:press?0xd33c4a:0xff9d19;
@@ -43,12 +44,13 @@ function station(role){
     base.tube([f,.1,z],[s*.14,.49,z+.073],.087,dark,1.14);
     base.oval(s*.14,.49,z+.07,.103,.105,.112,dark);
     base.tube([s*.14,.49,z+.07],[s*.102,.9,0],.10,dark,1.28);
-    const elbow=[s*.30,1.13,.14],hand=camera?[s*.103,1.46,.32]:[s*.16,1.01,.22];
+    const elbow=[s*.30,1.13,.14],hand=wax?[s*.125,1.015,.465]:camera?[s*.103,1.46,.32]:[s*.16,1.01,.22];
     base.oval(s*.215,1.36,0,.108,.115,.126,coat);
     base.tube([s*.215,1.36,0],elbow,.099,coat,.8);
     base.oval(...elbow,.08,.08,.08,coat);
-    base.tube(elbow,hand,.083,coat,.69);
-    base.oval(...hand,.066,.081,.077,rubber);
+    const arms=wax?top:base;
+    arms.tube(elbow,hand,.083,coat,.69);
+    arms.oval(...hand,.066,.081,.077,rubber);
   }
   base.oval(0,.92,0,.237,.19,.168,dark);
   base.tube([0,.88,0],[0,1.39,0],.244,vest,1.05);
@@ -61,6 +63,10 @@ function station(role){
   base.oval(0,1.632,.02,.152,.051,.157,vest);
   base.box(0,1.599,.157,.194,.038,.023,rubber);
   base.oval(0,1.565,.163,.024,.035,.038,0xd19a81);
+  if(wax){
+    top.box(0,.965,.46,.36,.069,.13,0xe55035);
+    return {body:base.finish(),head:top.finish()};
+  }
   if(!camera){
     base.box(0,1.12,.288,.308,.21,.03,0x354654);
     base.box(0,1.12,.305,.27,.169,.01,0xdde9ea);
@@ -94,7 +100,7 @@ function station(role){
 }
 
 export function makeCrew(scene) {
-  const rigs=new Map(['tv','press','staff'].map(role=>[role,station(role)]));
+  const rigs=new Map(['tv','press','staff','wax'].map(role=>[role,station(role)]));
   const fabric=new MeshStandardMaterial({vertexColors:true,roughness:.82});
   const equipment=new MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.4});
   const crew=[];
@@ -111,13 +117,13 @@ export function makeCrew(scene) {
       clear();
       for(const {crew:spot} of faces){
         if(!spot)continue;
-        const {origin,yaw,role}=spot,model=rigs.get(role);
+        const {origin,yaw,role}=spot,model=rigs.get(spot.wax?'wax':role);
         const body=new Mesh(model.body,fabric);
         body.position.fromArray(origin);body.rotation.y=yaw;
         body.castShadow=body.receiveShadow=true;
         const head=model.head?new Mesh(model.head,equipment):null;
         if(head){
-          head.position.set(0,1.554,role==='tv'?.56:.288);
+          if(!spot.wax)head.position.set(0,1.554,role==='tv'?.56:.288);
           body.add(head);
         }
         scene.add(body);
@@ -127,13 +133,17 @@ export function makeCrew(scene) {
           bulb.position.set(0,.135,.16);bulb.visible=false;
           head.add(bulb);
         }
-        crew.push({body,head,yaw,bulb,delay:crew.length*.236});
+        crew.push({body,head,yaw,bulb,wax:spot.wax,delay:crew.length*.236});
       }
     },
     update(actor,camera,quality,still){
-      for(const {body,head,yaw,bulb,delay} of crew){
+      for(const {body,head,yaw,bulb,wax,delay} of crew){
         body.visible=camera.position.distanceToSquared(body.position)<[45,84,150][quality]**2;
         if(!body.visible||!head)continue;
+        if(wax){
+          head.rotation.y=still?0:.26*Math.sin(actor.tick*5.2);
+          continue;
+        }
         const x=actor.x-body.position.x,z=actor.z-body.position.z;
         const turn=Math.atan2(x,z)-yaw;
         head.rotation.y=Math.max(-.94,Math.min(.94,Math.atan2(Math.sin(turn),Math.cos(turn))));
