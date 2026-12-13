@@ -56,3 +56,6 @@ ${flagLicense} --><style>${flagStyles}.podium-results .flag::after{display:none}
   .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchFlags=${JSON.stringify(flagImages)};\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchVenueTiles="${venue}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchSkies=${JSON.stringify(skies)};\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
 fs.writeFileSync(path.join(root,'Podmuch-built.html'),html);
 console.log(`${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB, jeden plik offline`);
+if(process.argv.includes('--pages')) {
+  require('./web/build.cjs')({markup,flagStyles,flagLicense,flagImages,logo,careerStyle,careerCode,multiplayerCode});
+}

@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.glb binary
+game-assets/** -text -diff linguist-generated=true
+game-assets/manifest.json text eol=lf diff
+*.ktx2 binary

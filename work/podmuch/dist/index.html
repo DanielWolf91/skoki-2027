@@ -485,10 +485,33 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   #panel[data-kind="athlete"] #panel-body{min-height:0;overflow:auto;overscroll-behavior:contain}
   #panel[data-kind="athlete"] #panel-dismiss button{margin-top:8px}
 }
+#menu-career {width:100%;margin:12px 0 0;background:#e7f2f6;color:#143340;text-align:center;min-height:46px}
+#menu-career:hover {background:#fff}
+.menu-card .menu-section {margin:10px 0 0;padding:9px;border:1px solid #ffffff25;border-radius:10px;min-width:0}
+.menu-card .menu-section legend,.menu-section h2 {padding:0 4px;color:#c9ebf3;font-size:.76rem;letter-spacing:.05em;font-weight:780}
+.menu-section h2 {margin:0 0 5px}
+.menu-section .menu-options {margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+#menu-settings-title + .menu-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+.menu-section .menu-options button {padding:5px 6px;min-height:43px}
+.menu-section .menu-options b {font-size:.77rem}
+.menu-section .menu-options small {font-size:.67rem}
+.menu-section .menu-hill-summary {margin:0 0 6px}
+#venue-intro{position:fixed;left:50%;bottom:max(15vh,70px);transform:translateX(-50%);pointer-events:none;z-index:35;display:flex;align-items:stretch;width:max-content;max-width:92vw;color:#102f3a;box-shadow:0 12px 45px #06182642;border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums;animation:venue-in .24s ease-out}
+#venue-intro>div{background:#eefbf8f7;border-left:5px solid #65dfc8;padding:13px 22px}
+#venue-intro small{display:block;color:#126465;letter-spacing:.07em;text-transform:uppercase;font-weight:840;font-size:clamp(10px,1vw,14px)}
+#venue-intro strong{font-size:clamp(18px,2.4vw,36px);line-height:1.15;display:block;margin-top:3px;letter-spacing:-.04em}
+#venue-intro>b{display:grid;place-content:center;background:#094954;color:#a6f9e9;padding:12px 20px;font-size:clamp(16px,2vw,29px);font-weight:900;white-space:nowrap}
+#venue-intro.leaving{opacity:0;transition:opacity .25s}
+#venue-intro.preview:not([hidden])~.game #intro{opacity:0;pointer-events:none}
+#venue-intro.preview.leaving:not([hidden])~.game #intro{opacity:1;pointer-events:auto;transition:opacity .25s}
+@keyframes venue-in{from{opacity:0;transform:translate(-50%,10px)}}
+@media(max-height:500px),(max-width:560px){#venue-intro>div,#venue-intro>b{padding:9px 12px}#venue-intro{bottom:22vh}}
+@media(prefers-reduced-motion:reduce){#venue-intro{animation:none}}
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
 </head>
 <body>
+<aside hidden id="venue-intro" role="status"><div><small id="venue-series"></small><strong id="venue-title"></strong></div><b id="venue-hs"></b></aside>
 <main class="game" aria-label="SKOKI 2027, skoki narciarskie">
   <canvas id="scene" aria-label="Trójwymiarowa skocznia narciarska"></canvas><div class="shade"></div><canvas id="snow-screen" aria-hidden="true" hidden></canvas>
   <header class="top" id="game-header" hidden>
@@ -1285,6 +1308,7 @@ function variableWindAt(wind,side,age) {
 }
 const showsTouchSteering=state=>state==='waiting'||state==='inrun'||state==='flight';
 function setPhase(state) {
+  if(state==='inrun') $('venue-intro').hidden=true;
   const previous=s.state;
   s.state=state;
   broadcastMode(state==='waiting'?'start':null);
@@ -1315,6 +1339,7 @@ function setPhase(state) {
 }
 const startWindow=10;
 function start(stamp=null) {
+  applyPendingHill();
   if(s.state==='result') {
     if(onlineJump) {returnToOnlineRoom();return;}
     if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
@@ -2428,6 +2453,7 @@ function advanceCompetition(stamp) {
     useHill(competition.events[competition.index].hill,false);
   } else {
     competition.stage=next;
+    announceHill(activeHill);
   }
   competition.queue=roundEntries().filter(row=>row.human);
   competition.jumps.clear();
@@ -3687,7 +3713,10 @@ function enableFlightAudio() {
       claps.start();
       flightAudio={context,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
         crowdLevel:0,clapLevel:0,active:false,turbulence:0};
-      if(window.PodmuchRecordMusic) {
+      if(window.SkokiBoot) {
+        flightAudio.recordBuffer=window.SkokiBoot.soundtrack()
+          .then(data=>data?context.decodeAudioData(data.slice(0)):null).catch(()=>null);
+      } else if(window.PodmuchRecordMusic) {
         const bytes=Uint8Array.from(atob(window.PodmuchRecordMusic),char=>char.charCodeAt(0));
         flightAudio.recordBuffer=context.decodeAudioData(bytes.buffer).catch(()=>null);
       }
@@ -4414,14 +4443,19 @@ function buildResort(hill,into) {
           pane(left-.12,h+(door?0:.68),left+1.44,h+2.17,.03,door?pine[2]:'#ebe3cf');
           const lit=(index+col+floor)%3!==0;
           if(floor===0) bank([x+w*col/cols,front],[x+w*(col+1)/cols,front],lit,door);
+          const trimStart=into.length;
           if(!door) box(left-.17,h+.59,front-.16,1.66,.10,.32,pine,into,finishes.oak);
+          for(let k=trimStart;k<into.length;k++)into[k].detail=118;
           pane(left,h+(door?1.12:.8),left+1.32,h+2.05,.06,lit?'#d5b78a':'#395d71',lit?4:0);
           pane(left+.62,h+.79,left+.70,h+2.06,.09,pine[2]);
+          into.at(-1).detail=118;
         }
         if(floor>0&&!nordic&&sign===-Math.sign(z)) {
           box(x+.4,h,front+Math.min(0,sign),w-.8,.17,1,pine,into);
           box(x+.4,h+.88,front+sign*.94-.06,w-.8,.12,.12,timber,into);
+          const railStart=into.length;
           for(let j=.5;j<w-.4;j+=.55) box(x+j,h,front+sign*.94-.05,.14,.92,.1,pine,into);
+          for(let k=railStart;k<into.length;k++)into[k].detail=130;
         }
       }
     }
@@ -5793,6 +5827,9 @@ function buildVenueLandmarks(id) {
     box(x-4.2,y+2.61,z-half-.85,6.55,.34,2*half+1.70,hallColors,worldFaces);
   }
 }
+// Keep at most one previous venue for returning from a competition or review.
+const preparedHills=new Map();
+const hillCacheSize=(window.navigator?.deviceMemory??4)<4?1:2;
 function prepareHill(hill) {
   snowRuns.length=0;
   activeHill=hill;
@@ -5804,6 +5841,26 @@ function prepareHill(hill) {
   inrunDrive=calibrateInrun(inrunSpeed);
   runoutEnd=baseRunoutEnd*hillScale;
   buildDistances();
+  const key=JSON.stringify([hill.id,hill.name,hill.k,hill.hs,hill.inrun]);
+  const cached=preparedHills.get(key);
+  if(cached) {
+    preparedHills.delete(key);
+    preparedHills.set(key,cached);
+    worldFaces=cached.faces;
+    worldLamps=cached.lamps;
+    podiumStageStart=cached.start;
+    podiumStageEnd=cached.end;
+    eventBoards.splice(0,eventBoards.length,...cached.boards);
+  } else {
+    if(preparedHills.size>=hillCacheSize)preparedHills.delete(preparedHills.keys().next().value);
+    buildHillGeometry(hill);
+    preparedHills.set(key,{faces:worldFaces,lamps:worldLamps,start:podiumStageStart,end:podiumStageEnd,boards:eventBoards.slice()});
+  }
+  refreshMenu();
+  updateRecordLine();
+  updateEventScreens();
+}
+function buildHillGeometry(hill) {
   const warp=([x,y,z])=>[x*hillScale,y*hillHeight,crossWidth(z)];
   const transformMotion=motion=>{
     if(!motion) return undefined;
@@ -5857,9 +5914,6 @@ function prepareHill(hill) {
   letters(name,[boardX*hillScale-.015,boardY*hillHeight+1.27*hillHeight+boardSize*3.5,0],[0,1],boardSize,'#e6eef2',worldFaces);
   eventBoards.length=0;
   buildEventVenue(hill);
-  refreshMenu();
-  updateRecordLine();
-  updateEventScreens();
 }
 prepareHill([...starterHills,...savedHills].find(h=>h.id===storedHill)||zakopane);
 const eye=[0,0,0], aim=[0,0,0];
@@ -7056,16 +7110,28 @@ function legacyRenderer(error) {
   try {useRenderer(createRenderer());}
   catch(fallbackError) {console.warn('Tryb zgodności 2D:',fallbackError);}
 }
-if(window.PodmuchGraphics&&window.PodmuchAthlete&&window.PodmuchSurfaceTiles) {
+let loadingScene=Boolean(window.SkokiBoot),texturesChanged=false;
+function scenePrepared() {
+  if(!loadingScene)return;
+  window.SkokiBoot.progress('Światła i cienie',96);
+  loadingScene=false;
+  cameraReset=true;
+}
+function prepareRenderer() {
+  if(!window.PodmuchGraphics||!window.PodmuchAthlete||!window.PodmuchSurfaceTiles) {
+    legacyRenderer();
+    scenePrepared();
+    return;
+  }
   const creatingWorld=worldFaces;
-  window.PodmuchGraphics.create({asset:window.PodmuchAthlete,bootAsset:window.PodmuchBoot,
+  return window.PodmuchGraphics.create({asset:window.PodmuchAthlete,bootAsset:window.PodmuchBoot,
     gogglesAsset:window.PodmuchGoggles,faceAsset:window.PodmuchFace,helmetAsset:window.PodmuchHelmet,
     skyMaps:window.PodmuchSkies,surfaceAsset:window.PodmuchSurfaceTiles,venueAsset:window.PodmuchVenueTiles,insertArt,sponsorArt,
-    skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality})
-    .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer);
-} else {
-  legacyRenderer();
+    skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality,refresh:()=>{texturesChanged=true;}})
+    .then(renderer=>{useRenderer(renderer);if(creatingWorld!==worldFaces) renderer.setWorld(worldFaces,worldLamps);},legacyRenderer).then(scenePrepared);
 }
+if(window.SkokiBoot)window.SkokiBoot.resources.then(prepareRenderer).catch(window.SkokiBoot.fail);
+else prepareRenderer();
 const recordedSkiPaths=new WeakMap();
 function skiPaths(frame) {
   const pose=jumperPose(frame),rotate=poseRotation(pose,frame.yaw||0),stance=skiStance(pose);
@@ -7346,7 +7412,7 @@ function render(elapsed,blend=1,visualTime=0) {
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
-    try {gpu.frame(viewFrame,model,actor,rig,cameraSettings,weather,visualTime,{view,screen,awardFlags,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
+    try {gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
     catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();
@@ -7393,7 +7459,8 @@ function drawSnow(time,actor=s,weather=conditions) {
   const across=(actor.wind*windView.z+actor.windSide*windView.x)/Math.max(.1,Math.hypot(windView.x,windView.z));
   snowDrift+=(8+across*31)*elapsed;
   snowContext.clearRect(0,0,width,height);
-  const count=Math.min(flakes.length,Math.max(120,Math.round(width*height/3900)));
+  const density=cameraSettings.adaptive?renderScale.factor:1;
+  const count=Math.round(density*Math.min(flakes.length,Math.max(120,Math.round(width*height/3900))));
   const wrap=(value,span)=>((value%span)+span)%span;
   const night=weather.day==='night';
   for(let layer=0;layer<3;layer++) {
@@ -8012,9 +8079,34 @@ function recordsPanel() {
 }
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
+let venueSerial=0,pendingHill=null;
+function applyPendingHill() {
+  if(!pendingHill)return;
+  const hill=pendingHill;
+  pendingHill=null;
+  useHill(hill);
+}
+function announceHill(hill) {
+  if(!window.setTimeout||onlineLive||replay||ceremony)return;
+  const card=$('venue-intro'),serial=++venueSerial;
+  const mode=onlineJump?'Multiplayer':careerAttempt?'Kariera':modeNames[competition?.mode||modeChoice];
+  const series=competition?eventRoundName():onlineJump?(onlineJump.round?'Seria '+onlineJump.round:'Trening'):'';
+  $('venue-series').textContent=[mode,series].filter(Boolean).join(' · ');
+  $('venue-title').textContent=hill.name;
+  $('venue-hs').textContent='HS '+hill.hs;
+  card.classList.toggle('preview',!competition&&!onlineJump&&!careerAttempt);
+  card.classList.toggle('leaving',false);
+  card.hidden=false;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.setTimeout(()=>{
+    if(serial!==venueSerial)return;
+    card.classList.toggle('leaving',true);
+    window.setTimeout(()=>{if(serial===venueSerial)card.hidden=true;},260);
+  },1300)));
+}
 function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   if(changed) {
+    announceHill(hill);
     prepareHill(hill);
     if(gpu?.setWorld) gpu.setWorld(worldFaces,worldLamps);
     else if(gpu) {dropRenderer();legacyRenderer();}
@@ -8041,7 +8133,13 @@ function hillPanel() {
       option.type='button';
       option.textContent=`${hill.name} · K${hill.k} / HS${hill.hs}`;
       if(hill.id===activeHill.id) option.setAttribute('aria-current','true');
-      option.addEventListener('click',()=>{useHill(hill);$('panel').close();});
+      option.addEventListener('click',()=>{
+        $('panel').close();
+        if(hill.id===activeHill.id||!window.requestAnimationFrame) {useHill(hill);return;}
+        announceHill(hill);
+        pendingHill=hill;
+        requestAnimationFrame(()=>requestAnimationFrame(applyPendingHill));
+      });
       list.append(option);
     }
     if(!matching.length) list.textContent='Brak skoczni w tej kategorii.';
@@ -8460,14 +8558,25 @@ if(frameSamples) window.skokiPerf={
 function resultsPanelOpen() {
   return $('panel').open&&$('panel').dataset.kind==='round-results';
 }
+let firstScene=Boolean(window.SkokiBoot);
 function frame(time) {
   requestAnimationFrame(frame);
-  if(frameFrozen) return;
+  if(frameFrozen||loadingScene) return;
   if(document.hidden||resultsPanelOpen()) {
     last=0;
     accumulator=0;
     snowClock=null;
     followUntil=0;
+    renderScale.pause();
+    updateFlightAudio(s,false);
+    return;
+  }
+  const modal=$('panel').open;
+  if(!firstScene&&modal&&!cameraReset&&!onlineLive&&!onlineJump&&
+    !['athlete','camera','conditions'].includes($('panel').dataset.kind)) {
+    last=0;
+    accumulator=0;
+    snowClock=null;
     renderScale.pause();
     updateFlightAudio(s,false);
     return;
@@ -8535,28 +8644,35 @@ function frame(time) {
   } else renderScale.pause();
   const backgroundMotion=!replay&&gpu?.usesRig&&(s.x>135*hillScale||cameraSettings.view===2);
   const outfitChanged=draftOutfit&&s.state==='ready'&&athletePreview.dirty;
-  if(outfitChanged||cameraReset||s.camReset||((onlineLive||ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
+  if(firstScene||texturesChanged||outfitChanged||cameraReset||s.camReset||((onlineLive||ceremonyMoving||cpuShow&&!cpuShow.summary||exitMoving||replayMoving||cameraInMotion()||time<followUntil)&&(gpu||time-lastDraw>=32))||(backgroundMotion&&time-lastDraw>=42)) {
+    texturesChanged=false;
     athletePreview.dirty=false;
     const moving=!$('panel').open&&(s.state==='inrun'||s.state==='flight'||s.state==='outrun');
     const renderStarted=frameSamples?performance.now():0;
     render(lastDraw?Math.min((time-lastDraw)/1000,.075):elapsed,moving?accumulator/step:1,onlineLive?.actor.tick??replay?.actor.tick??time*.001);
     if(frameSamples) sceneTime=performance.now()-renderStarted;
     lastDraw=time;
+    if(firstScene) {
+      firstScene=false;
+      Promise.resolve(gpu?.prepared?.()).then(()=>requestAnimationFrame(window.SkokiBoot.finish));
+    }
   }
   const shownActor=ceremony?podiumActor(ceremony.medallists[0],0):onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||s);
   if(cpuShow||onlineLive) showSpeed(shownActor);
   updateWind(shownActor);
   updateFlightAudio(shownActor,(!$('panel').open&&!document.hidden)&&(!replay||replayMoving));
   const weather=replay?recording.conditions:conditions;
-  if(weather.weather==='snow') drawSnow(replay?.actor.tick??time/1000,shownActor,weather);
-  else snowClock=null;
+  if(weather.weather==='snow') {
+    const clock=replay?.actor.tick??time/1000;
+    if(!menuPanorama()||snowClock===null||clock-snowClock>=1/24)drawSnow(clock,shownActor,weather);
+  } else snowClock=null;
   if(frameSamples&&previousTime) {
     if(frameSamples.length===1800) frameSamples.splice(0,300);
     frameSamples.push({interval:time-previousTime,cpu:performance.now()-started,scene:sceneTime});
   }
 }
 const careerButton=$('menu-career');
-if(window.PodmuchCareer) {
+function mountCareer() {
   window.PodmuchCareer.mountCareer({
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
     findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
@@ -8565,23 +8681,32 @@ if(window.PodmuchCareer) {
   });
   careerButton.hidden=false;
 }
-roomGame=window.PodmuchMultiplayer?.setup({
-  showPanel,panel:$('panel'),
-  defaultProfile:defaultAthlete,countries,
-  hills:()=>[...starterHills,...savedHills],
-  activeHill:()=>activeHill.id,
-  onReplay:startOnlineReplay,
-  onLiveStart:startOnlineLive,onLiveFrames:addOnlineLiveFrames,onLiveFinish:finishOnlineLive,onLiveEnd:endOnlineLive,
-  onPodium:openOnlinePodium,
-  onJump(room,profile) {
-    if(onlineReview) endOnlineReplay();
-    onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,field:onlineRoundField(room)};
-    useHill(room.hill,false,room.wind,room.sideWind,true);
-    start();
-  }
-});
+function mountMultiplayer() {
+  roomGame=window.PodmuchMultiplayer?.setup({
+    showPanel,panel:$('panel'),
+    defaultProfile:defaultAthlete,countries,
+    hills:()=>[...starterHills,...savedHills],
+    activeHill:()=>activeHill.id,
+    onReplay:startOnlineReplay,
+    onLiveStart:startOnlineLive,onLiveFrames:addOnlineLiveFrames,onLiveFinish:finishOnlineLive,onLiveEnd:endOnlineLive,
+    onPodium:openOnlinePodium,
+    onJump(room,profile) {
+      if(onlineReview) endOnlineReplay();
+      onlineJump={profile:normalizeAthlete(profile),round:room.round,previousHill:activeHill,field:onlineRoundField(room)};
+      useHill(room.hill,false,room.wind,room.sideWind,true);
+      start();
+    }
+  });
+}
+if(window.SkokiBoot) {
+  window.SkokiBoot.armModes(mountCareer,mountMultiplayer);
+} else {
+  if(window.PodmuchCareer)mountCareer();
+  mountMultiplayer();
+}
 $('online-live-close').addEventListener('click',()=>roomGame?.stopLiveView());
 init();resize();requestAnimationFrame(frame);
+if(window.SkokiBoot)window.SkokiBoot.started=true;
 </script>
 </body>
 </html>

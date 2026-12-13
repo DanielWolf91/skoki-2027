@@ -412,3 +412,56 @@ export function makeMountainMaterial(detail,map) {
   };
   return material;
 }
+
+// Pages starts with small, ready-to-upload RGBA tiles. Keep the low tier for instant fallback.
+export function streamTiles(name,initial,renderer,anisotropy,refresh) {
+  const stadium=name==='venue',layers=stadium?4:11;
+  const paths=window.SkokiAssets;
+  const maxSize=stadium?1024:256;
+  function rgba(buffer,level) {
+    const side=maxSize/[4,2,1][level];
+    if(buffer.byteLength!==side*side*layers*4)throw new Error('Niekompletna tekstura '+name);
+    const tile=new DataArrayTexture(new Uint8Array(buffer),side,side,layers);
+    tile.generateMipmaps=true;
+    return tile;
+  }
+  function configure(texture,level) {
+    texture.wrapS=texture.wrapT=RepeatWrapping;
+    texture.magFilter=LinearFilter;
+    texture.minFilter=LinearMipmapLinearFilter;
+    texture.anisotropy=Math.min(anisotropy,[1,4,8][level]);
+    texture.needsUpdate=true;
+    return texture;
+  }
+  const base=configure(rgba(initial,0),0);
+  const sample={value:base};
+  let revision=0,disposed=false;
+  async function load(level) {
+    if(stadium&&level===2) {
+      try {
+        const texture=await window.PodmuchGraphics.compressedVenue(renderer,paths);
+        if(texture)return texture;
+      } catch(error) {console.warn('KTX2: używam tekstur RGBA',error);}
+    }
+    return rgba(await window.SkokiBoot.unpack(paths[name][level]),level);
+  }
+  async function setProfile(level) {
+    const request=++revision;
+    try {
+      const next=level?configure(await load(level),level):base;
+      if(disposed||request!==revision) {
+        if(next!==base)next.dispose();
+        return;
+      }
+      const previous=sample.value;
+      sample.value=next;
+      if(previous!==base)previous.dispose();
+      if(previous!==next)refresh();
+    } catch(error) {console.warn('Pozostaje bieżąca jakość tekstur',error);}
+  }
+  return {sample,setProfile,dispose(){
+    disposed=true;
+    if(sample.value!==base)sample.value.dispose();
+    base.dispose();
+  }};
+}

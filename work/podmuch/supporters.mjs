@@ -115,8 +115,8 @@ export function makeSupporters(faces,scene,clock) {
     stands.push(mesh);
   }
   return {
-    update(camera,quality) {
-      const range=[12,30,48][quality];
+    update(camera,quality,scale=1) {
+      const range=[12,30,48][quality]*scale;
       for(const mesh of stands) {
         const bound=mesh.boundingSphere;
         const limit=range+bound.radius+(mesh.geometry===geometry[0]?4:0);

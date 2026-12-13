@@ -1,0 +1,21 @@
+#launch{position:fixed;inset:0;z-index:2000;isolation:isolate;background:linear-gradient(90deg,#031a29ba,transparent 71%),linear-gradient(0deg,#02172788,transparent 55%),#071f31 var(--cover) 68% 50%/cover;color:#fff;display:flex;align-items:flex-end;transition:opacity .32s ease;overflow:hidden}
+#launch.done{opacity:0;pointer-events:none}
+.launch-copy{width:min(42vw,550px);margin:0 0 max(10vh,32px) 7vw;position:relative;text-shadow:0 2px 12px #022237}
+.launch-brand{font:bold italic clamp(41px,6.1vw,104px)/1 system-ui;font-weight:1000;letter-spacing:-.061em;white-space:nowrap;transform:skewX(-4deg);margin:0 0 .76em -.045em}
+.launch-brand b{margin-left:.055em;color:#71f1df;font-weight:inherit}
+.launch-label{display:flex;align-items:center;justify-content:space-between;font-size:clamp(14px,1.28vw,19px);font-weight:680;gap:12px}
+#launch-value{font-variant-numeric:tabular-nums;color:#91fff1}
+#launch-progress{appearance:none;display:block;width:100%;height:6px;border:0;border-radius:20px;overflow:hidden;margin:13px 0 17px;background:#aeeaed38;color:#62e8d2;accent-color:#62e8d2}
+#launch-progress::-webkit-progress-bar{background:transparent}
+#launch-progress::-webkit-progress-value{background:linear-gradient(90deg,#20baa9,#8bffea);transition:width .11s ease-out;border-radius:20px}
+#launch-progress::-moz-progress-bar{background:#62e8d2}
+#launch-fact{color:#d4e4ee;line-height:1.45;font-size:clamp(13px,1.07vw,16px);min-height:3em;max-width:49ch;text-wrap:pretty}
+.launch-snow{position:absolute;inset:-130px;pointer-events:none;background-image:radial-gradient(1.7px 1.7px at 30px 21px,#fffc,transparent),radial-gradient(2.4px 2.4px at 59px 90px,#fff8,transparent);background-size:120px 120px;animation:drift 4s linear infinite}
+@keyframes drift{to{transform:translate(-120px,120px)}}
+@media(max-aspect-ratio:1/1){
+  #launch{background:linear-gradient(0deg,#031724 4%,#061f34eb 27%,transparent 68%),#071f31 var(--cover) 74% top/auto 84% no-repeat}
+  .launch-copy{width:86%;margin-bottom:max(6vh,env(safe-area-inset-bottom))}
+  .launch-brand{font-size:12vw;margin-bottom:.6em}
+}
+@media(max-height:470px) and (orientation:landscape){.launch-copy{margin-bottom:5vh;width:46vw}.launch-brand{margin-bottom:5vh}#launch-progress{margin:8px 0}}
+@media(prefers-reduced-motion:reduce){.launch-snow{display:none}#launch{transition:none}}

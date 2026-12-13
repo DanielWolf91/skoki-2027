@@ -10,14 +10,18 @@ Sklonuj repozytorium, zainstaluj Node.js 24 lub nowszy i uruchom polecenia w gł
 
 ```sh
 npm run setup
-npm run build
+npm run build:pages
 npm test
 ```
 
-Otwórz `work/podmuch/Podmuch-built.html` w przeglądarce, aby sprawdzić zbudowaną wersję gry. Do wydania na GitHub Pages skopiuj ten plik jako `index.html` w głównym katalogu repozytorium, a następnie zapisz zmiany na gałęzi `main`.
+Na GitHub Pages publikuj razem wygenerowane `index.html`, `sw.js` i katalog `game-assets/` z gałęzi `main`. Do sprawdzenia tej wersji lokalnie uruchom w katalogu głównym `python3 -m http.server 8000` i otwórz [localhost](http://localhost:8000/). Przeglądarka korzysta z pamięci podręcznej plików gry na localhost lub przez HTTPS.
+
+Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmuch-built.html`, który można otworzyć bez serwera. Do zbudowania wyłącznie wersji jednoplikowej wystarczy `npm run build`.
 
 ## Pliki projektu
 
+- `work/podmuch/web/` zawiera ekran startowy, ładowanie zasobów, dekoder w osobnym wątku i obsługę pamięci podręcznej. Moduły kariery i multiplayera są pobierane przy wejściu do trybu. Pliki w `game-assets/` generuje skrypt budujący wersję na Pages.
+- `work/podmuch/venue.ktx2` zawiera cztery warstwy materiałów stadionu dla wysokiej jakości grafiki. Po zmianie `venue-tiles.bin.z` odtwórz ten plik poleceniem `node work/podmuch/build-venue-ktx.cjs /ścieżka/do/basisu` (Basis Universal 1.16.4). Wydanie zawiera dekoder [Basis Universal](https://github.com/BinomialLLC/basis_universal) z Three.js na [licencji Apache 2.0](licenses/Basis-Universal-Apache-2.0.txt).
 - `work/podmuch/dist/index.html` zawiera interfejs, sterowanie, fizykę i reguły zawodów.
 - `work/podmuch/career.mjs` i `career.css` zawierają logikę i centrum kariery. Sezon mistrzowski obejmuje Falun, olimpijskie Predazzo oraz cztery serie lotów w Planicy. Gra zapisuje karierę lokalnie, również między seriami. Powtórki ostatniego i najlepszego skoku na skoczni są przechowywane w IndexedDB.
 - `work/podmuch/render3d.mjs`, `conditions3d.mjs` i `broadcast3d.mjs` odpowiadają za grafikę, pogodę i oprawę transmisji.

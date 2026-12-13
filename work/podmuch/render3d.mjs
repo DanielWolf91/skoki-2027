@@ -12,7 +12,7 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
-import {makeBoardPrints,makeVenueMaterial,makeVenueTiles,makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
+import {streamTiles,makeBoardPrints,makeVenueMaterial,makeVenueTiles,makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -518,7 +518,7 @@ function worldGroups(faces) {
     const type=face.material===8?8:face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     const detail=face.detail||0;
-    const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance`;
+    const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance:${Math.floor(x/230)}:${Math.floor(z/230)}`;
     if(!groups.has(key)) groups.set(key,{type,nearby,detail,list:[],count:0});
     const group=groups.get(key);
     group.list.push(face);
@@ -630,6 +630,7 @@ function equipmentMaterial(skiMap,tiles) {
 }
 
 function fromBase64(value) {
+  if(value instanceof ArrayBuffer)return value;
   const data=atob(value),bytes=new Uint8Array(data.length);
   for(let i=0;i<data.length;i++) bytes[i]=data.charCodeAt(i);
   return unzlibSync(bytes).buffer;
@@ -705,8 +706,8 @@ function makeCrowd(faces,scene,tiles) {
     scene.add(mesh);
     meshes.push(mesh);
   }
-  return {update(actor,time,cheer,camera,quality) {
-    supporters.update(camera,quality);
+  return {update(actor,time,cheer,camera,quality,scale) {
+    supporters.update(camera,quality,scale);
     clock.set(time,cheer,actor.wind,0);
   },dispose(){
     supporters.dispose();
@@ -718,7 +719,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality}) {
+export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   layer.setAttribute('aria-hidden','true');
@@ -746,8 +747,8 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   scene.add(fill);
   const portraitLight=new PointLight(0xfff2e7,9,4.8);
   const anisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
-  const tiles=makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
-  const venueTiles=makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
+  const tiles=window.SkokiBoot?streamTiles('surface',surfaceAsset,renderer,anisotropy,refresh):makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
+  const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
   const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
   const [athlete,skiPrint,mountainMap,...panoramas]=await Promise.all([
     loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
@@ -790,6 +791,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const forest=makeForest(scene);
   const crew=makeCrew(scene);
   const flags=await makePodiumFlags(scene,window.PodmuchFlags);
+  window.SkokiBoot?.progress('Przygotowanie stadionu',89);
   const fireworks=makeFireworks(scene);
   const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
@@ -831,6 +833,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const overlay=new Mesh(overlayBuffer.geometry,kit.material);
   overlay.castShadow=true;overlay.receiveShadow=true;overlay.frustumCulled=false;
   scene.add(overlay);
+  let shaderReady=Promise.resolve();
   let previousOverlays=[],lastShadow=-Infinity,shadowDay,shadowView,warmProfile;
   let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1;
   function resize(width,height,ratio) {
@@ -851,7 +854,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     const {eye,aim,up,focal,centerX,centerY}=view;
     camera.position.fromArray(eye);camera.up.fromArray(up);
     // Spend fewer vertices on distant details as the projected image shrinks.
-    const detailScale=Math.min(1,renderRatio)*(settings.quality===2?1:settings.quality===1?.74:.46);
+    const detailScale=Math.min(1,renderRatio,settings.renderScale??1)*(settings.quality===2?1:settings.quality===1?.74:.46);
     for(const {chunk,detail} of world) {
       if(!detail) continue;
       const bound=chunk.geometry.boundingSphere;
@@ -888,7 +891,8 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
       const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony;
-      const interval=moving?(currentQuality===2?15:32):66;
+      const stressed=settings.adaptive&&settings.renderScale<.91;
+      const interval=moving?(currentQuality===2?15:stressed||panorama?48:32):actor.outfitPreview?66:140;
       if(now-lastShadow>=interval||shadowDay!==selection.day||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
       if(renderer.shadowMap.needsUpdate) {
         lastShadow=now;
@@ -937,7 +941,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
-    crowd.update(actor,time,hill.cheer??0,camera,currentQuality);
+    crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality);
     flags.update(hill.awardFlags);
@@ -964,7 +968,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
       warmProfile=profile;
       if(renderer.extensions.has('KHR_parallel_shader_compile')) {
-        renderer.compileAsync(scene,camera).catch(error=>console.warn('Przygotowanie shaderów:',error));
+        shaderReady=renderer.compileAsync(scene,camera).catch(error=>console.warn('Przygotowanie shaderów:',error));
       } else renderer.compile(scene,camera);
     }
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
@@ -988,7 +992,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     renderer.render(scene,camera);
   }
   reference.after(layer);
-  return {layer,resize,frame,setWorld,usesRig:true,dispose(){
+  return {layer,resize,frame,setWorld,prepared:()=>shaderReady,usesRig:true,dispose(){
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
