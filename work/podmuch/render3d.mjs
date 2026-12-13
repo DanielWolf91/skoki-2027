@@ -692,10 +692,54 @@ function instanceSector(mesh,shapes,padding) {
   };
 }
 
+// Opaque stadium materials use the same double-sided depth pass. Cache a
+// position-only indexed mesh per sector, with exactly the original triangles.
+const stadiumShadowLayer=7;
+function stadiumShadowMeshes(sectors,material) {
+  const meshes=[];
+  for(const faces of sectors.values()){
+    const points=[],indices=[],vertices=new Map();
+    function index(point){
+      const x=Math.fround(point[0]),y=Math.fround(point[1]),z=Math.fround(point[2]);
+      const key=x+':'+y+':'+z;
+      let id=vertices.get(key);
+      if(id===undefined){
+        id=points.length/3;
+        vertices.set(key,id);
+        points.push(x,y,z);
+      }
+      return id;
+    }
+    for(const {list} of faces){
+      if(list.length<3)continue;
+      const first=index(list[0]);
+      let previous=index(list[1]);
+      for(let i=2;i<list.length;i++){
+        const next=index(list[i]);
+        indices.push(first,previous,next);
+        previous=next;
+      }
+    }
+    if(!indices.length)continue;
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new BufferAttribute(new Float32Array(points),3));
+    geometry.setIndex(indices);
+    geometry.computeBoundingBox();
+    geometry.boundingBox.expandByScalar(.03);
+    const mesh=new Mesh(geometry,material);
+    mesh.castShadow=true;
+    mesh.layers.set(stadiumShadowLayer);
+    mesh.matrixAutoUpdate=false;
+    mesh.intersectsFrustum=frustum=>frustum.intersectsBox(geometry.boundingBox);
+    meshes.push(mesh);
+  }
+  return meshes;
+}
+
 // Three's sphere test is loose for long boards and flat stretches of snow.
 // Test the actual projection of each pass (including temporal jitter and the
-// stadium feed). Keep off-camera casters needed by the directional shadow map.
-function stadiumCulling(scene,key) {
+// stadium feed). Static shadow casters are managed by the light camera.
+function stadiumCulling(scene) {
   const view=new Frustum(),projection=new Matrix4(),hidden=[];
   let chunks=[],sectors=[];
   function restore(){
@@ -707,13 +751,8 @@ function stadiumCulling(scene,key) {
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     view.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
     for(const select of sectors)select(view);
-    const map=renderer.shadowMap;
-    const shadows=map.enabled&&(map.autoUpdate||map.needsUpdate);
-    if(shadows)key.shadow.updateMatrices(key);
-    const light=key.shadow.getFrustum();
     for(const {chunk,bounds} of chunks){
       if(!chunk.visible||view.intersectsBox(bounds))continue;
-      if(shadows&&chunk.castShadow&&light.intersectsBox(bounds))continue;
       chunk.visible=false;
       hidden.push(chunk);
     }
@@ -744,8 +783,9 @@ function worldGroups(faces) {
       }
     }
     const detail=face.detail||0;
-    const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance:${Math.floor(x/230)}:${Math.floor(z/230)}`;
-    if(!groups.has(key)) groups.set(key,{type,nearby,detail,list:[],count:0});
+    const sector=Math.floor(x/52)+':'+Math.floor(z/62);
+    const key=nearby||detail?`${type}:${sector}:${detail}`:`${type}:distance:${Math.floor(x/230)}:${Math.floor(z/230)}`;
+    if(!groups.has(key)) groups.set(key,{type,nearby,detail,sector,list:[],count:0});
     const group=groups.get(key);
     group.list.push(face);
     group.count+=3*(face.list.length-2);
@@ -975,6 +1015,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const key=new DirectionalLight(0xffefd9,2.96);
   key.position.copy(lightDirection).multiplyScalar(124);
   key.castShadow=true;
+  key.shadow.camera.layers.enable(stadiumShadowLayer);
   key.shadow.normalBias=.048;
   key.shadow.bias=-.00014;
   key.shadow.radius=2;
@@ -1025,8 +1066,9 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     environment=next;
   });
   const particles=makeParticles(scene,terrain,lamps);
-  let crowd,world=[];
-  const setCullingWorld=stadiumCulling(scene,key);
+  let crowd,world=[],staticCasters=[];
+  const stadiumDepthMaterial=new MeshStandardMaterial({side:DoubleSide});
+  const setCullingWorld=stadiumCulling(scene);
   const forest=makeForest(scene);
   const crew=makeCrew(scene);
   const staff=makeStaff(scene),facilities=makeFacilities(scene);
@@ -1049,8 +1091,10 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     renderer.shadowMap.needsUpdate=true;
     for(const {chunk} of world) {scene.remove(chunk);if(chunk.isInstancedMesh)chunk.dispose();chunk.geometry.dispose();}
     world=[];
+    for(const mesh of staticCasters){mesh.removeFromParent();mesh.geometry.dispose();}
+    const shadowSectors=new Map();
     crowd?.dispose();
-    for(const {type,nearby,detail,list,count,panels} of worldGroups(nextFaces)) {
+    for(const {type,nearby,detail,sector,list,count,panels} of worldGroups(nextFaces)) {
       let chunk;
       if(panels) chunk=lampPanels(panels,materials[type]);
       else {
@@ -1059,7 +1103,11 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
         chunk=new Mesh(draw.geometry,materials[type]);
       }
       chunk.matrixAutoUpdate=false;
-      chunk.castShadow=nearby&&(type===0||type===7)&&!detail;
+      if(nearby&&(type===0||type===7)&&!detail) {
+        if(!shadowSectors.has(sector))shadowSectors.set(sector,[]);
+        const casters=shadowSectors.get(sector);
+        for(const face of list)casters.push(face);
+      }
       chunk.receiveShadow=nearby;
       chunk.geometry.computeBoundingSphere();
       scene.add(chunk);
@@ -1068,6 +1116,8 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       source.computeBoundingBox();
       world.push({chunk,detail,bounds:source.boundingBox.clone().expandByScalar(.03)});
     }
+    staticCasters=stadiumShadowMeshes(shadowSectors,stadiumDepthMaterial);
+    scene.add(...staticCasters);
     forest.plant(nextFaces);
     crew.place(nextFaces);
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
@@ -1291,6 +1341,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     skiPrint?.dispose();
     mountainMap?.dispose();
     for(const material of materials) material.dispose();
+    stadiumDepthMaterial.dispose();
     boardKit.geometry.dispose();
     kit.material.dispose();
     environment?.dispose();prefilter.dispose();reflectedSky.material.dispose();renderer.dispose();
