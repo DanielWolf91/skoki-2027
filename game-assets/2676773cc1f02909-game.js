@@ -1277,9 +1277,10 @@ function finish() {
     afterJump=exitSequence(s,Boolean(leader),training);
     afterJump.record=isBest;
   }
+  if(phoneResultActive)setResultsFolded(false);
 }
 const walkCycleDistance=1.24,stepSeconds=60/110;
-const releaseTimes=[.78,1.67],walkStart=2.94;
+const releaseTimes=[.78,1.67],releaseDuration=.36,walkStart=2.94;
 const turnDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const between=(a,b,t)=>a.map((v,i)=>mix(v,b[i],t));
 // A walk is a schedule of world-space foot contacts. Only the swinging boot can move.
@@ -1299,8 +1300,8 @@ function exitSequence(actor,leader,trainingPodium=false) {
     stairs.push([podium.x,podium.y+.21*prop,podium.z+(trainingPodium?-1.57:-1.82)*prop],
       [podium.x,podium.y+(trainingPodium?.45:.52)*prop,podium.z+end*prop]);
   } else {
-    const behindZ=crossWidth(baseLandingWidth(190)+2.9+11.9)+2.2*prop;
-    path.push([x,snowfield(x,behindZ),behindZ],[205*hillScale,snowfield(x,behindZ),behindZ]);
+    const spot=pressPosition();
+    path.push([spot.x,y-.09,z+3.68*prop],[spot.x,spot.y,spot.z]);
   }
   let length=0;
   const ends=path.slice(1).map((p,i)=>length+=Math.hypot(p[0]-path[i][0],p[2]-path[i][2]));
@@ -1339,7 +1340,12 @@ function exitSequence(actor,leader,trainingPodium=false) {
     }
     for(let i=1;i<=5;i++)add(stairs[1],Math.PI/2-i*Math.PI/5,.34,'turn');
     add(stairs[1],-Math.PI/2,.32,'turn');
-  } else add(seq.steps.at(-1).point,seq.steps.at(-1).heading,.46,'join');
+  } else {
+    const stop=seq.steps.at(-1),swing=turnDelta(stop.heading,pressYaw);
+    const turns=Math.ceil(Math.abs(swing)/.72);
+    for(let i=1;i<=turns;i++)add(stop.point,stop.heading+swing*i/turns,.34,'turn');
+    add(stop.point,pressYaw,.38,'join');
+  }
   seq.duration=recovery+walkStart+seq.steps.at(-1).time+.63;
   matchExitMotion(seq.steps);
   return seq;
@@ -1446,7 +1452,7 @@ function walkFoot(actor,side) {
   const shift=pivot*(1-cp)-sole*sp;
   const ankle=[dx*cy+dz*sy+shift*cx,y-actor.y+sole*cp-pivot*sp+lift,-dx*sy+dz*cy+shift*sz];
   const release=releaseTimes[side<0?0:1];
-  const stepOff=clamp((actor.releaseAge-release)/.36,0,1);
+  const stepOff=clamp((actor.releaseAge-release)/releaseDuration,0,1);
   ankle[1]+=.083*Math.sin(stepOff*Math.PI);
   const toe=[ankle[0]+.237*cp*cx,ankle[1]+.237*sp,ankle[2]+.237*cp*sz];
   return {ankle,toe,lift,loose:smooth(0,1,stepOff)};
@@ -1473,7 +1479,7 @@ function exitActor(actor,sequence) {
   return {...actor,x:centre[0],y:centre[1],z:centre[2],yaw,brake:0,tick:actor.tick+time,
     exitAge:time,releaseAge,gait:progress*walkCycleDistance*.5,gaitAmount,walkPath:sequence,lookTurn,
     gateNear,atStage,onPodium:sequence.leader&&progress>=steps.length-7,trainingPodium:sequence.trainingPodium,
-    hidden:!sequence.leader&&time>=sequence.duration};
+    hidden:false,atPress:!sequence.leader&&time>=sequence.duration};
 }
 function updateFootprints(actor,sequence) {
   const step=actor.gait*2/walkCycleDistance;
@@ -3584,6 +3590,28 @@ function selectPhoneResultTab(tab) {
   $('phone-result-content').scrollTop=0;
 }
 let phoneResultActive=false;
+function setResultsFolded(folded){
+  if(afterJump)afterJump.folded=folded;
+  const result=$('result'),button=$('result-handle');
+  result.parentElement.toggleAttribute('data-folded',folded);
+  result.inert=folded;
+  button.textContent=folded?'Wyniki ︿':'⌄';
+  button.setAttribute('aria-expanded',String(!folded));
+  button.setAttribute('aria-label',folded?'Pokaż wyniki':'Zwiń wyniki');
+  if(folded)$('phone-result-more').open=false;
+}
+$('result-handle').addEventListener('click',()=>{
+  if(!phoneResultActive)return;
+  if(afterJump)afterJump.manualResults=true;
+  setResultsFolded(!$('result').inert);
+});
+$('result').addEventListener('pointerdown',()=>{
+  if(afterJump&&phoneResultActive)afterJump.manualResults=true;
+});
+function foldAfterRelease(sequence){
+  if(phoneResultActive&&!sequence.manualResults&&!sequence.folded&&
+     sequence.time>=sequence.recovery+releaseTimes[1]+releaseDuration+2)setResultsFolded(true);
+}
 function updatePhoneResultLayout() {
   const active=Boolean(phoneResultLayout?.matches);
   if(active===phoneResultActive) return;
@@ -3593,6 +3621,8 @@ function updatePhoneResultLayout() {
   const actions=$('result-actions'),more=$('phone-result-more');
   const actionIds=['again','competition-table','show-podium','watch-replay','watch-record-replay','show-venue','return-menu'];
   group.toggleAttribute('data-phone-result',active);
+  setResultsFolded(false);
+  if(afterJump)foldAfterRelease(afterJump);
   if(active) {
     content.append(judges,details,standings);
     $('phone-result-menu').append(...actionIds.filter(id=>id!=='again'&&id!=='watch-replay').map($));
@@ -7671,12 +7701,18 @@ function finishPlan(actor,time,view,tvCPU) {
   const quality=actor.x<v.x-39*hillScale&&actor.exitAge===undefined?0:cameraSettings.quality;
   const scale=cameraSettings.adaptive?renderScale.factor:1;
   return gpu.planFinish(v,actor,{...finishField(actor,interview),directed,still,aspect:width/height,
+    pressSpot:actor.exitAge!==undefined&&!afterJump?.leader?pressPosition():null,
+    manualView:view!==0||cameraPanelOpen(),
     time:still?0:interview?openingFilm.time:ceremony?ceremony.time:(actor.tick??time)+(actor.exitAge===undefined?0:afterJump?.idle??0),
     quality:scale<.74?0:width<670||scale<.9?Math.min(1,quality):quality});
 }
-function interviewActor() {
+const pressYaw=-2.25;
+function pressPosition(){
   const {x,y,z,prop}=resultsVenue();
-  return {x:x+3.79*prop,y:y-.09,z:z+5.68*prop,yaw:-2.25,appearance:openingFilm.interview.profile,
+  return {x:x+3.79*prop,y:y-.09,z:z+5.68*prop};
+}
+function interviewActor() {
+  return {...pressPosition(),yaw:pressYaw,appearance:openingFilm.interview.profile,
     state:'result',tick:openingFilm.time,v:0,wind:0,windSide:0};
 }
 function render(elapsed,blend=1,visualTime=0) {
@@ -7776,14 +7812,16 @@ function render(elapsed,blend=1,visualTime=0) {
     outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
     actor.state==='waiting'&&width<650&&width<height&&!$('gate-standings').hidden?.28:
     .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
-  const centerGoalY=openingFilm?.45:cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
+  const fullPressFrame=cut?.name==='press'&&phoneResultActive&&afterJump?.folded;
+  const centerGoalY=(openingFilm||fullPressFrame) ? .45 : cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
     outfitPreview?(sidePreview?.47:.245):actor.ceremony?(ceremony.photo?.48:height<500&&width>height?.34:.38):
     recordReplay?.37:panorama?.39:view===0?.43:.46;
   const playerFraming=!cut&&!openingFilm&&!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
   shownCenterX=mix(shownCenterX,centerGoalX+(playerFraming?framing.frameX/100:0),k);
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
-  const interviewModel=openingFilm?.interview&&gpu?.usesRig?finishSkier(actor,'interview',actor.tick):null;
+  const interviewModel=(openingFilm?.interview||actor.atPress)&&gpu?.usesRig?
+    finishSkier({...actor,appearance:actor.appearance||currentJumper()},'interview',finishZone.time,0,!!reducedArcMotion?.matches):null;
   const rig=interviewModel?.rig??(gpu?.usesRig?{}:null);
   const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
@@ -9110,6 +9148,7 @@ function frame(time) {
   if(exitMoving) {
     const before=afterJump.time;
     afterJump.time=Math.min(afterJump.duration,before+elapsed);
+    foldAfterRelease(afterJump);
     releaseTimes.forEach((at,index)=>{
       const cue=afterJump.recovery+at;
       if(before<cue&&afterJump.time>=cue)bindingClick(index);

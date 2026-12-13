@@ -36,6 +36,7 @@ export function finishReaction(actor,scene){
 export function planFinish(v,actor,scene){
   const {x,y,z,prop:p}=v;
   const {time,still,level,quality,ceremony,interview,rows,rivals}=scene;
+  const media=interview?actor:scene.pressSpot;
   const pos=(u,w,h=0)=>({x:x+p*u,y:y-.09+h,z:z+p*w});
   const staff=[],skiers=[];
   const age=actor.exitAge??(actor.tick-actor.outStart);
@@ -45,7 +46,7 @@ export function planFinish(v,actor,scene){
   const movingOff=actor.exitAge!==undefined&&scene.takesLead;
   const active=!interview&&(ceremony||actor.state==='outrun'||actor.exitAge!==undefined);
   const responding=active&&(ceremony||age<6);
-  const count=Math.max(interview?6:ceremony?7:3,Math.round(counts[level]*[.5,.9,1][quality]));
+  const count=Math.max(media?6+Math.min(rivals.length,4):ceremony?7:3,Math.round(counts[level]*[.5,.9,1][quality]));
   const subject=actor.hidden?pos(0,0):actor;
   const focus=ceremony?pos(3.2,7.1):subject;
   const meeting=pos(0,1.72);
@@ -66,7 +67,7 @@ export function planFinish(v,actor,scene){
   }
   if(!interview&&!ceremony){
     if(rivals[1]&&quality>=1)skiers.push({...pos(-3.55,6.24),appearance:rivals[1],action:'watch',yaw:1.28});
-    if(rivals[2]&&quality>=1)skiers.push({...pos(4.46,5.65),appearance:rivals[2],action:'gear',yaw:-1.84});
+    if(rivals[2]&&quality>=1&&!media)skiers.push({...pos(4.46,5.65),appearance:rivals[2],action:'gear',yaw:-1.84});
     if(rivals[3]&&quality===2){
       const f=still?0:(time%10)/10,u=.5-.5*Math.cos(Math.PI*2*f);
       skiers.push({...pos(-1.37,4.2+3.16*u),appearance:rivals[3],action:'walk',
@@ -82,13 +83,13 @@ export function planFinish(v,actor,scene){
     const [role,u,w]=posts[i];
     let place=pos(u,w);
     if(!i)place.x=x+1.21; // Human arm length does not scale with the hill.
-    if(interview){
-      if(i===4)place={x:actor.x-.94,y:actor.y,z:actor.z-.18};
-      else if(i===5)place=pos(1.09,3.84);
+    if(media){
+      if(i===4)place={x:media.x-.94,y:media.y,z:media.z-.18};
+      else if(i===5)place=pos(1.02,4.78);
       else if(u>1&&u<5.4&&w>2.9)continue;
     }
     if(skiers.length>=4&&u<-.6&&u>-2.25&&w>2.65)continue;
-    if(!interview&&!ceremony&&i>2&&u>0&&u<4.05&&w>2&&w<6.25&&Math.abs(u-.88*(w-2.35))<1.06)continue;
+    if(!media&&!ceremony&&i>2&&u>0&&u<4.05&&w>2&&w<6.25&&Math.abs(u-.88*(w-2.35))<1.06)continue;
     if(leader&&w>2.15&&w<3.65&&u< -2&&u> -5.8)continue;
     if(staff.some(a=>Math.hypot(a.x-place.x,a.z-place.z)<.67))continue;
     if(skiers.some(a=>Math.hypot(a.x-place.x,a.z-place.z)<.83)||
@@ -99,7 +100,7 @@ export function planFinish(v,actor,scene){
     let action,target=cameraTarget;
     if(role==='press')action=responding&&celebrate&&!still?'flash':'photo';
     else if(role==='tv')action='film';
-    else if(role==='reporter')action=interview&&i===4?'interview':'talk';
+    else if(role==='reporter')action=(interview||actor.atPress)&&i===4?'interview':'talk';
     else if(!i&&greeting>0){
       action='highfive';target=[actor.x+.645,actor.y+1.58,actor.z+.175];
     }else if(active&&reaction==='fall')action='concern';
@@ -123,13 +124,13 @@ export function planFinish(v,actor,scene){
 // Hard cuts only in the directed feed. Never alter saved camera parameters.
 function finishCamera(v,a,scene,staff,leader,distance){
   const {ceremony,interview,directed,aspect,cpu}=scene;
-  if(!directed&&!interview)return null;
+  if(!interview&&(a.atPress?scene.manualView:!directed))return null;
   const {x,y,z,prop:p}=v;
   function cut(name,eye,aim,zoom,fit=1){
     return {name,plannedEye:eye,plannedAim:aim,focal:Math.min(zoom,aspect*fit)};
   }
-  if(interview)return cut('press',[a.x-.69+.13*scene.time,a.y+1.56,a.z-2.12],
-    [a.x-.44,a.y+1.33,a.z],1.27,1.12);
+  if(interview||a.atPress)return cut('press',[a.x-.69+(interview?.13*scene.time:.19),a.y+1.56,a.z-2.12],
+    [a.x-.44,a.y+(interview?1.33:1.45),a.z],interview?1.27:1.03,1.12);
   if(ceremony){
     if(a.tick>6.04&&a.tick<7.22)return cut('photographers',[x+3.65*p,y+1.69,z+6.01*p],
       [x+5.25*p,y+1.31,z+3.7*p],.96*p,1.04*p);

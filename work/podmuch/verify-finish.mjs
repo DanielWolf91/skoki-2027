@@ -25,6 +25,15 @@ for(const prop of [.79,1,1.24]){
     previous=all.length;
   }
   const guest={...actor,x:3.79*prop,z:5.68*prop};
+  const stopped={...guest,atPress:true,gaitAmount:0};
+  for(const time of [30,600]){
+    const zone=planFinish(v,stopped,{...scene,pressSpot:guest,time,aspect:.52,level:1,quality:0});
+    assert.equal(zone.shot.name,'press');
+    assert.ok(Math.abs(zone.shot.plannedEye[0]-guest.x)<1);
+    clearView(zone,zone.shot.plannedEye,zone.shot.plannedAim,stopped);
+    assert.ok(zone.staff.some(p=>p.role==='reporter'&&p.action==='interview'));
+  }
+  assert.equal(planFinish(v,stopped,{...scene,pressSpot:guest,manualView:true}).shot,null);
   const press=planFinish(v,guest,{...scene,time:1,interview:true,level:1,quality:0});
   assert.equal(press.shot.name,'press');
   clearView(press,press.shot.plannedEye,press.shot.plannedAim,guest);

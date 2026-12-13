@@ -586,9 +586,32 @@ assert(vm.runInContext(`(() => {
 assert(vm.runInContext(`
   const a=exitSequence(s,true),b=exitSequence(s,false);
   a.time=a.duration;b.time=b.duration;
-  const winner=exitActor(s,a),departed=exitActor(s,b);
-  winner.onPodium&&!winner.hidden&&departed.hidden&&!departed.onPodium&&winner.z<departed.z
+  const winner=exitActor(s,a),guest=exitActor(s,b),spot=pressPosition();
+  winner.onPodium&&!winner.hidden&&!guest.hidden&&guest.atPress&&!guest.onPodium&&Math.abs(guest.x-spot.x)<.001&&Math.abs(guest.z-spot.z)<.001&&Math.abs(turnDelta(guest.yaw,pressYaw))<.001
 `,context));
+// The timer follows the second binding, including recovery after a fall.
+el('result').parentElement={toggleAttribute(){}};
+vm.runInContext(`
+  (() => {
+    const saved=afterJump;
+    afterJump={recovery:1.36,time:5.38};
+    phoneResultActive=true;
+    foldAfterRelease(afterJump);
+    if(afterJump.folded)throw Error('Results folded before release + 2 s');
+    afterJump.time=5.40;
+    foldAfterRelease(afterJump);
+    if(!afterJump.folded||!$('result').inert)throw Error('Results not folded');
+    $('result-handle').events.click();
+    foldAfterRelease(afterJump);
+    if(afterJump.folded||$('result').inert)throw Error('Results did not stay open');
+    phoneResultActive=false;
+    afterJump={recovery:0,time:10};
+    foldAfterRelease(afterJump);
+    if(afterJump.folded)throw Error('Desktop result folded');
+    afterJump=saved;
+  })()
+`,context);
+delete el('result').parentElement;
 assert.equal(completed.judgeMarks.length,5);
 assert.deepEqual(Array.from(completed.judgeMarks,m=>m.code),['AUT','NOR','SLO','GER','SUI']);
 assert.equal(completed.judgeMarks.filter(m=>m.excluded).length,2);
