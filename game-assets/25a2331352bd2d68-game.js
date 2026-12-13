@@ -844,7 +844,7 @@ function steerRunout(dt,age,remaining) {
   s.yaw=mix(s.yaw,facing,1-Math.exp(-dt*6.5));
 }
 const idealFlightPitch=8, openFlightPitch=26;
-const takeoffExtensionTime=.14;
+const takeoffExtensionTime=.25;
 const telemarkEarly=.37,telemarkLate=.13;
 const flightArcUnitsPerDegree=.02;
 const inrunFocusTime=.65;
