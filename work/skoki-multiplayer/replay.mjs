@@ -25,7 +25,7 @@ export function packReplay(summary,frames) {
   const plan=summary.runout;
   const wait=summary.variableWind?rounded(summary.waited):null;
   const clip={v:1,s:summaryFields.map(key=>rounded(summary[key])),f:rows,
-    p:plan?[plan.turn,plan.brakeSide,Number(plan.plow)]:null,...(wait===null?{}:{w:wait})};
+    p:plan?[plan.turn,plan.brakeSide,Number(plan.plow)]:null,...(wait===null?{}:{w:wait,field:1})};
   return validReplay(clip)&&JSON.stringify(clip).length<=maxReplayBytes?clip:null;
 }
 
@@ -53,6 +53,7 @@ export function unpackReplay(clip) {
   if(!validReplay(clip)) return null;
   const summary=readFields(clip.s,summaryFields);
   if(clip.w!==undefined) summary.waited=clip.w;
+  if(clip.field===1) summary.spatialWind=true;
   if(clip.p) summary.runout={turn:clip.p[0],brakeSide:clip.p[1],plow:Boolean(clip.p[2])};
   const frames=clip.f.map(row=>({...readFields(row.slice(1,-1),frameFields),state:phases[row[0]],
     landingStyle:row.at(-1)?'both':'telemark'}));

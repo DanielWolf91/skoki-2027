@@ -1,5 +1,5 @@
 import {BoxGeometry,CylinderGeometry,SphereGeometry,Float32BufferAttribute,Mesh,MeshStandardMaterial,
-  Color,Vector3,Quaternion} from 'three';
+  Color,Vector3,Quaternion,Sprite,SpriteMaterial,CanvasTexture,AdditiveBlending} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Build articulated stations in metres, with +Z pointing into the landing area.
@@ -98,6 +98,13 @@ export function makeCrew(scene) {
   const fabric=new MeshStandardMaterial({vertexColors:true,roughness:.82});
   const equipment=new MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.4});
   const crew=[];
+  const flare=document.createElement('canvas');
+  flare.width=flare.height=64;
+  const pen=flare.getContext('2d'),glow=pen.createRadialGradient(32,32,0,32,32,32);
+  for(const [u,color] of [[0,'#ffffff'],[.11,'#ebffff'],[.22,'#acddff83'],[1,'#73bcff00']])glow.addColorStop(u,color);
+  pen.fillStyle=glow;pen.fillRect(0,0,64,64);
+  const flash=new SpriteMaterial({map:new CanvasTexture(flare),transparent:true,blending:AdditiveBlending,depthWrite:false,toneMapped:false});
+
   function clear(){for(const {body} of crew)scene.remove(body);crew.length=0;}
   return {
     place(faces){
@@ -114,11 +121,17 @@ export function makeCrew(scene) {
           body.add(head);
         }
         scene.add(body);
-        crew.push({body,head,yaw});
+        let bulb=null;
+        if(role==='press') {
+          bulb=new Sprite(flash);
+          bulb.position.set(0,.135,.16);bulb.visible=false;
+          head.add(bulb);
+        }
+        crew.push({body,head,yaw,bulb,delay:crew.length*.236});
       }
     },
-    update(actor,camera,quality){
-      for(const {body,head,yaw} of crew){
+    update(actor,camera,quality,still){
+      for(const {body,head,yaw,bulb,delay} of crew){
         body.visible=camera.position.distanceToSquared(body.position)<[45,84,150][quality]**2;
         if(!body.visible||!head)continue;
         const x=actor.x-body.position.x,z=actor.z-body.position.z;
@@ -126,11 +139,17 @@ export function makeCrew(scene) {
         head.rotation.y=Math.max(-.94,Math.min(.94,Math.atan2(Math.sin(turn),Math.cos(turn))));
         head.rotation.x=Math.max(-.68,Math.min(.48,Math.atan2(body.position.y+.72-actor.y,Math.hypot(x,z))));
         head.rotation.order='YXZ';
+        if(bulb) {
+          const t=actor.ceremony?actor.tick-5.06:actor.tick-actor.outStart;
+          const dt=t-delay;
+          bulb.visible=!still&&quality>0&&dt>0&&dt<.17&&(actor.ceremony||actor.state==='outrun'&&actor.landing!=='Upadek');
+          if(bulb.visible)bulb.scale.setScalar(.12+1.04*Math.sin(dt/.17*Math.PI)**2);
+        }
       }
     },
     dispose(){
       clear();for(const {body,head} of rigs.values()){body.dispose();head?.dispose();}
-      fabric.dispose();equipment.dispose();
+      flash.map.dispose();flash.dispose();fabric.dispose();equipment.dispose();
     }
   };
 }

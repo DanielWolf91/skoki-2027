@@ -43,7 +43,7 @@ function glowTexture() {
 }
 
 export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment) {
-  const sun=new Vector3(),weatherTint=new Color(),fogHue=new Color();
+  const cameraPoint=new Vector3(),sun=new Vector3(),weatherTint=new Color(),fogHue=new Color();
   let selected='',current=times.day,currentWeather=weather.clear;
   const lens=glowTexture();
   const beamGeometry=new ConeGeometry(1,1,28,1,false);
@@ -120,13 +120,30 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   }
   banks.forEach(aimBeam);
   scene.fog=new FogExp2(0xa7c6db,.00113);
-  function apply(selection,key,hemi,fill,time) {
+  function apply(selection,key,hemi,fill,time,settings,view,actor) {
     for(const {beam} of banks)beam.material.uniforms.clock.value=time;
     const id=selection.day+'-'+selection.weather;
-    if(id===selected) return;
+    if(id===selected&&!current.night)return;
+    const changed=id!==selected;
     selected=id;
     current=times[selection.day]||times.day;
     currentWeather=weather[selection.weather]||weather.clear;
+    if(current.night) {
+      // Meter the floodlit snow in the camera direction. A soft shoulder preserves
+      // highlights during close-ups. Avoid ray marching off-camera beams under load.
+      const down=Math.max(0,-view.forward[1]);
+      const rich=settings.quality>0&&(!settings.adaptive||settings.renderScale>=.72);
+      renderer.toneMappingExposure=current.exposure*(1-.12*down+.045*Number(!!actor.ceremony));
+      for(const {beam,halo,bulb,lamp} of banks) {
+        const d=lamp.position.distanceToSquared(cameraPoint.fromArray(view.eye));
+        const haloSize=4.2+currentWeather.haze*6.4;
+        halo.scale.setScalar(haloSize*(.62+.38*Math.min(1,Math.sqrt(d)/65)));
+        halo.material.opacity=(.28+currentWeather.haze*.29)*Math.min(1,d/105);
+        bulb.material.opacity=.98;
+        beam.visible=rich||d<55**2;
+      }
+    }
+    if(!changed)return;
     sun.fromArray(current.sun).normalize();
     const {cover,haze,diffuse}=currentWeather;
     for(const target of [sky,reflectedSky]) {
@@ -137,7 +154,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       u.night.value=current.night;
       u.disc.value=current.disc*(1-cover*.81);
     }
-    renderer.toneMappingExposure=current.exposure;
+    if(!current.night)renderer.toneMappingExposure=current.exposure;
     key.color.set(current.direct);
     key.intensity=current.key*currentWeather.key;
     key.shadow.intensity=mix(.77,.33,cover);
@@ -153,11 +170,10 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     scene.fog.density=currentWeather.fog;
     for(let i=0;i<banks.length;i++) {
       const {lamp,halo,bulb,beam}=banks[i];
-      lamp.visible=halo.visible=bulb.visible=beam.visible=current.night===1;
+      lamp.visible=halo.visible=bulb.visible=current.night===1;
+      if(!current.night)beam.visible=false;
       lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
-      halo.scale.setScalar(4.2+haze*6.4);
-      halo.material.opacity=.39+haze*.36;
-      bulb.material.opacity=.98;
+
       beam.material.uniforms.mist.value=haze;
       beam.material.uniforms.strength.value=.041+haze*.25;
     }

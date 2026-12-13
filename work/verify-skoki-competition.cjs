@@ -246,6 +246,17 @@ next();
 assert(run(`cpuShow.row.bib===competition.order[0].bib&&
   competition.order[0].points===Math.min(...competition.events[0].finalists.map(row=>row.points))`));
 assert.equal(run('competition.jumps.size'),0);
+assert(run(`(() => {
+  const {approach,flight,row}=cpuShow;
+  const first=cpuActor(approach),middle=cpuActor(approach+flight/2);
+  const last=cpuActor(approach+flight),after=cpuActor(approach+flight+.0001);
+  return first.z===0&&Math.abs(last.z-after.z)<.001&&Number.isFinite(middle.vz)&&
+    first.wind!==middle.wind&&Math.abs(last.flightWind/flight-row.wind)<1e-8;
+})()`));
+click('cpu-tv');
+assert.equal(run('broadcastCPU'),false);
+click('cpu-tv');
+assert.equal(run('broadcastCPU'),true);
 click('cpu-close');
 assert.equal(run('currentJumper().bibNumber'),bibNumber);
 assert.equal(run('s.windTarget.previous'),first);
@@ -376,8 +387,8 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
         skier(actor,rig);
         return rig.joints.forearmL[1][1];
       };
-      const idle=sample(0),raised=sample(1.6),rest=sample(5.95);
-      return raised-idle>.55&&Math.abs(idle-rest)<.001;
+      const idle=sample(0),raised=sample(1.6),rest=sample(5.95),photo=sample(7.6);
+      return raised-idle>.55&&Math.abs(idle-rest)<.001&&photo-idle>.43;
     })()`));
     assert(run(`ceremony.medallists.every((row,i)=>{
       const rig={};const faces=skier(podiumActor(row,i),rig);

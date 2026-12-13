@@ -1068,8 +1068,11 @@ export function mountCareer({openPanel,closePanel,readProfile,findHill,startAtte
     const hill=hillFor(race.hill),training=pending.kind!=='contest'&&!team;
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
     const {gustScale,impulse}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
+    const starts=careerState.history.filter(entry=>entry.season===careerState.season);
+    const podiums=starts.filter(entry=>entry.place>0&&entry.place<=3).length;
     const sponsor=careerState.contract?sponsors[careerState.contract.id]:null;
     return {
+      seasonLine:training||team?'':`Sezon ${careerState.season} · Starty ${starts.length} · Podia ${podiums}`,
       profile:{...gearAppearance(pending.kit,careerState.profile),
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),

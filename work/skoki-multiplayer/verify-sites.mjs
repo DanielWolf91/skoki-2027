@@ -67,6 +67,8 @@ const replay=packReplay(summary,[
 assert(replay);
 assert.equal(unpackReplay(replay).frames[1].state,'flight');
 assert.equal(unpackReplay(replay).summary.waited,2.4);
+assert.equal(unpackReplay(replay).summary.spatialWind,true);
+assert.equal(unpackReplay({...replay,field:undefined}).summary.spatialWind,undefined);
 assert.equal(unpackReplay({...replay,w:11}),null);
 assert.equal(unpackReplay({...replay,f:[...replay.f].reverse()}),null);
 assert.equal(started.live,true);

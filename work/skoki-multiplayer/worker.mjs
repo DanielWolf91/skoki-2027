@@ -250,8 +250,8 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false,live=false}
               if(room.claim!==data.claim) fail(409,'Najpierw rozpocznij skok z pokoju.');
               const result=readResult(data.result,room.hill);
               if(replays&&validReplay(data.replay)&&JSON.stringify(data.replay).length<=maxReplayBytes) {
-                const {v,s,f,p,w}=data.replay;
-                const clip={v,s,f,p,...(w===undefined?{}:{w})};
+                const {v,s,f,p,w,field}=data.replay;
+                const clip={v,s,f,p,...(w===undefined?{}:{w}),...(field===1?{field}:{})};
                 if(store.readReplay) {
                   recording={room:room.id??room.code,turn:data.turn,clip};
                   result.hasReplay=true;

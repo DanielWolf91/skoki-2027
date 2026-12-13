@@ -679,8 +679,8 @@ assert.equal(el('result').hidden,true);
 assert.equal(el('replay-panel').hidden,false);
 assert.equal(vm.runInContext('replay.actor.state',context),'inrun');
 assert(vm.runInContext(`replay.directed && tvRate(s.flightStart)<.5 && tvRate(s.outStart)<.5 &&
-  tvRate(.2)===1 && [0,s.flightStart,(s.flightStart+s.outStart)/2,s.outStart,s.outStart+2]
-    .map(tvShot).join('/')==='Najazd/Próg/Profil/Lądowanie/Wybieg'`,context));
+  tvRate(.2)===1 && [0,1.58,s.flightStart,(s.flightStart+s.outStart)/2,s.outStart,s.outStart+2]
+    .map(tvShot).join('/')==='Trener/Najazd/Próg/Profil/Lądowanie/Wybieg'`,context));
 el('tv-cut').events.click();
 assert(!vm.runInContext('replay.directed',context));
 el('tv-cut').events.click();
@@ -888,7 +888,7 @@ assert(variants.every(v=>v.maxStep<.05&&v.x===229.75));
 assert(variants.every(v=>v.glideGap>.20),JSON.stringify(variants));
 assert(variants[0].brakeWidth>.25&&variants.slice(1).every(v=>v.swath>1.0),JSON.stringify(variants));
 const coachFlags=vm.runInContext(`
-  [...new Set(mesh.filter(face=>face.motion?.fan?.strength===4.2).map(face=>face.motion.flag).filter(Boolean))]
+  [...new Set(mesh.filter(face=>face.motion?.fan?.signal).map(face=>face.motion.flag).filter(Boolean))]
     .map(flag=>flag.pole[0]-baseStart/2)
 `,context);
 assert.equal(coachFlags.length,1);
@@ -1268,3 +1268,39 @@ assert(vm.runInContext(`(() => {
   resizeViewport();
   return width===690&&height===300&&cameraReset&&s.state==='inrun'&&s.tick===tick&&touchHeld.size===0;
 })()`,context),'Obrót telefonu dostosowuje kadr i zachowuje trwający skok');
+
+// Source time must be enough to reconstruct cuts, weather and the rival's pose.
+assert(vm.runInContext(`(() => {
+  const shot=t=>directedShot(t,7,12,19);
+  const a={name:'Adam',country:'POL'},b={name:'Jan',country:'POL'};
+  const style=row=>JSON.stringify(rivalTechnique(row));
+  const wind=(u,w=1,z=.6)=>windField(w,z,4,u*hillScale,terrain(u*hillScale)+5,0);
+  const steady=variableWindAt(1,.6,4);
+  const scale=adaptiveRenderScale();
+  for(let i=0;i<5;i++)scale.observe(68);
+  return [0,2,4.7,7,10,12,13.7,14.7].map(shot).join('/')===
+    'Trener/Najazd/Wieża/Próg/Profil/Lądowanie/Wybieg/Reakcja'&&
+    style(a)===style({...a,bib:54})&&style(a)!==style(b)&&
+    wind(0).wind===steady.wind&&wind(200).windSide===steady.windSide&&
+    wind(46).wind!==wind(95).wind&&wind(46).windSide===wind(46).windSide&&
+    Math.hypot(wind(53,0,0).wind,wind(53,0,0).windSide)===0&&
+    scale.factor<1;
+})()`,context));
+assert(vm.runInContext(`(() => {
+  const room={wind:.85,sideWind:1.04};
+  const summary={waited:1.37,flightStart:5};
+  for(const field of [variableWindAt,windField]) {
+    const rows=[];
+    let z=0,vz=.03;
+    const round=n=>Math.round(n*1000)/1000;
+    for(let i=0;i<420;i++){
+      const age=i*step,tick=5+age,x=24*age,y=terrain(x)+4;
+      if(i%5===0)rows.push({state:'flight',tick:round(tick),x,y,z:round(z),vz:round(vz)});
+      const local=field(room.wind,room.sideWind,tick+summary.waited,x,y,z);
+      vz+=lateralAcceleration(local.windSide,vz,age)*step;
+      z+=vz*step;
+    }
+    if(replayWindModel(room,summary,rows)!==field)return false;
+  }
+  return replayWindModel(room,summary,[])===variableWindAt;
+})()`,context),'Rozpoznawanie obu modeli wiatru po zapisie na serwerze v1');

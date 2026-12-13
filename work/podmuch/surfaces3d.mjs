@@ -132,7 +132,12 @@ export function makeSnowMaterial(style,detail,shadows) {
       float wear=runout*(.36+.19*wind+.12*drift);
       vec2 scuffUv=ground*vec2(.34,.48)+vec2(.09*wind,.05*drift);
       vec4 scuff=texture(surfaceTiles,vec3(scuffUv,${surfaceLayers.wornSnow}.0));
-      grain=mix(grain,scuff,wear);
+      // Crushed, irregular plough ridges outside the polished ski paths.
+      float ruts=ground.y*8.6+ground.x*.43+wind*1.6+drift*2.1;
+      float plough=runout*(1.-smoothstep(.42,2.1,fwidth(ruts)))*smoothstep(.42,.91,scuff.a);
+      grain=mix(grain,scuff,clamp(wear+.35*plough,0.,.86));
+      grain.g+=.09*plough*cos(ruts);
+      diffuseColor.rgb*=1.+plough*(.066*sin(ruts)-.035);
       `:''}
       float ridges=ground.y*${style==='groomed'?'66.0':'38.5'}+.56*sin(ground.x*.92)+.36*sin(ground.x*.43+ground.y*3.2);
       float remaining=1.0-smoothstep(.38,2.1,fwidth(ridges));
@@ -168,6 +173,14 @@ export function makeSnowMaterial(style,detail,shadows) {
       normal=tileNormal(-vViewPosition,normal,dFdx(snowUv),dFdy(snowUv),slopes);
     `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
       ${style==='powder'?'totalEmissiveRadiance+=vec3(.84,.38,.115)*windowSpill*snowScene.y;':''}
+      ${style==='groomed'||style==='powder'?`
+      // Stable, view-dependent glints from the existing crystal layer, faded at subpixel scale.
+      float resolved=1.-smoothstep(.018,.091,max(fwidth(snowUv.x),fwidth(snowUv.y)));
+      float fleck=smoothstep(.57,.84,crystals.a)*smoothstep(.47,.78,crystals.b);
+      vec3 halfRay=normalize(normalize(vViewPosition)+mat3(viewMatrix)*normalize(vec3(-.48,.82,-.33)));
+      float sparkle=pow(max(0.,dot(halfRay,normal)),24.)*resolved*fleck*(1.-track);
+      totalEmissiveRadiance+=vec3(.39,.51,.64)*sparkle*(1.-.52*snowScene.y);
+      `:''}
       float contactShade=1.0;
       if(snowContact.w>0.0) {
         vec2 body=snowPoint.xz-snowContact.xz;

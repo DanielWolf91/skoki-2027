@@ -2,10 +2,10 @@
   "game-assets/basis-88a51cf3ec69989c/basis_transcoder.wasm",
   "game-assets/basis-88a51cf3ec69989c/basis_transcoder.js",
   "game-assets/9fb34d657ad435f3-loading.webp",
-  "game-assets/56fe50740af30165-graphics.js",
+  "game-assets/26fbd57b0fd116b5-graphics.js",
   "game-assets/6c0f4179bab9832e-decoder.js",
-  "game-assets/1ec09b1bf6701e15-career.js",
-  "game-assets/a87a3aa4a8000735-multiplayer.js",
+  "game-assets/18df42be6accbd34-career.js",
+  "game-assets/0fd75a324e767d51-multiplayer.js",
   "game-assets/b50ba8515415b0bb-record-music.mp3",
   "game-assets/b3aa851a57ffa7ec-career-hill.webp",
   "game-assets/10b44f672abb96ea-career-gear-variants.webp",
@@ -27,5 +27,5 @@
   "game-assets/e6cf5df7e71e6197-mountain-diffuse.webp",
   "game-assets/6c46bf18cb197b0a-snow_field_puresky.webp",
   "game-assets/ce5fef77ed1d64e5-qwantani_sunset_puresky.webp",
-  "game-assets/50abe4cb3728c156-game.js"
+  "game-assets/f91f330a38ece383-game.js"
 ]

@@ -27,7 +27,7 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
 
 const restCoordinates=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens;
-  uniform vec2 podmuchBib;
+  uniform vec2 podmuchBib,podmuchFlow;
   uniform float podmuchTeamLivery,podmuchBootTint;
   uniform sampler2D podmuchPrint;
   float bibInk(vec2 uv,vec2 cell,vec2 size) {
@@ -96,7 +96,7 @@ const finishCode={
       dye=mix(dye,i==2?sun:vec3(.83,.9,.95),face*bar*seam(hem-1.087,.009));
     }
     float hemEdge=seam(hem-1.071,.0015)+seam(hem-1.078,.001);
-    float ripple=sin(p.y*102.+p.z*37.)*(1.-smoothstep(1.09,1.17,p.y));
+    float ripple=sin(p.y*102.+p.z*37.+podmuchFlow.y*sin(podmuchFlow.x*18.+p.z*29.))*(1.-smoothstep(1.09,1.17,p.y));
     float knit=sin(760.*p.z)*cos(832.*p.y)*(1.-smoothstep(.7,2.4,fwidth(p.y)*832.));
     diffuseColor.rgb=dye*(1.+.09*knit+.056*ripple+.32*hemEdge);
     podmuchRelief=hemEdge*.00038+ripple*.00051+knit*.00014;
@@ -147,9 +147,13 @@ const finishCode={
       smoothstep(.01,.105,p.x)*podmuchFlex.z;
     float kneeFold=cos(p.y*147.0+p.x*36.0+p.z*14.0);
     float hipFold=cos(p.y*111.0-p.x*46.0-width*28.0);
+    float clothPhase=dot(p,vec3(19.,80.,-24.));
+    float flap=podmuchFlow.y*(1.-smoothstep(.65,2.1,fwidth(clothPhase)))*edge*
+      sin(clothPhase+podmuchFlow.x*19.)*sin(p.y*13.+p.z*7.-podmuchFlow.x*6.);
+    diffuseColor.rgb*=1.+.037*flap;
     diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086);
     podmuchRelief=(thread*.00018+stitched*.00031+seamEdge*.00042+zipper*.00072+
-      kneeFold*knee*.00125+hipFold*hip*.0011);
+      kneeFold*knee*.00125+hipFold*hip*.0011+flap*.00083);
     podmuchRoughness=.81+thread*.08-.055*(hip+knee)-.09*lamination;`,
   glove:`
     vec3 p=podmuchRest;
@@ -251,6 +255,7 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchLens={value:outfit.goggles};
     shader.uniforms.podmuchBootTint=outfit.bootTint;
     shader.uniforms.podmuchFlex={value:outfit.flex};
+    shader.uniforms.podmuchFlow={value:outfit.flow};
     shader.uniforms.podmuchBib={value:outfit.bib};
     shader.uniforms.podmuchTeamLivery=outfit.team;
     shader.vertexShader='varying vec3 podmuchRest;\n'+shader.vertexShader.replace(
@@ -354,7 +359,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const prepared=new Set();
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
-    flex:new Vector3(),bib:new Vector2(1,0),team:{value:0}};
+    flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
   const face=model.getObjectByName("FaceScan");
   const worn={};
   model.traverse(object=>{
@@ -394,6 +399,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     }
     outfit.bootTint.value=Number(worn.boots!=='#353e48');
     outfit.team.value=style?.livery==='team27'?1:0;
+    outfit.flow.set(rig.fabricPhase??0,rig.fabricLoad??0);
     outfit.bib.set(style?.bibNumber??(outfit.team.value?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;
     outfit.flex.set(bend(hipL,kneeL,joints.shinL[1]),bend(hipR,kneeR,joints.shinR[1]),
@@ -668,8 +674,12 @@ function makeCrowd(faces,scene,tiles) {
       float sway=sin(period*3.7+phase)*(.039+cheer*.11);
       float bounce=(.5+.5*sin(period*5.4+phase*.53))*(.033+cheer*.17);
       vec2 side=vec2(motionDirection.y,-motionDirection.x);
-      transformed.y+=motionData.y*bounce*motionDetail;
-      transformed.xz+=side*sway*motionData.y*motionDetail;
+      // Negative weights mark the flag marshal's arm. Anchor the motion at the shoulder.
+      float marshal=max(-motionData.y,0.);
+      float fans=max(motionData.y,0.);
+      float sector=sin(phase*.37+position.x*.032+period*2.15);
+      transformed.y+=(fans*bounce*(1.+.29*cheer*sector)-marshal*(.18-.13*crowdClock.w))*motionDetail;
+      transformed.xz+=side*(sway*fans+marshal*crowdClock.w*.52)*motionDetail;
       float u=motionData.z;
       float gust=abs(crowdClock.z);
       float flag=pow(u,1.28)*motionData.w;
@@ -690,7 +700,7 @@ function makeCrowd(faces,scene,tiles) {
       for(let i=1;i<list.length-1;i++) for(const j of [0,i,i+1]) {
         const [x,y,z]=list[j];
         const distance=flag?clamp(((x-flag.pole[0])*flag.span[0]+(z-flag.pole[2])*flag.span[1])/flag.width,0,1):0;
-        const lift=fan?clamp((y-fan.y)*1.61,0,1)*fan.strength:0;
+        const lift=fan?clamp((y-fan.y)*1.61,0,1)*fan.strength*(fan.signal?-1:1):0;
         data.set([phase,lift,distance,flag?1:0],n*4);
         directions.set(direction,n*2);
         n++;
@@ -708,7 +718,10 @@ function makeCrowd(faces,scene,tiles) {
   }
   return {update(actor,time,cheer,camera,quality,scale) {
     supporters.update(camera,quality,scale);
-    clock.set(time,cheer,actor.wind,0);
+    const age=actor.tick-actor.outStart;
+    const wave=actor.state==='inrun'?Math.sin(actor.tick*5.2)*Math.min(1,actor.tick*4)*clamp((1.65-actor.tick)*3,0,1):
+      actor.state==='outrun'&&age>0?Math.sin(age*7.1)*cheer:0;
+    clock.set(time,cheer,actor.wind,wave);
   },dispose(){
     supporters.dispose();
     for(const mesh of meshes) {
@@ -843,7 +856,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
-    skyConditions.apply(selection,key,hemisphere,fill,time);
+    skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);
@@ -943,7 +956,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     particles.update(view,actor,{...settings,weather:selection.weather},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
-    crew.update(actor,camera,currentQuality);
+    crew.update(actor,camera,currentQuality,settings.still);
     flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
     // The second pass gets its own dynamic ski buffer. Restore the main rig before shadows/post.
@@ -972,7 +985,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
       } else renderer.compile(scene,camera);
     }
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
-    const reducedEffects=settings.adaptive&&renderRatio<.8;
+    const reducedEffects=settings.adaptive&&(renderRatio<.8||settings.renderScale<.8);
     if(useEffects) {
       try {
         postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
