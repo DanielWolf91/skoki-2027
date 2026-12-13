@@ -8309,59 +8309,80 @@ function skiContactBands(frame,paths,nx,nz) {
   const seam=(left[0]+outer)*.5;
   return [[left[0],seam],[seam,outer]];
 }
-function drawSkiTraces(actor,into) {
-  if(actor.outStart===undefined||!recording) return;
-  const frames=recording.frames;
-  const fell=actor.landing==='Upadek';
-  let last=actor,paths=null;
+function traceSkiPaths(frame) {
+  let paths=recordedSkiPaths.get(frame);
+  if(!paths){
+    paths=skiPaths(frame);
+    recordedSkiPaths.set(frame,paths);
+  }
+  return paths;
+}
+function drawTraceSegment(last,sample,fell,into,stableStart) {
   const at=(path,edge,lift=0)=>{
     const x=path.x-path.dz*edge,z=path.z+path.dx*edge;
     return [x,terrain(x)+.022+lift,z];
   };
+  if(fell) {
+    const scar=frame=>({x:frame.x,z:frame.z,dx:.28+.14*smooth(0,13,frame.v),dz:0});
+    const a=scar(last),b=scar(sample);
+    face([at(a,-1),at(b,-1),at(b,1),at(a,1)],'#b3c0cc',into);
+    face([at(a,-.42,.009),at(b,-.42,.009),at(b,.4,.009),at(a,.4,.009)],'#879eae',into);
+    return;
+  }
+  const dx=last.x-sample.x,dz=last.z-sample.z,span=Math.hypot(dx,dz);
+  const nx=-dz/span,nz=dx/span;
+  const next=traceSkiPaths(sample),paths=stableStart?traceSkiPaths(last):skiPaths(last);
+  const a=skiContactBands(last,paths,nx,nz),b=skiContactBands(sample,next,nx,nz);
+  const point=(frame,offset,lift=0)=>{
+    const x=frame.x+nx*offset;
+    return [x,terrain(x)+.022+lift,frame.z+nz*offset];
+  };
+  const pressed=a[0][1]===a[1][0]&&b[0][1]===b[1][0];
+  const groove=pressed?'#b3c5d1':(sample.brake??0)>.2?'#aabfcd':'#afc5d3';
+  const stamps=pressed?[[a[0][0],a[1][1],b[0][0],b[1][1]]]:
+    a.map(([lo,hi],i)=>[lo,hi,...b[i]]);
+  for(const [a0,a1,b0,b1] of stamps) {
+    face([point(last,a0),point(sample,b0),point(sample,b1),point(last,a1)],groove,into,10);
+  }
+  // Each end uses its own braking force so successive strips meet at the crest.
+  for(const side of [-1,1]) {
+    const edge=side<0?0:1;
+    const bank=(frame,offset)=>{
+      const load=smooth(.08,.84,frame.brake??0);
+      const width=.028+load*(.083+.016*Math.sin(frame.x*7+side));
+      return [point(frame,offset),point(frame,offset+side*width*.42,.007+load*.031),
+        point(frame,offset+side*width,-.008)];
+    };
+    const from=bank(last,a[edge][edge]),to=bank(sample,b[edge][edge]);
+    face([from[0],to[0],to[1],from[1]],'#c8dce8',into,10);
+    face([from[1],to[1],to[2],from[2]],'#f6fbff',into,10);
+  }
+}
+const recordedTraceSegments=new WeakMap();
+function drawSkiTraces(actor,into) {
+  if(actor.outStart===undefined||!recording) return;
+  const frames=recording.frames;
+  const fell=actor.landing==='Upadek';
+  let last=actor;
   for(let i=frames.length-1;i>=0;i--) {
     const sample=frames[i];
     if(sample.tick>actor.tick) continue;
     if(sample.tick<actor.outStart||actor.x-sample.x>68) break;
     if(last.x<=sample.x||(last.x-sample.x<.38&&sample.tick>actor.outStart+step)) continue;
-    if(fell) {
-      const scar=frame=>({x:frame.x,z:frame.z,dx:.28+.14*smooth(0,13,frame.v),dz:0});
-      const a=scar(last),b=scar(sample);
-      face([at(a,-1),at(b,-1),at(b,1),at(a,1)],'#b3c0cc',into);
-      face([at(a,-.42,.009),at(b,-.42,.009),at(b,.4,.009),at(a,.4,.009)],'#879eae',into);
-      last=sample;
-      continue;
+    if(last===actor) {
+      // Only the leading segment follows the live (or interpolated replay) pose.
+      drawTraceSegment(last,sample,fell,into,false);
+    } else {
+      let segment=recordedTraceSegments.get(last);
+      if(segment?.sample!==sample||segment.fell!==fell){
+        const faces=[];
+        drawTraceSegment(last,sample,fell,faces,true);
+        segment={sample,fell,faces};
+        recordedTraceSegments.set(last,segment);
+      }
+      into.push(...segment.faces);
     }
-    const dx=last.x-sample.x,dz=last.z-sample.z,span=Math.hypot(dx,dz);
-    const nx=-dz/span,nz=dx/span;
-    let next=recordedSkiPaths.get(sample);
-    if(!next) {next=skiPaths(sample);recordedSkiPaths.set(sample,next);}
-    paths??=skiPaths(last);
-    const a=skiContactBands(last,paths,nx,nz),b=skiContactBands(sample,next,nx,nz);
-    const point=(frame,offset,lift=0)=>{
-      const x=frame.x+nx*offset;
-      return [x,terrain(x)+.022+lift,frame.z+nz*offset];
-    };
-    const pressed=a[0][1]===a[1][0]&&b[0][1]===b[1][0];
-    const groove=pressed?'#b3c5d1':(sample.brake??0)>.2?'#aabfcd':'#afc5d3';
-    const stamps=pressed?[[a[0][0],a[1][1],b[0][0],b[1][1]]]:
-      a.map(([lo,hi],i)=>[lo,hi,...b[i]]);
-    for(const [a0,a1,b0,b1] of stamps) {
-      face([point(last,a0),point(sample,b0),point(sample,b1),point(last,a1)],groove,into,10);
-    }
-    // Each end uses its own braking force so successive strips meet at the crest.
-    for(const side of [-1,1]) {
-      const edge=side<0?0:1;
-      const bank=(frame,offset)=>{
-        const load=smooth(.08,.84,frame.brake??0);
-        const width=.028+load*(.083+.016*Math.sin(frame.x*7+side));
-        return [point(frame,offset),point(frame,offset+side*width*.42,.007+load*.031),
-          point(frame,offset+side*width,-.008)];
-      };
-      const from=bank(last,a[edge][edge]),to=bank(sample,b[edge][edge]);
-      face([from[0],to[0],to[1],from[1]],'#c8dce8',into,10);
-      face([from[1],to[1],to[2],from[2]],'#f6fbff',into,10);
-    }
-    last=sample;paths=next;
+    last=sample;
   }
 }
 const visibleLeadFaces=[];

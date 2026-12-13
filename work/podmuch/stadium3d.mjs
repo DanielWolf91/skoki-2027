@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, TextureLoader, DoubleSide, Float32BufferAttribute,
+  AdditiveBlending, Box3, BufferGeometry, CanvasTexture, Color, CylinderGeometry, TextureLoader, DoubleSide, Float32BufferAttribute, Frustum,
   InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget
 } from 'three';
@@ -90,7 +90,7 @@ export function makeVideoBoard(scene,renderer) {
   panel.rotation.y=lower.rotation.y=-Math.PI/2;
   scene.add(panel,lower);
   let previous='',last=-Infinity,source=null,first=0;
-  const offset=new Vector3();
+  const offset=new Vector3(),viewProjection=new Matrix4(),frustum=new Frustum(),boardBounds=new Box3();
   return {
     update(camera,actor,hill,time,quality,draw){
       const {x,y,width,name,result,clip}=hill.screen;
@@ -100,10 +100,16 @@ export function makeVideoBoard(scene,renderer) {
       panel.scale.set(width,height,1);
       lower.scale.set(width,height*.212,1);
       offset.copy(panel.position).applyMatrix4(camera.matrixWorldInverse);
-      const depth=-offset.z,halfHeight=depth/camera.projectionMatrix.elements[5];
+      const depth=-offset.z;
       panel.visible=lower.visible=false;
-      if(camera.position.x>=x||depth<0||depth>width*16||
-        Math.abs(offset.x)>halfHeight*camera.aspect+width||Math.abs(offset.y)>halfHeight+height)return;
+      if(camera.position.x>=x||depth>width*16)return;
+      // The rectangular bounds cover both the picture and its caption. Use
+      // the actual projection so the check follows off-centre mobile cameras.
+      boardBounds.min.set(x-.10,y-height*.52-.06,-width/2-.06);
+      boardBounds.max.set(x+.06,y+height/2+.06,width/2+.06);
+      viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(viewProjection,camera.coordinateSystem,camera.reversedDepth);
+      if(!frustum.intersectsBox(boardBounds))return;
       if(source!==clip?.source||clip?.age<first){
         source=clip?.source;first=clip?.age??0;last=-Infinity;
       }
