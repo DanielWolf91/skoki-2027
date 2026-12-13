@@ -234,4 +234,36 @@ for(const {name,rig,skis} of shots) {
   assert(dims.every(v=>v>.16&&v<2.45),`${name}: ${dims}`);
   console.log(name, dims.map(v=>v.toFixed(2)).join(' × '));
 }
-console.log('Osadzony GLB, 15 kości, 7 ujęć pozy.');
+const selectable=await loadAthlete(...['Athlete','Boot','Goggles','Face','Helmet','V27'].map(embeddedModel));
+const rival=selectable.copy();
+const palette={model:'v27',suit:'#008ad1',legs:'#8716e0',gloves:'#a2be04',helmet:'#b91b36',boots:'#f2f60a'};
+const tinted=new Set();
+for(const {rig} of shots) {
+  selectable.update(rig,palette);
+  rival.update(rig,{model:'classic'});
+  selectable.model.updateMatrixWorld(true);
+  selectable.model.traverse(part=>{
+    if(!part.isMesh||!part.userData.variant)return;
+    assert.equal(part.visible,part.userData.variant==='v27');
+    if(!part.visible)return;
+    const channel=part.material.userData.channel;
+    if(palette[channel]) {
+      assert.equal('#'+part.material.color.getHexString(),palette[channel]);
+      tinted.add(channel);
+    }
+    if(part.isSkinnedMesh) {
+      assert.equal(part.skeleton.bones[0],selectable.bindings.get('torso').object);
+      part.getVertexPosition(0,vertex);
+      assert(vertex.toArray().every(Number.isFinite));
+    }
+  });
+  rival.model.traverse(part=>{
+    if(part.userData.variant)assert.equal(part.visible,part.userData.variant==='classic');
+  });
+}
+assert.equal(tinted.size,5);
+selectable.update(shots[0].rig,{});
+selectable.model.traverse(part=>{
+  if(part.userData.variant) assert.equal(part.visible,part.userData.variant==='classic');
+});
+console.log('Klasyczny i V27, 15 kości, 7 ujęć pozy oraz niezależne kolory.');

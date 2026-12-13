@@ -32,9 +32,9 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
 }
 
 const restCoordinates=`varying vec3 podmuchRest;
-  uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens;
+  uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens,podmuchGloves;
   uniform vec2 podmuchBib,podmuchFlow,podmuchTraits;
-  uniform float podmuchTeamLivery,podmuchBootTint;
+  uniform float podmuchTeamLivery,podmuchBootTint,podmuchV27;
   uniform sampler2D podmuchPrint;
   float bibInk(vec2 uv,vec2 cell,vec2 size) {
     vec2 inset=clamp(uv,.012,.988);
@@ -97,6 +97,11 @@ const finishCode={
     vec3 dye=mix(base,sun,smoothstep(1.304,1.307,crown));
     dye=mix(dye,ink,1.-smoothstep(1.105,1.109,hem));
     dye=mix(dye,ink,max(face*max(word,number),seam(crown-1.31,.002)));
+    if(podmuchV27>.5) {
+      dye=mix(base,ink,max(face*number,1.-smoothstep(1.088,1.091,hem)));
+      dye=mix(dye,podmuchSuit,max(seam(hem-1.096,.006),smoothstep(.885,.9,w/.205)));
+      dye=mix(dye,mix(podmuchSuit,ink,smoothstep(.35,.8,dot(podmuchSuit,vec3(.21,.72,.07)))),face*word);
+    }
     for(int i=0;i<3;i++) {
       float bar=seam(panel.x-(p.y-1.087)*.54+.022-float(i)*.022,.0075);
       dye=mix(dye,i==2?sun:vec3(.83,.9,.95),face*bar*seam(hem-1.087,.009));
@@ -168,6 +173,7 @@ const finishCode={
     podmuchRoughness=.81+thread*.08-.055*(hip+knee)-.09*lamination;`,
   glove:`
     vec3 p=podmuchRest;
+    diffuseColor.rgb=podmuchGloves*(.8+min(1.,diffuseColor.g*12.)*.4);
     float edge=seam(p.y-.91,.0036)+seam(p.y-.922,.0018);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.98,.342,.009),min(edge,1.));
     podmuchRoughness=.63;
@@ -246,7 +252,13 @@ const lensHorizon=`
 `;
 function finishMaterial(material,outfit) {
   const name=material.name;
-  const kind=name==='Rękawice'?'glove':name==='Plastron'?'bib':name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
+  const channel=material.userData.channel;
+  if(['suit','legs','gloves','boots','helmet','trim'].includes(channel)) {
+    material.color=outfit[channel==='trim'?'suit':channel];
+    return;
+  }
+  const kind=channel==='bib'||channel==='lens'?channel:
+    name==='Rękawice'?'glove':name==='Plastron'?'bib':name.startsWith('Kombinezon')?'cloth':name.startsWith('Kask')?'shell':
     name==='Carbon Pro · szyba'?'lens':name.startsWith('Twarz')?'skin':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
@@ -264,11 +276,15 @@ function finishMaterial(material,outfit) {
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
-    if(kind==='bib')shader.uniforms.podmuchPrint={value:outfit.print};
+    if(kind==='bib') {
+      shader.uniforms.podmuchPrint={value:outfit.print};
+      shader.uniforms.podmuchV27={value:Number(channel==='bib')};
+    }
     shader.uniforms.podmuchSuit={value:outfit.suit};
     shader.uniforms.podmuchLegs={value:outfit.legs};
     shader.uniforms.podmuchHelmet={value:outfit.helmet};
     shader.uniforms.podmuchBoots={value:outfit.boots};
+    shader.uniforms.podmuchGloves={value:outfit.gloves};
     shader.uniforms.podmuchLens={value:outfit.goggles};
     shader.uniforms.podmuchBootTint=outfit.bootTint;
     shader.uniforms.podmuchFlex={value:outfit.flex};
@@ -352,14 +368,31 @@ function attachFace(model,face) {
   model.add(skin);
 }
 
-export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset) {
+// The two suits share one animated skeleton, face and removable headgear mounts.
+function attachV27(model,variant,helmet,goggles) {
+  const reference=model.getObjectByProperty('isSkinnedMesh',true);
+  const body=variant.getObjectByName('V27Body');
+  body.traverse(part=>{
+    if(part.isSkinnedMesh) part.bind(reference.skeleton,reference.bindMatrix);
+  });
+  model.traverse(part=>{
+    if(part.isMesh&&part.name!=='FaceScan'&&part.material.name!=='Pasek kasku') part.userData.variant='classic';
+  });
+  for(const [parent,group] of [[model,body],[helmet,variant.getObjectByName('V27Shell')],[goggles,variant.getObjectByName('V27Visor')]]) {
+    group.traverse(part=>{if(part.isMesh) part.userData.variant='v27';});
+    parent.add(group);
+  }
+}
+
+export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset) {
   const loader=new GLTFLoader();
-  const [file,boot,goggles,face,helmet]=await Promise.all([
+  const [file,boot,goggles,face,helmet,v27]=await Promise.all([
     loader.parseAsync(binary,''),
     bootAsset?loader.parseAsync(bootAsset,''):null,
     gogglesAsset?loader.parseAsync(gogglesAsset,''):null,
     faceAsset?loader.parseAsync(faceAsset,''):null,
-    helmetAsset?loader.parseAsync(helmetAsset,''):null
+    helmetAsset?loader.parseAsync(helmetAsset,''):null,
+    v27Asset?loader.parseAsync(v27Asset,''):null
   ]);
   const model=file.scene;
   // Equipment is authored in the rig's resting coordinates.
@@ -377,6 +410,7 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   if(face) attachFace(model,face.scene);
   if(helmet) mount(helmet.scene,'head');
   if(goggles) mount(goggles.scene,'head');
+  if(v27) attachV27(model,v27.scene,helmet.scene,goggles.scene);
   return rigAthlete(model);
 }
 function rigAthlete(model,ownMaterials=false,print=racePrint()) {
@@ -384,8 +418,9 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const a=new Vector3(),b=new Vector3(),right=new Vector3(),axis=new Vector3(),across=new Vector3();
   const matrix=new Matrix4(),stretch=new Matrix4();
   const prepared=new Set();
+  const variants=[];
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
-    boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
+    boots:new Color('#353e48'),gloves:new Color('#192333'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
     traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
   const face=model.getObjectByName("FaceScan");
   const shell=model.getObjectByName('helmet')?.parent;
@@ -420,6 +455,10 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const worn={moved:ownMaterials};
   model.traverse(object=>{
     if(object.isMesh) {
+      if(object.userData.variant) {
+        variants.push(object);
+        object.visible=object.userData.variant==='classic';
+      }
       if(ownMaterials) object.material=object.material.clone();
       if(object.material.name==='Pasek kasku')chinstrap=object;
       object.castShadow=true;
@@ -444,6 +483,11 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   }
   function update(rig,style) {
     const {origin,roll,angle,joints,yaw=0}=rig;
+    const variant=style?.model==='v27'?'v27':'classic';
+    if(worn.model!==variant) {
+      for(const part of variants) part.visible=part.userData.variant===variant;
+      worn.model=variant;
+    }
     if(face) {
       const id=style?.faceId??0;
       const shape=face.morphTargetInfluences;
@@ -456,7 +500,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     }
     model.position.fromArray(origin);
     model.rotation.set(roll,-yaw,angle,'YZX');
-    for(const [key,fallback] of [['suit','#365b69'],['legs','#1e2e39'],['helmet','#dde8e0'],['boots','#353e48'],['goggles','#bad9f7']]) {
+    for(const [key,fallback] of [['suit','#365b69'],['legs','#1e2e39'],['helmet','#dde8e0'],['boots','#353e48'],['goggles','#bad9f7'],['gloves','#192333']]) {
       const paint=style?.[key]??fallback;
       if(paint===worn[key]) continue;
       if(key==='goggles'&&paint===fallback) outfit.goggles.setRGB(.49,.69,.93);
@@ -466,7 +510,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     outfit.bootTint.value=Number(worn.boots!=='#353e48');
     outfit.team.value=style?.livery==='team27'?1:0;
     outfit.flow.set(rig.fabricPhase??0,rig.fabricLoad??0);
-    outfit.bib.set(style?.bibNumber??(outfit.team.value?27:1),style?.yellowBib?1:0);
+    outfit.bib.set(style?.bibNumber??(outfit.team.value||variant==='v27'?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;
     outfit.flex.set(bend(hipL,kneeL,joints.shinL[1]),bend(hipR,kneeR,joints.shinR[1]),
       .5*(bend(kneeL,hipL,shoulder)+bend(kneeR,hipR,shoulder)));
@@ -799,7 +843,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
+export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   const budget=gpuBudget(renderer.getContext());
@@ -833,7 +877,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
   const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
   const [athlete,skiPrint,mountainMap,...panoramas]=await Promise.all([
-    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset)),
+    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset),v27Asset&&fromBase64(v27Asset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
     mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null,
     ...skyMaps.map(src=>new TextureLoader().loadAsync(src).catch(()=>null))

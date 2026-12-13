@@ -26,6 +26,7 @@ const packed=esbuild.buildSync({
 }).outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const model=name=>deflateSync(fs.readFileSync(path.join(root,name)),{level:9}).toString('base64');
 const asset=model('athlete.glb');
+const v27=model('athlete-kit/v27.glb');
 const boot=model('athlete-kit/boot.glb');
 const goggles=model('athlete-kit/goggles.glb');
 const face=model('athlete-kit/face.glb');
@@ -53,7 +54,7 @@ ${flagLicense} --><style>${flagStyles}.podium-results .flag::after{display:none}
   .replace('<!-- PODMUCH_RECORD_MUSIC -->',()=>`<script id="podmuch-record-music">window.PodmuchRecordMusic="${recordMusic}";</script>`)
   .replace('<!-- PODMUCH_CAREER -->',()=>`<script id="podmuch-career">${careerCode}</script>`)
   .replace('<!-- PODMUCH_MULTIPLAYER -->',()=>`<script id="podmuch-multiplayer">${multiplayerCode}</script>`)
-  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchFlags=${JSON.stringify(flagImages)};\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchVenueTiles="${venue}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchSkies=${JSON.stringify(skies)};\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
+  .replace(placeholder,()=>`<script id="podmuch-renderer">${packed}\nwindow.PodmuchFlags=${JSON.stringify(flagImages)};\nwindow.PodmuchAthlete="${asset}";\nwindow.PodmuchV27="${v27}";\nwindow.PodmuchBoot="${boot}";\nwindow.PodmuchGoggles="${goggles}";\nwindow.PodmuchFace="${face}";\nwindow.PodmuchHelmet="${helmet}";\nwindow.PodmuchSurfaceTiles="${surfaces}";\nwindow.PodmuchVenueTiles="${venue}";\nwindow.PodmuchSkiMap="data:image/webp;base64,${skiMap}";\nwindow.PodmuchMountainRelief="${mountainRelief}";\nwindow.PodmuchSkies=${JSON.stringify(skies)};\nwindow.PodmuchMountainDiffuse="data:image/webp;base64,${mountainDiffuse}";\nwindow.PodmuchSponsorLogo=${logo('sello-nx.json')};\nwindow.PodmuchInsertLogo=${logo('insert-logo.json')};</script>`);
 fs.writeFileSync(path.join(root,'Podmuch-built.html'),html);
 console.log(`${(Buffer.byteLength(html)/1024/1024).toFixed(2)} MB, jeden plik offline`);
 if(process.argv.includes('--pages')) {
