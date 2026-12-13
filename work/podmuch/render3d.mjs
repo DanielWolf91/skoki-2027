@@ -9,9 +9,9 @@ import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} fr
 import {makeSupporters} from './supporters.mjs';
 import {
   ACESFilmicToneMapping, BackSide, CanvasTexture, BufferAttribute, BufferGeometry, Color,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, Frustum, HemisphereLight, InstancedMesh, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
-  RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
+  RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
@@ -653,6 +653,81 @@ function lampPanels(panels,material) {
   return mesh;
 }
 
+// Static, non-shadow-casting instances only. Keep the original transforms
+// and colours so that each camera can select a different subset in order.
+function instanceSector(mesh,shapes,padding) {
+  const local=new Sphere(),matrix=new Matrix4(),bounds=[];
+  for(const shape of shapes){
+    if(!shape.boundingSphere)shape.computeBoundingSphere();
+    local.union(shape.boundingSphere);
+  }
+  local.radius+=padding;
+  const transforms=mesh.instanceMatrix,colors=mesh.instanceColor;
+  const full=transforms.array.slice(),tints=colors?.array.slice();
+  const slots=new Int32Array(mesh.count);
+  for(let i=0;i<mesh.count;i++){
+    slots[i]=i;
+    mesh.getMatrixAt(i,matrix);
+    bounds.push(local.clone().applyMatrix4(matrix));
+  }
+  return view=>{
+    const sector=mesh.boundingSphere;
+    if(!view.intersectsSphere(sector))return; // Three skips the entire sector.
+    let count=0,changed=false;
+    for(let i=0;i<bounds.length;i++){
+      if(!view.intersectsSphere(bounds[i]))continue;
+      if(slots[count]!==i){
+        changed=true;
+        slots[count]=i;
+        for(let j=0;j<16;j++)transforms.array[count*16+j]=full[i*16+j];
+        if(colors)for(let j=0;j<3;j++)colors.array[count*3+j]=tints[i*3+j];
+      }
+      count++;
+    }
+    mesh.count=count;
+    if(changed){
+      transforms.needsUpdate=true;
+      if(colors)colors.needsUpdate=true;
+    }
+  };
+}
+
+// Three's sphere test is loose for long boards and flat stretches of snow.
+// Test the actual projection of each pass (including temporal jitter and the
+// stadium feed). Keep off-camera casters needed by the directional shadow map.
+function stadiumCulling(scene,key) {
+  const view=new Frustum(),projection=new Matrix4(),hidden=[];
+  let chunks=[],sectors=[];
+  function restore(){
+    for(const chunk of hidden)chunk.visible=true;
+    hidden.length=0;
+  }
+  scene.onBeforeRender=(renderer,scene,camera)=>{
+    if(hidden.length)restore(); // Recover if the previous pass was interrupted.
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    view.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
+    for(const select of sectors)select(view);
+    const map=renderer.shadowMap;
+    const shadows=map.enabled&&(map.autoUpdate||map.needsUpdate);
+    if(shadows)key.shadow.updateMatrices(key);
+    const light=key.shadow.getFrustum();
+    for(const {chunk,bounds} of chunks){
+      if(!chunk.visible||view.intersectsBox(bounds))continue;
+      if(shadows&&chunk.castShadow&&light.intersectsBox(bounds))continue;
+      chunk.visible=false;
+      hidden.push(chunk);
+    }
+  };
+  scene.onAfterRender=restore;
+  return (next,forest,supporters)=>{
+    restore();
+    chunks=next;
+    sectors=forest.groups.map(mesh=>instanceSector(mesh,forest.shapes,.02));
+    // Include waving arms and bouncing in the local bounds of both fan models.
+    for(const mesh of supporters.stands)sectors.push(instanceSector(mesh,supporters.shapes,.95));
+  };
+}
+
 function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
@@ -864,7 +939,7 @@ function makeCrowd(faces,scene,tiles) {
     scene.add(mesh);
     meshes.push(mesh);
   }
-  return {update(actor,time,cheer,camera,quality,scale) {
+  return {supporters,update(actor,time,cheer,camera,quality,scale) {
     supporters.update(camera,quality,scale);
     const age=actor.tick-actor.outStart;
     const wave=actor.state==='inrun'?Math.sin(actor.tick*5.2)*Math.min(1,actor.tick*4)*clamp((1.65-actor.tick)*3,0,1):
@@ -951,6 +1026,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   });
   const particles=makeParticles(scene,terrain,lamps);
   let crowd,world=[];
+  const setCullingWorld=stadiumCulling(scene,key);
   const forest=makeForest(scene);
   const crew=makeCrew(scene);
   const staff=makeStaff(scene),facilities=makeFacilities(scene);
@@ -987,11 +1063,15 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       chunk.receiveShadow=nearby;
       chunk.geometry.computeBoundingSphere();
       scene.add(chunk);
-      world.push({chunk,detail});
+      // Static chunks use world coordinates. Instanced bounds include every lamp.
+      const source=chunk.isInstancedMesh?chunk:chunk.geometry;
+      source.computeBoundingBox();
+      world.push({chunk,detail,bounds:source.boundingBox.clone().expandByScalar(.03)});
     }
     forest.plant(nextFaces);
     crew.place(nextFaces);
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
+    setCullingWorld(world,forest,crowd.supporters);
     skyConditions.setLamps(nextLamps);
     particles.setLamps(nextLamps);
   }

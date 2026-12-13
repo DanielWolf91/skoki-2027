@@ -115,6 +115,7 @@ export function makeSupporters(faces,scene,clock) {
     stands.push(mesh);
   }
   return {
+    stands,shapes:geometry,
     update(camera,quality,scale=1) {
       const range=[12,30,48][quality]*scale;
       for(const mesh of stands) {

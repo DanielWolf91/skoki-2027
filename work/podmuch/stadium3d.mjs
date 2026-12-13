@@ -210,6 +210,7 @@ export function makeForest(scene) {
     groups.length=0;
   }
   return {
+    groups,shapes,
     plant(faces){
       clear();
       const sectors=new Map();
