@@ -1,4 +1,4 @@
-import {BoxGeometry,CylinderGeometry,SphereGeometry,Float32BufferAttribute,Mesh,MeshStandardMaterial,
+import {BoxGeometry,CylinderGeometry,SphereGeometry,Float32BufferAttribute,InstancedMesh,Object3D,DynamicDrawUsage,MeshStandardMaterial,
   Color,Vector3,Quaternion,Sprite,SpriteMaterial,CanvasTexture,AdditiveBlending} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -111,49 +111,106 @@ export function makeCrew(scene) {
   pen.fillStyle=glow;pen.fillRect(0,0,64,64);
   const flash=new SpriteMaterial({map:new CanvasTexture(flare),transparent:true,blending:AdditiveBlending,depthWrite:false,toneMapped:false});
 
-  function clear(){for(const {body} of crew)scene.remove(body);crew.length=0;}
+  const batches=new Map();
+  function batch(geometry,material,count,rigid){
+    const mesh=new InstancedMesh(geometry,material,count);
+    mesh.castShadow=mesh.receiveShadow=rigid;
+    if(!rigid)mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.count=0;
+    scene.add(mesh);
+    return mesh;
+  }
+  function clear(){
+    for(const {body} of crew)body.removeFromParent();
+    crew.length=0;
+    for(const {base,top} of batches.values()){
+      for(const mesh of [base,top])if(mesh){mesh.removeFromParent();mesh.dispose();}
+    }
+    batches.clear();
+  }
   return {
     place(faces){
       clear();
+      const counts=new Map();
+      for(const {crew:spot} of faces)if(spot){
+        const role=spot.wax?'wax':spot.role;
+        counts.set(role,(counts.get(role)||0)+1);
+      }
+      for(const [role,count] of counts){
+        const {body,head}=rigs.get(role);
+        batches.set(role,{base:batch(body,fabric,count,true),top:head?batch(head,equipment,count,false):null});
+      }
       for(const {crew:spot} of faces){
         if(!spot)continue;
-        const {origin,yaw,role}=spot,model=rigs.get(spot.wax?'wax':role);
-        const body=new Mesh(model.body,fabric);
+        const {origin,yaw,role}=spot,group=batches.get(spot.wax?'wax':role);
+        const body=new Object3D();
         body.position.fromArray(origin);body.rotation.y=yaw;
-        body.castShadow=body.receiveShadow=true;
-        const head=model.head?new Mesh(model.head,equipment):null;
+        body.updateMatrix();
+        const head=group.top?new Object3D():null;
         if(head){
           if(!spot.wax)head.position.set(0,1.554,role==='tv'?.56:.288);
           body.add(head);
         }
-        scene.add(body);
+
         let bulb=null;
         if(role==='press') {
           bulb=new Sprite(flash);
           bulb.position.set(0,.135,.16);bulb.visible=false;
-          head.add(bulb);
+          head.add(bulb);scene.add(body);
         }
-        crew.push({body,head,yaw,bulb,wax:spot.wax,delay:crew.length*.236});
+        crew.push({body,head,group,yaw,bulb,wax:spot.wax,delay:crew.length*.236});
       }
     },
     update(actor,camera,quality,still){
-      for(const {body,head,yaw,bulb,wax,delay} of crew){
-        body.visible=camera.position.distanceToSquared(body.position)<[45,84,150][quality]**2;
-        if(!body.visible||!head)continue;
+      const range=[45,84,150][quality]**2;
+      for(const group of batches.values())group.count=0;
+      for(const station of crew){
+        const {body,head,group,yaw,bulb,wax,delay}=station;
+        body.visible=camera.position.distanceToSquared(body.position)<range;
+        if(!body.visible){station.slot=-1;continue;}
+        const slot=group.count++;
+        if(station.slot!==slot){
+          group.base.setMatrixAt(slot,body.matrix);
+          station.slot=slot;
+          group.changed=true;
+        }
+        if(!head)continue;
         if(wax){
           head.rotation.y=still?0:.26*Math.sin(actor.tick*5.2);
-          continue;
+        } else {
+          const x=actor.x-body.position.x,z=actor.z-body.position.z;
+          const turn=Math.atan2(x,z)-yaw;
+          head.rotation.y=Math.max(-.94,Math.min(.94,Math.atan2(Math.sin(turn),Math.cos(turn))));
+          head.rotation.x=Math.max(-.68,Math.min(.48,Math.atan2(body.position.y+.72-actor.y,Math.hypot(x,z))));
+          head.rotation.order='YXZ';
         }
-        const x=actor.x-body.position.x,z=actor.z-body.position.z;
-        const turn=Math.atan2(x,z)-yaw;
-        head.rotation.y=Math.max(-.94,Math.min(.94,Math.atan2(Math.sin(turn),Math.cos(turn))));
-        head.rotation.x=Math.max(-.68,Math.min(.48,Math.atan2(body.position.y+.72-actor.y,Math.hypot(x,z))));
-        head.rotation.order='YXZ';
+        head.updateMatrix();
+        head.matrixWorld.multiplyMatrices(body.matrix,head.matrix);
+        group.top.setMatrixAt(slot,head.matrixWorld);
         if(bulb) {
           const t=actor.ceremony?actor.tick-5.06:actor.tick-actor.outStart;
           const dt=t-delay;
           bulb.visible=!still&&quality>0&&dt>0&&dt<.17&&(actor.ceremony||actor.state==='outrun'&&actor.landing!=='Upadek');
           if(bulb.visible)bulb.scale.setScalar(.12+1.04*Math.sin(dt/.17*Math.PI)**2);
+        }
+      }
+      for(const group of batches.values()){
+        const {base,top,count}=group;
+        // The fixed station transforms only change when the visible set changes.
+        if(group.changed||base.count!==count){
+          base.visible=count>0;
+          base.count=count;
+          base.instanceMatrix.needsUpdate=true;
+          base.computeBoundingSphere();
+          group.changed=false;
+        }
+        if(top){
+          top.visible=count>0;
+          top.count=count;
+          if(count){
+            top.instanceMatrix.needsUpdate=true;
+            top.computeBoundingSphere();
+          }
         }
       }
     },

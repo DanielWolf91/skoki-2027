@@ -9,7 +9,7 @@ import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} fr
 import {makeSupporters} from './supporters.mjs';
 import {
   ACESFilmicToneMapping, BackSide, CanvasTexture, BufferAttribute, BufferGeometry, Color,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, Matrix4, Mesh,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, HemisphereLight, InstancedMesh, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
   RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
@@ -629,12 +629,45 @@ function triangleNormal(a,b,c,out) {
   return out;
 }
 
+// Only flat rectangular lamps can share a unit quad. Keep skewed, detailed
+// and custom-normal faces in their original spatial chunks.
+function lampTransform(face) {
+  if(face.list.length!==4||face.normals||face.detail)return null;
+  const [a,b,c,d]=face.list;
+  const origin=new Vector3(...a),u=new Vector3(...b).sub(origin),v=new Vector3(...d).sub(origin);
+  const normal=new Vector3().crossVectors(u,v);
+  if(normal.lengthSq()<1e-14||Math.abs(u.dot(v))>1e-8)return null;
+  if(new Vector3(...c).sub(origin).sub(u).sub(v).lengthSq()>1e-16)return null;
+  return new Matrix4().makeBasis(u,v,normal.normalize()).setPosition(origin);
+}
+
+function lampPanels(panels,material) {
+  const draw=writer(6);
+  draw.write([{list:[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],color:0xffffff}]);
+  const mesh=new InstancedMesh(draw.geometry,material,panels.length);
+  panels.forEach(({matrix,color},i)=>{
+    mesh.setMatrixAt(i,matrix);
+    mesh.setColorAt(i,colorOf(color));
+  });
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
 function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
     if(face.motion||face.fallbackFan||face.legacyTree) continue;
     const type=face.material===8?8:face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
+    if(type===4){
+      const matrix=lampTransform(face);
+      if(matrix){
+        const key='lamps:'+nearby;
+        if(!groups.has(key))groups.set(key,{type,nearby,detail:0,panels:[]});
+        groups.get(key).panels.push({matrix,color:face.color});
+        continue;
+      }
+    }
     const detail=face.detail||0;
     const key=nearby||detail?`${type}:${Math.floor(x/52)}:${Math.floor(z/62)}:${detail}`:`${type}:distance:${Math.floor(x/230)}:${Math.floor(z/230)}`;
     if(!groups.has(key)) groups.set(key,{type,nearby,detail,list:[],count:0});
@@ -938,13 +971,17 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     lighting.setWorld(nextFaces,nextLamps);
     budget.reset();
     renderer.shadowMap.needsUpdate=true;
-    for(const {chunk} of world) {scene.remove(chunk);chunk.geometry.dispose();}
+    for(const {chunk} of world) {scene.remove(chunk);if(chunk.isInstancedMesh)chunk.dispose();chunk.geometry.dispose();}
     world=[];
     crowd?.dispose();
-    for(const {type,nearby,detail,list,count} of worldGroups(nextFaces)) {
-      const draw=writer(count,false,type===0||type===7,type===1||type===3||type===7);
-      draw.write(list);
-      const chunk=new Mesh(draw.geometry,materials[type]);
+    for(const {type,nearby,detail,list,count,panels} of worldGroups(nextFaces)) {
+      let chunk;
+      if(panels) chunk=lampPanels(panels,materials[type]);
+      else {
+        const draw=writer(count,false,type===0||type===7,type===1||type===3||type===7);
+        draw.write(list);
+        chunk=new Mesh(draw.geometry,materials[type]);
+      }
       chunk.matrixAutoUpdate=false;
       chunk.castShadow=nearby&&(type===0||type===7)&&!detail;
       chunk.receiveShadow=nearby;
@@ -1151,6 +1188,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   return {layer,resize,frame,planFinish,clearView,setWorld,prepared:()=>shaderReady,usesRig:true,
     get backend(){return output.status;},
     metrics:()=>({...budget.report(),backend:output.status}),dispose(){
+    for(const {chunk} of world)if(chunk.isInstancedMesh)chunk.dispose();
     lighting.dispose();
     particles.dispose();
     budget.reset();
