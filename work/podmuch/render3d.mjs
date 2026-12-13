@@ -622,10 +622,11 @@ function colorOf(value) {
   if(!palette.has(value)) palette.set(value,new Color(value));
   return palette.get(value);
 }
-function triangleNormal(a,b,c) {
+function triangleNormal(a,b,c,out) {
   const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2];
   const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u,n=Math.hypot(nx,ny,nz)||1;
-  return [nx/n,ny/n,nz/n];
+  out[0]=nx/n;out[1]=ny/n;out[2]=nz/n;
+  return out;
 }
 
 function worldGroups(faces) {
@@ -660,16 +661,19 @@ function writer(count,dynamic=false,scenery=false,withUV=false) {
     geometry.setAttribute(name,buffer);
     return buffer;
   });
+  const flatNormal=[0,0,0];
   function write(faces) {
     let n=0;
     for(const face of faces) {
       const {list,normals,texcoords}=face,c=colorOf(face.color);
       for(let i=1;i<list.length-1;i++) {
-        const unit=normals?.[0]&&normals[i]&&normals[i+1]?null:triangleNormal(list[0],list[i],list[i+1]);
+        const unit=normals?.[0]&&normals[i]&&normals[i+1]?null:triangleNormal(list[0],list[i],list[i+1],flatNormal);
         for(let corner=0;corner<3;corner++) {
           const j=corner===0?0:i+corner-1;
           if(n>=count) throw new Error('Przekroczono bufor geometrii sprzętu.');
-          position.set(list[j],n*3);normal.set(normals?.[j]||unit,n*3);
+          const p=list[j],direction=normals?.[j]||unit,k=n*3;
+          position[k]=p[0];position[k+1]=p[1];position[k+2]=p[2];
+          normal[k]=direction[0];normal[k+1]=direction[1];normal[k+2]=direction[2];
           color[n*3]=c.r;color[n*3+1]=c.g;color[n*3+2]=c.b;
           if(uv) {
             uv[n*2]=texcoords?.[j][0]??0;

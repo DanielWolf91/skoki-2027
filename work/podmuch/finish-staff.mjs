@@ -221,7 +221,7 @@ function credentials(scene){
         pos.setXYZ(4*i+j,pt.x,pt.y,pt.z);
       }
     },
-    finish(n){mesh.visible=n>0;geo.setDrawRange(0,n*6);if(n)pos.needsUpdate=true;},
+    finish(n){mesh.visible=n>0;geo.setDrawRange(0,n*6);if(n)uploadActive(pos,n*4);},
     dispose(){mesh.removeFromParent();geo.dispose();mesh.material.dispose();map.dispose();}
   };
 }
@@ -450,13 +450,13 @@ export function makeStaff(scene){
       if(!far&&(coach||p.role==='staff')&&act!=='radio')radio(part(m,-.241,.924,.073,0,.081));
     }
     contact.visible=contact.count>0;
-    contact.instanceMatrix.needsUpdate=contact.visible;
+    if(contact.visible)uploadActive(contact.instanceMatrix,contact.count);
     badges.finish(badgeCount);
     for(const mesh of batches){
       mesh.visible=mesh.count>0;
       if(mesh.visible){
-        mesh.instanceMatrix.needsUpdate=true;
-        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+        uploadActive(mesh.instanceMatrix,mesh.count);
+        if(mesh.instanceColor)uploadActive(mesh.instanceColor,mesh.count);
       }
     }
   }
@@ -467,4 +467,10 @@ export function makeStaff(scene){
     badges.dispose();flashMat.map.dispose();flashMat.dispose();fabric.dispose();gear.dispose();
   }
   return {update,dispose};
+}
+
+function uploadActive(attribute,count){
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0,count*attribute.itemSize);
+  attribute.needsUpdate=true;
 }

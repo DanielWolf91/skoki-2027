@@ -8,7 +8,15 @@ function smooth(start,end,value) {
 }
 const radians = a => a*Math.PI/180;
 const $ = id => document.getElementById(id);
-const num = (n, digits=1) => n.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+const numericFormats=new Map();
+function num(n,digits=1) {
+  let format=numericFormats.get(digits);
+  if(!format) {
+    format=new Intl.NumberFormat('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+    numericFormats.set(digits,format);
+  }
+  return format.format(n);
+}
 const profile=[[0,-2.85,-.11],[12,-4.65,-.185],[28,-9.4,-.37],[49,-19,-.52],[72,-31,-.565],
   [94,-42.9,-.52],[110,-50.4,-.42],[132,-58.2,-.30],[156,-63.3,-.13],[176,-64.5,0],[244,-64.5,0]];
 const baseRunoutEnd=232,baseStart=-88;
@@ -527,12 +535,14 @@ function targetDistance(actor,hill=activeHill) {
 function updateWindTarget(actor) {
   const target=$('wind-target'),distance=targetDistance(actor);
   const onContestGate=actor.state==='waiting'&&(onlineJump?.round>0||competition&&competition.stage!=='trial');
-  $('start-lead-target').hidden=!onContestGate;
+  const startTarget=$('start-lead-target');
+  if(startTarget.hidden!==!onContestGate) startTarget.hidden=!onContestGate;
   if(onContestGate) {
     const value=distance===null?'—':`≈ ${num(distance)} m`;
     if($('start-lead-distance').textContent!==value) $('start-lead-distance').textContent=value;
   }
-  target.hidden=distance===null||onContestGate;
+  const hidden=distance===null||!!onContestGate;
+  if(target.hidden!==hidden) target.hidden=hidden;
   if(distance===null) return;
   const record=actor.windTarget.record!==undefined;
   const label=record?'Do rekordu':'Do prowadzenia';
@@ -3196,9 +3206,11 @@ function updateTouchActions() {
   const canLand=flight&&!canJump&&s.landingTime===null;
   const label=s.state==='waiting'?'Start':canJump?'Wybij':'Telemark';
   if($('action').textContent!==label) $('action').textContent=label;
-  $('action').disabled=!(s.state==='waiting'||canJump||canLand);
-  $('land-both').hidden=!flight;
-  $('land-both').disabled=!canLand;
+  const primary=$('action'),both=$('land-both');
+  const disabled=!(s.state==='waiting'||canJump||canLand);
+  if(primary.disabled!==disabled) primary.disabled=disabled;
+  if(both.hidden!==!flight) both.hidden=!flight;
+  if(both.disabled!==!canLand) both.disabled=!canLand;
 }
 function updateHUD() {
   if(s.tick>=.30&&stage&&!stage.dataset.broadcast&&!stage.dataset.metrics) compactMetrics();
@@ -7844,7 +7856,16 @@ function render(elapsed,blend=1,visualTime=0) {
     model.push(...skier(other,otherRig));
     if(otherRig) podium.push({rig:otherRig,appearance:other.appearance});
   });
-  else if(!cpuShow) drawSkiTraces(afterJump&&!replay?s:actor,model);
+  else if(!cpuShow) {
+    // The completed run has fixed tracks. Replays still follow the moving skier.
+    if(afterJump&&!replay) {
+      if(!afterJump.traces) {
+        afterJump.traces=[];
+        drawSkiTraces(s,afterJump.traces);
+      }
+      model.push(...afterJump.traces);
+    } else drawSkiTraces(actor,model);
+  }
   if(finishZone){
     for(const [index,other] of finishZone.skiers.entries()){
       const extra=finishSkier(other,other.action,finishZone.time,index+1,!!reducedArcMotion?.matches);
