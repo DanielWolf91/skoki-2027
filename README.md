@@ -18,6 +18,14 @@ Na GitHub Pages publikuj razem wygenerowane `index.html`, `sw.js` i katalog `gam
 
 Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmuch-built.html`, który można otworzyć bez serwera. Do zbudowania wyłącznie wersji jednoplikowej wystarczy `npm run build`.
 
+## Strefa wyników w 3D
+
+<img src="docs/bramka.jpg" alt="Powitanie skoczka przez trenera" width="48%"> <img src="docs/wywiad.jpg" alt="Wywiad po zawodach" width="48%">
+
+- Po skoku wybierz **Strefa wyników**, aby zobaczyć całe zaplecze. W kamerze domyślnej krótkie ujęcia pokazują reakcję trenera, lidera i przejście przez bramkę. Podczas dekoracji kamera pokazuje także fotografów. Opcja ograniczenia animacji w systemie wyłącza przebitki i błyski.
+- Liczba osób zależy od zawodów, jakości grafiki i dostępnego miejsca. Rywale w strefie pochodzą z bieżących wyników. Ekrany pokazują pierwszą trójkę. Występy drużynowe korzystają z klasyfikacji reprezentacji.
+- Przed wybranymi decyzjami medialnymi w karierze pojawia się wywiad. Kliknięcie, dotknięcie, spacja, Enter lub Escape pomija ujęcie i zachowuje pytanie. Symulacja z menu i wznowienie zapisu prowadzą prosto do decyzji.
+
 ## Oprawa zawodów i trofea
 
 - Przed pierwszą serią na danym obiekcie gra pokazuje stadion i strefę przygotowań. Kliknięcie, dotknięcie, spacja, Enter lub Escape pomijają wprowadzenie. Odliczanie na belce i skok rywala ruszają dopiero po nim. Systemowe ograniczenie animacji wyłącza wprowadzenie.

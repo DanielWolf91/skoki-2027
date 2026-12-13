@@ -510,6 +510,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
  .gate-table tbody tr:nth-child(3){animation-delay:.12s!important}
  @keyframes tvReveal{from{opacity:0;transform:translateX(-11px)}to{opacity:1;transform:none}}
 }
+#finish-caption:not([hidden]){position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:7px 12px;border-left:4px solid #89f0db;background:#073f46ee;color:#effffc;font-weight:750;font-size:clamp(11px,1.05vw,16px);border-radius:3px 9px 9px 3px;max-width:45%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}
 #meet-intro:not([hidden]){position:fixed;inset:0;z-index:90;display:flex;align-items:end;justify-content:space-between;gap:14px;padding:5vmin;border:0;border-radius:0;text-align:left;background:linear-gradient(transparent 62%,#091e2dbb);color:white;cursor:pointer}
 #meet-intro:not([hidden])~.game>:not(canvas){visibility:hidden}
 #meet-intro strong{font-size:clamp(17px,3vw,34px);display:block;letter-spacing:-.03em}
@@ -534,6 +535,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 <button hidden id="meet-intro" type="button"><span><strong id="meet-venue"></strong><small id="meet-sky"></small></span><b>Pomiń ›</b></button>
 <main class="game" aria-label="SKOKI 2027, skoki narciarskie">
   <canvas id="scene" aria-label="Trójwymiarowa skocznia narciarska"></canvas><div class="shade"></div><canvas id="snow-screen" aria-hidden="true" hidden></canvas>
+  <span hidden id="finish-caption"></span>
   <header class="top" id="game-header" hidden>
     <div class="brand"><span class="mark" aria-hidden="true">◢</span>SKOKI 2027</div>
     <div class="location"><span id="hill-name">Wielka Krokiew</span><small id="hill-details">K125 / HS140</small></div>
@@ -975,9 +977,11 @@ let openingFilm=null;
 const screenedEvents=new WeakSet();
 function endOpening(){
   if(!openingFilm)return;
+  const interview=openingFilm.interview;
   openingFilm=null;
   $('meet-intro').hidden=true;
   cameraReset=true;last=0;s.waitStamp=performance.now();
+  if(interview)returnToMenu(true);
 }
 function openMeet(){
   if(!competition||onlineJump||careerAttempt?.checkpoint||competition.stage==='trial'||
@@ -1110,7 +1114,7 @@ function onlineRoundField(room,active=room.you) {
   const second=room.round===2?new Map(scores.filter(row=>row.round===2).map(row=>[row.player,row.points])):null;
   const profiles=new Map(room.players.map(player=>[player.id,player.profile]));
   const rivals=room.order.slice(0,room.index).filter(id=>id!==active&&(first.has(id)||second?.has(id)))
-    .map(id=>({bib:id,name:profiles.get(id)?.name,country:profiles.get(id)?.country,points:tenth((first.get(id)??0)+(second?.get(id)??0))}));
+    .map(id=>({bib:id,profile:profiles.get(id),name:profiles.get(id)?.name,country:profiles.get(id)?.country,points:tenth((first.get(id)??0)+(second?.get(id)??0))}));
   const earlier=second&&first.has(active)?[...first.values()].map(points=>({points})):[];
   return finalField(second?first.get(active)??0:0,earlier,rivals,room.order.length-room.index-1);
 }
@@ -1985,6 +1989,10 @@ function finish() {
     const actor=s,round=onlineJump.round;
     roomGame.finish({distance:s.distance,points:s.points,landing:s.landing,stylePoints:s.stylePoints,takeoffSpeed:s.takeoffSpeed},s,recording?.frames??[],
       (rows,active)=>{
+        if(s===actor&&onlineJump){
+          onlineJump.active=active;
+          onlineJump.board=rows;
+        }
         if(s===actor) paintResultStandings(rows,active,`${round}. seria`);
       });
   }
@@ -1993,6 +2001,7 @@ function finish() {
     const table=competition?.stage==='first'?event?.first:competition?.stage==='final'?event?.result:null;
     const leader=training||table?.some(row=>row.bib===competition.active.bib&&row.place===1);
     afterJump=exitSequence(s,Boolean(leader),training);
+    afterJump.record=isBest;
   }
 }
 const walkCycleDistance=1.24,stepSeconds=60/110;
@@ -2629,10 +2638,22 @@ function returnToOnlineRoom() {
   useHill(hill,false);
   roomGame.openRoom();
 }
-function returnToMenu() {
+function returnToMenu(afterInterview=false) {
   if(onlineJump) {returnToOnlineRoom();return;}
   const hill=menuHill||activeHill;
   const attempt=careerAttempt;
+  if(afterInterview!==true&&gpu?.planFinish&&!reducedArcMotion?.matches&&!frameFrozen){
+    const interview=attempt?.pressStory?.();
+    if(interview){
+      if($('panel').open)$('panel').close();
+      $('meet-venue').textContent=interview.title;
+      $('meet-sky').textContent=activeHill.name+' · Strefa wywiadów';
+      $('meet-intro').hidden=false;
+      openingFilm={start:performance.now(),time:0,interview};
+      cameraReset=true;
+      return;
+    }
+  }
   careerAttempt=null;
   competition=null;
   menuHill=null;
@@ -3632,7 +3653,7 @@ function startOnlineLive(room,profile,sameHill) {
   enableFlightAudio();
   if(!sameHill) useHill(room.hill,false,room.wind,room.sideWind);
   const appearance=normalizeAthlete(profile),field=onlineRoundField(room,room.current),windTarget=finalLead(field);
-  onlineLive={previousHill,appearance,windTarget,flightFrames:[],frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
+  onlineLive={previousHill,appearance,field,windTarget,flightFrames:[],frames:[],time:null,rate:1,buffering:true,bufferTarget:1.15,actor:{
     ...s,state:'ready',x:initialX,y:ramp(initialX),z:0,wind:room.wind,windSide:room.sideWind??0,appearance,windTarget
   }};
   $('intro').hidden=true;
@@ -7436,7 +7457,8 @@ function exitPose(actor) {
   pose.shoulder[2]=chestSway-.023*actor.gaitAmount+.026*weight;
   pose.head[2]=pose.shoulder[2]-.052*weight;
   return {...pose,angle:0,walkCycle,
-    headTurn:actor.lookTurn*amount-.34*weight+.14*actor.gateNear,
+    headTurn:mix(actor.lookTurn*amount-.34*weight+.14*actor.gateNear,-.64,actor.finishGreeting||0),
+    smile:actor.finishGreeting||0,
     torsoTurn:twist+.34*actor.lookTurn*amount-.18*weight};
 }
 function exitArm(actor,pose,side) {
@@ -7455,6 +7477,7 @@ function exitArm(actor,pose,side) {
   const wave=left&&actor.crowdRecord&&actor.landing!=='Upadek'?smooth(3.43,4.14,age)*(1-smooth(5.65,6.42,age)):0;
   if(wave)target=between(target,[.16,1.87,-.47+.112*Math.sin(8*age)],wave);
   if(age<0)target=[pose.hand[0],pose.hand[1],side*pose.hand[2]];
+  if(left&&actor.finishGreeting)target=between(target,[.144,1.56,-.625],actor.finishGreeting);
   const delta=subtract(target,upper),reachLength=Math.hypot(...delta);
   const length=clamp(reachLength,.11,athleteSegments.arm+athleteSegments.forearm-.003);
   const wrist=upper.map((v,i)=>v+delta[i]*length/Math.max(1e-6,reachLength));
@@ -7486,6 +7509,120 @@ function carriedSki(actor,arms,side) {
     const run=(x-anchor)*cp-up*sp;
     return [centre[0]+run*cy-across*sy,centre[1]+(x-anchor)*sp+up*cp,centre[2]+run*sy+across*cy];
   };
+}
+// The same GLB and IK as the racing jumper. A flat paddock needs neither terrain
+// queries nor ski contact, binding simulation or a new walking path per frame.
+function finishSkier(actor,action,time,seed=0,still=false) {
+  const outfit=actor.appearance,phase=seed*2.39996,yaw=actor.yaw??0;
+  const t=(still?0:time)+phase;
+  const walk=action==='walk'&&!still?clamp(actor.walkWeight??1,0,1):0;
+  const stride=1.04,cycle=walk?(((actor.walkDistance??time*1.15)/stride+seed*.5)%1+1)%1:0;
+  const [hipShift,bob,chestShift,twist]=walkSample(cycle,walk);
+  const breath=Math.sin(t*(2.27+.11*(seed%4)));
+  const weight=.031*Math.sin(t*.92)*(1-walk);
+  const nervous=action==='nervous',interview=action==='interview';
+  const sidelong=Math.sin(t*.83+.41*Math.sin(t*1.43));
+  const glance=interview?-.54+.082*sidelong:nervous?.57*Math.tanh(2*sidelong):action==='watch'?.21*sidelong:.34*sidelong;
+  const lean=interview?.024+.013*Math.sin(t*4.7):nervous?.049+.014*Math.sin(t*3.1):.02*walk;
+  const age=still?1:actor.actionAge??t;
+  const gesture=smooth(0,.42,age);
+  const smile=action==='cheer'||action==='greet'?gesture:interview?.35:0;
+  const turn=twist+.22*glance;
+  const feet=[-1,1].map(side=>{
+    // During support foot speed exactly cancels the centre's translation.
+    const u=(cycle+(side>0?.5:0)+1)%1;
+    const free=clamp((u-.56)/.44,0,1);
+    const lift=.085*Math.sin(Math.PI*free)**2*walk;
+    const x=(.28-u+smooth(0,1,free))*stride*walk;
+    return {side,ankle:[x+side*.055*(1-walk),.118+lift,side*(.164-.05*walk)]};
+  });
+  const hip=[-.025*(1-walk),.875+bob-.042*walk,hipShift+weight];
+  // Lower the pelvis before a long heel strike to avoid locking a knee.
+  for(const {side,ankle} of feet) {
+    const [dx,,dz]=subtract(hipJoint(hip,side),ankle);
+    hip[1]=Math.min(hip[1],ankle[1]+Math.sqrt(legReach**2-dx*dx-dz*dz)-.012*walk);
+  }
+  const shoulder=[hip[0]+.025+lean,hip[1]+.555+breath*.007,chestShift+weight*.69];
+  const nod=interview?.015*Math.sin(t*6.2):nervous?.03*(1-sidelong):0;
+  const head=[shoulder[0]+.04+nod,shoulder[1]+.205-.38*nod,shoulder[2]];
+  const base=[shoulder[0]+.025,shoulder[1],shoulder[2]];
+  const joints={torso:[hip,shoulder],head:[base,head],neck:[shoulder,between(base,head,.64)]};
+  const adjust=action==='gear';
+  // Slide goggles up, lift the shell clear of the head, carry it at the hip,
+  // then retrace the same reach. Clocks are staggered between competitors.
+  const gear=adjust?(still?4:6.5-Math.abs(6.5-((age%13+13)%13))):0;
+  const hold=smooth(.3,1,gear),visor=interview?1:smooth(1,1.43,gear);
+  const lift=smooth(1.62,2.13,gear),away=smooth(2,2.7,gear),lower=smooth(2.62,3.54,gear);
+  const rig={origin:[actor.x,actor.y,actor.z],yaw,roll:0,angle:0,joints,
+    headTurn:glance*(1-hold),torsoTurn:turn,breath:.5+.5*breath,smile,
+    fabricPhase:t,fabricLoad:0,visorLift:visor,shellCarry:lift,skiContacts:[]};
+  const carry=action==='walk'&&!actor.uprightSkis;
+  for(const {side,ankle} of feet) {
+    const tag=side<0?'L':'R',root=hipJoint(hip,side);
+    const knee=athleteKnee(root,ankle,[.10,.5,side*.15]);
+    joints['thigh'+tag]=[root,knee];
+    joints['shin'+tag]=[knee,ankle];
+    joints['boot'+tag]=[ankle,[ankle[0]+.237,ankle[1],ankle[2]]];
+    const arm=[shoulder[0]-side*.196*Math.sin(turn),shoulder[1]-.025,shoulder[2]+side*.196*Math.cos(turn)];
+    const wave=Math.sin(t*6.4);
+    let goal=[.062-.19*walk*Math.cos(cycle*2*Math.PI),.889+.035*walk,-.29];
+    let pole=[-.18,-.22,-.28];
+    if(side>0) {
+      goal=carry?[.29,shoulder[1]+.022,.226]:[.22,1.036+.012*breath,.34];
+      pole=[-.04,-.26,.24];
+    } else if(adjust) {
+      const touch=[head[0]+.06+.137*away,head[1]-.032+.046*visor+.216*lift,-.164-.345*away];
+      goal=between(goal,between(touch,[.16,.94,-.49],lower),hold);
+      goal[0]+=.16*Math.sin(hold*Math.PI);
+      pole=[.09,-.18,-.32];
+    } else if(action==='cheer'||action==='greet') {
+      goal=between(goal,action==='cheer'?[.106,1.863+.071*wave,-.388]:
+        [.46,1.525+.042*wave,-.241],gesture);
+      pole=[-.11,-.17,-.37];
+    } else if(nervous||interview) {
+      const move=interview?.5+.5*Math.sin(t*3):smooth(.18,.83,sidelong);
+      goal=between(goal,interview?[.38,1.16+.065*wave,-.19]:[.192,1.527,-.109],move);
+      goal[0]+=.11*Math.sin(move*Math.PI);
+    }
+    const delta=subtract(goal,arm),distance=Math.hypot(...delta);
+    const wrist=between(arm,goal,clamp(distance,.11,athleteSegments.arm+athleteSegments.forearm-.003)/distance);
+    const elbow=bendJoint(arm,wrist,athleteSegments.arm,athleteSegments.forearm,pole);
+    const grip=wrist.map((v,i)=>v+.085*(v-elbow[i])/athleteSegments.forearm);
+    joints['arm'+tag]=[arm,elbow];
+    joints['forearm'+tag]=[elbow,wrist];
+    joints['hand'+tag]=[wrist,grip];
+  }
+  // Draw only the paired laminates and sidewalls. Preserve each athlete's
+  // ski profile, tip curvature, topsheet graphics and accent colour.
+  const faces=[],sections=equipmentSections(outfit.skiModel);
+  const grip=between(...joints.handR,.52);
+  const anchor=carry?.53:sections[0].x+grip[1]-.015;
+  const pitch=carry?-.085+.023*Math.sin(cycle*2*Math.PI):1.51+.024*breath;
+  const cs=Math.cos(pitch),sn=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw);
+  for(const side of [-1,1]) {
+    let last,previous;
+    for(const i of [0,2,4,7,9,11,13,15,16]) {
+      const section=sections[i];
+      const ring=[0,1,4,5].map(k=>{
+        const [x,y,z]=section.section[k],run=x-anchor,up=-side*z;
+        const ahead=grip[0]+run*cs-up*sn,across=grip[2]+side*(y-.009);
+        return [actor.x+ahead*cy-across*sy,actor.y+grip[1]+run*sn+up*cs,actor.z+ahead*sy+across*cy];
+      });
+      if(last) {
+        const accent=outfit.skiAccent;
+        const top=accent&&(i<=2||i>=13||i===9)?accent:outfit.skis||skiLime;
+        face([last[2],ring[2],ring[3],last[3]],top,faces,accent?9:7,null,0,
+          [previous.uv[4],section.uv[4],section.uv[5],previous.uv[5]]);
+        for(const k of [1,3]) {
+          const n=(k+1)%4;
+          face([last[k],ring[k],ring[n],last[n]],'#293644',faces,5);
+        }
+      }
+      last=ring;
+      previous=section;
+    }
+  }
+  return {rig,faces};
 }
 function skier(actor=s,rig=null,skiTips=null) {
   const geometry=[];
@@ -8211,11 +8348,68 @@ function canvasShadow(shadow,view) {
     ctx.restore();
   };
 }
+// Take one snapshot per round/entrant. Only completed jumps may reach the physical scoreboard.
+let finishCache=null,finishShotName=null;
+function finishField(actor,interview) {
+  const entrant=interview||ceremony||cpuShow||onlineLive||onlineJump||s;
+  const count=competition?.jumps.size;
+  if(finishCache?.entrant===entrant&&finishCache.count===count&&finishCache.walk===afterJump&&
+    finishCache.online===onlineJump?.board&&finishCache.hill===activeHill)return finishCache.scene;
+  const event=competition?.events[competition.index];
+  const context=interview?.finishContext||careerAttempt?.finishContext;
+  const training=!ceremony&&!interview&&(onlineJump?onlineJump.round===0:onlineLive?!onlineLive.field:
+    !competition||competition.stage==='trial');
+  const level=training?0:context?.level??3;
+  const active=cpuShow?.row.bib??competition?.active?.bib;
+  const local=competition&&!training&&!ceremony&&!event.team;
+  const field=onlineJump?.field??onlineLive?.field??(local?localRoundField(active):null);
+  const completed=competition?.jumps.get(active);
+  const before=field?.rivals??[];
+  const previous=field?.previous??0;
+  let rows=before;
+  if(ceremony) rows=ceremony.medallists;
+  else if(!training&&event?.team) rows=event.result??event.teamFirst??[];
+  else if(onlineJump?.board) rows=onlineJump.board;
+  else if(completed&&local) {
+    const official=({qual:event.qual,first:event.first,second:event.dayOne,final:event.result})[competition.stage];
+    rows=official??rankScores([...before,{...completed,points:tenth(previous+completed.points)}]);
+  }
+  const roster=before.length?before:rows.filter(r=>r.bib!==active);
+  const rivals=training||ceremony||interview||event?.team?[]:roster.slice(0,4).map(row=>
+    competition?competitionAppearance(row):row.profile||normalizeAthlete(row));
+  const self=onlineJump?onlineJump.active:active;
+  const leads=rows?.some(row=>row.bib===self&&row.place===1);
+  const scene={rows,rivals,level,coach:context?.coach,staff:context?.staff,
+    country:actor.appearance?.country??currentJumper().country,reporter:interview?.name,k:activeHill.k,
+    takesLead:!!leads&&rows[0]?.points>before[0]?.points,
+    won:!!leads&&competition?.stage==='final'&&!!event?.result,
+    record:!cpuShow&&!!afterJump?.record,ceremony:!!ceremony,interview:!!interview,cpu:!!cpuShow};
+  finishCache={entrant,count,walk:afterJump,online:onlineJump?.board,hill:activeHill,scene};
+  return scene;
+}
+function finishPlan(actor,time,view,tvCPU) {
+  if(!gpu?.planFinish||actor.outfitPreview||replay||openingFilm&&!openingFilm.interview)return null;
+  const v=resultsVenue(),interview=openingFilm?.interview;
+  if(!ceremony&&!interview&&view!==6&&actor.x<v.x-88*hillScale&&actor.exitAge===undefined)return null;
+  const still=!!reducedArcMotion?.matches;
+  const directed=!onlineLive&&!still&&!cameraPanelOpen()&&(ceremony?!ceremony.photo&&!ceremony.still:
+    tvCPU||!cpuShow&&view===0&&broadcastCPU&&!framing.angle&&!framing.height);
+  const quality=actor.x<v.x-39*hillScale&&actor.exitAge===undefined?0:cameraSettings.quality;
+  const scale=cameraSettings.adaptive?renderScale.factor:1;
+  return gpu.planFinish(v,actor,{...finishField(actor,interview),directed,still,aspect:width/height,
+    time:still?0:interview?openingFilm.time:ceremony?ceremony.time:(actor.tick??time)+(actor.exitAge===undefined?0:afterJump?.idle??0),
+    quality:scale<.74?0:width<670||scale<.9?Math.min(1,quality):quality});
+}
+function interviewActor() {
+  const {x,y,z,prop}=resultsVenue();
+  return {x:x+3.79*prop,y:y-.09,z:z+5.68*prop,yaw:-2.25,appearance:openingFilm.interview.profile,
+    state:'result',tick:openingFilm.time,v:0,wind:0,windSide:0};
+}
 function render(elapsed,blend=1,visualTime=0) {
   if(width<1||height<1) return;
   const outfitPreview=draftOutfit&&s.state==='ready';
   const previewX=runoutEnd-21*hillScale;
-  const actor=openingFilm?.time>=1.6?waitingAthlete(false):outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
+  const actor=openingFilm?.interview?interviewActor():openingFilm?.time>=1.6?waitingAthlete(false):outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
     appearance:athletePreview.stockSkis&&!draftOutfit.customSkiPaint?{...draftOutfit,skis:athletePreview.stockSkis}:draftOutfit,
     x:previewX,y:terrain(previewX)+(athletePreview.phase==='flight'?.86:0),z:0,yaw:0}:
     ceremony?podiumActor(ceremony.medallists[0],0):onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
@@ -8236,7 +8430,18 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   const recordReplay=!!(tvCPU||replay?.clips||replay?.directed);
   const view=panorama?2:cameraSettings.view;
-  const reset=s.camReset||cameraReset||!lastCameraActor;
+  const finishZone=finishPlan(actor,visualTime,view,tvCPU);
+  const cut=finishZone?.shot;
+  const reset=s.camReset||cameraReset||!lastCameraActor||finishShotName!==(cut?.name??null);
+  if(finishShotName!==(cut?.name??null)){
+    const caption=$('finish-caption');
+    const coach=cut?.name==='coach'&&finishZone.label;
+    const leader=!cpuShow&&cut?.name==='leader'&&finishZone.skiers[0]?.appearance?.name;
+    caption.hidden=!(coach||leader);
+    caption.textContent=coach?'Trener · '+coach:leader?'Lider · '+leader:'';
+  }
+  finishShotName=cut?.name??null;
+  if(finishZone?.greeting)actor.finishGreeting=finishZone.greeting;
   if(framing.view!==view) cameraSettling=.85;
   cameraSettling=reset?0:Math.max(0,cameraSettling-elapsed);
   framing.view=view;
@@ -8248,11 +8453,11 @@ function render(elapsed,blend=1,visualTime=0) {
   framing.frameY=mix(framing.frameY,cameraSettings.frameY,animation);
   const preview=panorama?{view,zoom:100,height:0,angle:-22*smooth(.2,1.15,panoramaRemaining)}:null;
   panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
-  const {plannedEye,plannedAim,focal:scale}=openingFilm?introView():tvCPU||replay?.directed?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
+  const {plannedEye,plannedAim,focal:scale}=cut?cut:openingFilm?introView():tvCPU||replay?.directed?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   const fireworks=actor.nightCelebration&&!replay&&!ceremony&&!panorama&&!cpuShow&&!onlineLive&&
     conditions.day==='night'?actor.tick-actor.outStart:-1;
-  if(fireworks>=0&&fireworks<6.7&&(view===0||view===3)&&!cameraPanelOpen()) {
+  if(!cut&&fireworks>=0&&fireworks<6.7&&(view===0||view===3)&&!cameraPanelOpen()) {
     const lift=smooth(.15,1.02,fireworks)*(1-smooth(5.25,6.65,fireworks));
     plannedEye[1]=mix(plannedEye[1],Math.max(actor.y+1.6,terrain(plannedEye[0])+1.25),lift);
     const reach=Math.hypot(plannedAim[0]-plannedEye[0],plannedAim[2]-plannedEye[2]);
@@ -8269,7 +8474,7 @@ function render(elapsed,blend=1,visualTime=0) {
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
   const k=reset||recordReplay&&['Wieża','Trener','Reakcja'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
-  if(cameraSettling>0) {
+  if(!cut&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
     const from=Math.atan2(a[1],a[0]),to=Math.atan2(b[1],b[0]);
     const angle=from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
@@ -8293,25 +8498,27 @@ function render(elapsed,blend=1,visualTime=0) {
   const outfitFocal=outfitArea?Math.min(scale,outfitArea.freeWidth*1.24/height,outfitArea.freeHeight*1.58/height):scale;
   shownFocal=mix(shownFocal,cameraPreview?cameraPreview.focal/height:outfitFocal,k);
   const sidePreview=width>=height;
-  const centerGoalX=openingFilm?.5:cameraPreview?cameraPreview.x/width:outfitArea?(outfitArea.left+outfitArea.freeWidth*.5)/width:
+  const centerGoalX=cut||openingFilm?.5:cameraPreview?cameraPreview.x/width:outfitArea?(outfitArea.left+outfitArea.freeWidth*.5)/width:
     outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
     actor.state==='waiting'&&width<650&&width<height&&!$('gate-standings').hidden?.28:
     .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
-  const centerGoalY=openingFilm?.45:cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
+  const centerGoalY=openingFilm?.45:cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
     outfitPreview?(sidePreview?.47:.245):actor.ceremony?(ceremony.photo?.48:height<500&&width>height?.34:.38):
     recordReplay?.37:panorama?.39:view===0?.43:.46;
-  const playerFraming=!openingFilm&&!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
+  const playerFraming=!cut&&!openingFilm&&!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
   shownCenterX=mix(shownCenterX,centerGoalX+(playerFraming?framing.frameX/100:0),k);
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
   const focal=height*shownFocal,centerX=width*shownCenterX,centerY=height*shownCenterY;
-  const rig=gpu?.usesRig?{}:null;
+  const interviewModel=openingFilm?.interview&&gpu?.usesRig?finishSkier(actor,'interview',actor.tick):null;
+  const rig=interviewModel?.rig??(gpu?.usesRig?{}:null);
   const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
-  const model=actor.hidden?[]:skier(actor,rig,skiTips);
+  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,skiTips));
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
   else hideFlightArc();
+  if(finishZone)gpu.clearView(finishZone,eye,aim,actor);
   const podium=[];
   if(actor.stageDeck){
     const other=waitingAthlete(true),otherRig=rig?{}:null;
@@ -8323,10 +8530,17 @@ function render(elapsed,blend=1,visualTime=0) {
     if(otherRig) podium.push({rig:otherRig,appearance:other.appearance});
   });
   else if(!cpuShow) drawSkiTraces(afterJump&&!replay?s:actor,model);
+  if(finishZone){
+    for(const [index,other] of finishZone.skiers.entries()){
+      const extra=finishSkier(other,other.action,finishZone.time,index+1,!!reducedArcMotion?.matches);
+      model.push(...extra.faces);
+      podium.push({rig:extra.rig,appearance:other.appearance});
+    }
+  }
   if(ceremony)awardConfetti(model);
   drawLift(visualTime,model);
   visibleLeadFaces.length=0;
-  if(afterJump&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
+  if(afterJump&&!openingFilm&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces);
   const awardFlags=ceremony?{...resultsVenue(),time:ceremony.still?0:ceremony.time,
     codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
@@ -8345,7 +8559,7 @@ function render(elapsed,blend=1,visualTime=0) {
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
-    try {gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
+    try {gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,finishZone,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
     catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();
@@ -9609,7 +9823,7 @@ function frame(time) {
   last=time;
   if(openingFilm){
     openingFilm.time=(time-openingFilm.start)*.001;
-    if(openingFilm.time>=4.2)endOpening();
+    if(openingFilm.time>=(openingFilm.interview?3.2:4.2)||openingFilm.interview&&!gpu?.planFinish)endOpening();
     else {cameraReset=true;render(elapsed,1,time*.001);}
     return;
   }
@@ -9617,6 +9831,8 @@ function frame(time) {
   const ceremonyMoving=ceremony&&!ceremony.still&&ceremony.time<7.6&&!$('panel').open;
   if(ceremonyMoving) ceremony.time=Math.min(7.6,ceremony.time+elapsed);
   const exitMoving=!replay&&!cpuShow&&!ceremony&&afterJump&&afterJump.time<afterJump.duration;
+  if(!exitMoving&&afterJump&&!replay&&!cpuShow&&!ceremony&&!modal)
+    afterJump.idle=(afterJump.idle??0)+elapsed;
   if(exitMoving) {
     const before=afterJump.time;
     afterJump.time=Math.min(afterJump.duration,before+elapsed);

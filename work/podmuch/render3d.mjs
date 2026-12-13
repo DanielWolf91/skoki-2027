@@ -1,3 +1,6 @@
+import {planFinish,clearView} from './finish-zone.mjs';
+import {makeFacilities} from './finish-facilities.mjs';
+import {makeStaff} from './finish-staff.mjs';
 import {gpuBudget} from './gpu-budget.mjs';
 import {presentation} from './presentation.mjs';
 import {venueLighting} from './venue-light.mjs';
@@ -385,10 +388,40 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     boots:new Color('#353e48'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
     traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
   const face=model.getObjectByName("FaceScan");
-  const worn={};
+  const shell=model.getObjectByName('helmet')?.parent;
+  const visor=model.getObjectByName('goggles')?.parent;
+  let chinstrap;
+  // Both GLBs are mounted in head rest space. Translate the group, not just
+  // its painted shell, so padding, strap and lens move together on each copy.
+  function updateHeadgear(rig) {
+    if(!shell||!visor||shell===visor)return;
+    const lift=rig.visorLift||0,carry=rig.shellCarry||0;
+    if(!lift&&!carry&&!worn.moved)return;
+    worn.moved=!!(lift||carry);
+    const head=bindings.get('head').object;
+    shell.position.copy(head.position).negate();
+    if(carry) {
+      const [wrist,grip]=rig.joints.handL;
+      a.fromArray(wrist).lerp(b.fromArray(grip),.5);
+      a.x-=.056;
+      a.y-=.036;
+      a.z+=.112;
+      a.applyMatrix4(matrix.copy(head.matrix).invert());
+      // Centre of the shell in the original GLB.
+      a.add(head.position).sub(b.set(.031,1.688,0));
+      shell.position.addScaledVector(a,Math.min(1,carry*5));
+    }
+    visor.position.copy(shell.position);
+    visor.position.y+=.067*lift;
+    visor.position.x-=.011*lift;
+    if(chinstrap)chinstrap.visible=carry<.01;
+  }
+  // A freshly cloned jumper may inherit a lifted visor from an interview.
+  const worn={moved:ownMaterials};
   model.traverse(object=>{
     if(object.isMesh) {
       if(ownMaterials) object.material=object.material.clone();
+      if(object.material.name==='Pasek kasku')chinstrap=object;
       object.castShadow=true;
       object.receiveShadow=true;
       object.frustumCulled=false;
@@ -449,6 +482,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
       object.matrix.copy(matrix);
       object.matrixWorldNeedsUpdate=true;
     }
+    updateHeadgear(rig);
   }
   return {model,bindings,update,print,copy:()=>rigAthlete(cloneSkeleton(model),true,print)};
 }
@@ -838,6 +872,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
   let crowd,world=[];
   const forest=makeForest(scene);
   const crew=makeCrew(scene);
+  const staff=makeStaff(scene),facilities=makeFacilities(scene);
   const flags=await makePodiumFlags(scene,window.PodmuchFlags);
   window.SkokiBoot?.progress('Przygotowanie stadionu',89);
   const fireworks=makeFireworks(scene);
@@ -992,7 +1027,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     for(let i=podium.length;i<podiumAthletes.length;i++) podiumAthletes[i].model.visible=false;
     shadows.trackSnow.value=selection.trackSnow??0;
     const grounded=actor.state==='flight'?clamp(1-(actor.tick-actor.flightStart)*8,0,1):1;
-    const groundAmount=actor.hidden||!rig?.skiContacts||actor.ceremony||actor.stageDeck||actor.exitAge!==undefined?0:grounded;
+    const groundAmount=actor.hidden||!rig?.skiContacts?.length||actor.ceremony||actor.stageDeck||actor.exitAge!==undefined?0:grounded;
     shadows.contact.set(actor.x,Math.tan(rig?.angle??0),actor.z,groundAmount);
     if(groundAmount) {
       for(let i=0;i<2;i++) {
@@ -1012,6 +1047,9 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);
+    const zone=hill.finishZone;
+    staff.update(zone?.staff??[],zone?.time??0,settings.still,camera,zone?.skiers);
+    facilities.update(zone?.venue,zone?.rows,zone?.time??0,settings.still,zone?.level);
     flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
     // The second pass gets its own dynamic ski buffer. Restore the main rig before shadows/post.
@@ -1062,7 +1100,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     renderer.render(scene,camera);
   }
   reference.after(layer);
-  return {layer,resize,frame,setWorld,prepared:()=>shaderReady,usesRig:true,
+  return {layer,resize,frame,planFinish,clearView,setWorld,prepared:()=>shaderReady,usesRig:true,
     get backend(){return output.status;},
     metrics:()=>({...budget.report(),backend:output.status}),dispose(){
     lighting.dispose();
@@ -1074,6 +1112,7 @@ export async function create({faces,asset,bootAsset,gogglesAsset,faceAsset,helme
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
     history.dispose();
     forest.dispose();
+    staff.dispose();facilities.dispose();
     crew.dispose();
     flags.dispose();
     video.dispose();

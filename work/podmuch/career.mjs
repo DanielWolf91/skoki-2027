@@ -92,6 +92,12 @@ const staffs={
 const staffId=s=>[null,'junior','junior','b','a','a'][s.chapter]??null;
 const staffFor=s=>staffs[staffId(s)]??null;
 const newStaff=s=>staffFor(s)&&!s.staffAccepted.includes(staffId(s));
+function finishContext(s,race,chapterIndex,training) {
+  const member=person=>person?{name:person.name,country:s.profile.country}:null;
+  // Use the event class: guest starts and regular rounds of the championship season are World Cup races.
+  const level=training?0:race.medals==='olympic'?5:race.medals?4:chapterIndex>=4?3:chapterIndex===3?2:1;
+  return {level,coach:member(coaches[s.coach]),staff:newStaff(s)?null:member(staffFor(s))};
+}
 const incidents={
   majorCamp:{name:'Przygotowania do mistrzostw',description:'Zgrupowanie daje osobny skok na skoczni zawodów. Regeneracja zwiększa gotowość o 18% bez zajmowania bloku.',yes:'Zgrupowanie · 95 zł',no:'Regeneracja · +18%',fee:95},
   camp:{name:'Zaproszenie na zgrupowanie',description:'Klub może zorganizować dodatkowy skok treningowy na skoczni następnego startu.',yes:'Jedź na obóz · 120 zł',no:'Trenuj w klubie',fee:120},
@@ -516,6 +522,15 @@ function nextRaceView(s,hillName) {
       ${s.guest||guestOpen(s)||teamOpen(s)?action('Zobacz skład i powołania','tab','selection'):''}</div>`}</section>`;
 }
 const availableStory=s=>(s.report?.contest||s.report?.team?requiredStory:currentStory)(s,current(s));
+function interviewFor(s,config) {
+  // Preview only the exact pending decision. Its choice and effects remain in the story panel.
+  const scene=availableStory(s);
+  if(!scene?.gate.post) return null;
+  const reporter=scene.speaker==='Reporterka'||scene.speaker==='Reporter';
+  if(!reporter&&!scene.id.startsWith('story-mic-')&&scene.id!=='wc-podium-routine') return null;
+  return {id:scene.id,title:scene.title,name:reporter?scene.speaker:'Reporter',
+    profile:config.profile,finishContext:config.finishContext};
+}
 function planView(s,hillName) {
   const chapter=chapters[s.chapter],story=availableStory(s);
   const report=s.report?.contest,pending=s.pending,staffPending=newStaff(s);
@@ -1111,6 +1126,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     const podiums=starts.filter(entry=>entry.place>0&&entry.place<=3).length;
     const sponsor=careerState.contract?sponsors[careerState.contract.id]:null;
     return {
+      finishContext:finishContext(careerState,race,chapterIndex,training),
       seasonLine:training||team?'':`Sezon ${careerState.season} · Starty ${starts.length} · Podia ${podiums}`,
       profile:{...gearAppearance(pending.kit,careerState.profile),
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
@@ -1142,6 +1158,10 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     closePanel();
     const season=state.season;
     startAttempt({...config,
+      pressStory() {
+        if(training||!inAttempt||raw!==expectedRaw||state?.id!==career||state.pending||state.report?.kind!==pending.kind) return null;
+        return interviewFor(state,config);
+      },
       savePodium:pending.kind!=='contest'?null:(image,place)=>{
         if(state?.id===career)library.photo(career,{id,image,caption:hill.name+' · '+place+'. miejsce · Sezon '+season});
       },
