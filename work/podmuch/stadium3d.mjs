@@ -92,6 +92,15 @@ export function makeVideoBoard(scene,renderer) {
   let previous='',last=-Infinity,source=null,first=0;
   const offset=new Vector3(),viewProjection=new Matrix4(),frustum=new Frustum(),boardBounds=new Box3();
   return {
+    prepare(compile){
+      const previousTarget=renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(target);
+        return compile(feed);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+      }
+    },
     update(camera,actor,hill,time,quality,draw){
       const {x,y,width,name,result,clip}=hill.screen;
       const height=width*9/16;

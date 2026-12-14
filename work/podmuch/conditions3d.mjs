@@ -179,7 +179,15 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     }
     environment(selection.day,cover);
   }
-  return {apply,sun,bloomSources:banks.map(bank=>bank.glow),setLamps(positions) {
+  return {apply,sun,bloomSources:banks.map(bank=>bank.glow),withFloodlights(enabled,prepare) {
+    const visibility=banks.map(({lamp})=>lamp.visible);
+    try {
+      for(const {lamp} of banks)lamp.visible=enabled;
+      return prepare();
+    } finally {
+      banks.forEach(({lamp},index)=>{lamp.visible=visibility[index];});
+    }
+  },setLamps(positions) {
     for(const [i,{source,target}] of positions.entries()) {
       const {lamp,halo,bulb}=banks[i];
       lamp.position.fromArray(source);lamp.target.position.fromArray(target);

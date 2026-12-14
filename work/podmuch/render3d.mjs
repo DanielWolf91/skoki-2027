@@ -1267,6 +1267,31 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     facilities.update(zone?.venue,zone?.rows,zone?.time??0,settings.still,zone?.level);
     flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
+    const profile=currentQuality*2+Number(skyConditions.darkness>0);
+    if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')) {
+      const previousProfile=warmProfile;
+      warmProfile=profile;
+      try {
+        const night=!!skyConditions.darkness;
+        const compile=passCamera=>renderer.compile(scene,passCamera);
+        // Offscreen passes use linear output and different program variants
+        // from the canvas. Three traverses hidden snow and spray meshes too.
+        if(previousProfile===undefined||Math.floor(previousProfile/2)!==currentQuality){
+          skyConditions.withFloodlights(!night,()=>video.prepare(compile));
+        }
+        video.prepare(compile);
+        if(canUsePost&&currentQuality>0&&!postEffects){
+          postEffects=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
+          if(!night)postEffects.prepareNight();
+        }
+        if(renderer.extensions.has('KHR_parallel_shader_compile')){
+          shaderReady=renderer.compileAsync(scene,camera)
+            .catch(error=>console.warn('Przygotowanie shaderów:',error));
+        } else compile(camera);
+      } catch(error) {
+        console.warn('Przygotowanie shaderów:',error);
+      }
+    }
     // The second pass gets its own dynamic ski buffer. Restore the main rig before shadows/post.
     video.update(camera,actor,hill,time,currentQuality,(feed,subject)=>{
       if(!subject)return renderer.render(scene,feed);
@@ -1284,14 +1309,6 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
         if(rig?.joints)athlete.update(rig,hill.athlete);
       }
     });
-    // Include inactive spray and hidden meshes while the athlete is still on the gate.
-    const profile=currentQuality*2+Number(skyConditions.darkness>0);
-    if(warmProfile!==profile&&(actor.state==='waiting'||actor.state==='ready')&&renderer.compileAsync) {
-      warmProfile=profile;
-      if(renderer.extensions.has('KHR_parallel_shader_compile')) {
-        shaderReady=renderer.compileAsync(scene,camera).catch(error=>console.warn('Przygotowanie shaderów:',error));
-      } else renderer.compile(scene,camera);
-    }
     const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
     const reducedEffects=settings.adaptive&&(renderRatio<.8||settings.renderScale<.8);
     if(useEffects) {

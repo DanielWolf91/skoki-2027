@@ -225,7 +225,21 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   composer.setSize(32,32);
   for(const pass of passes) composer.addPass(pass);
   let scaledWidth=0,scaledHeight=0;
-  return {render(view,height,quality,night,visor,reducedEffects,frame={}){
+  return {prepareNight(){
+    // Exercise the real bloom passes at the initial 32×32 size, offscreen.
+    const enabled=passes.map(pass=>pass.enabled),renderToScreen=composer.renderToScreen;
+    const target=renderer.getRenderTarget();
+    try {
+      composer.renderToScreen=false;
+      for(const pass of passes)pass.enabled=pass===bloom;
+      bloom.sceneTarget=composer.readBuffer;
+      composer.render(0);
+    } finally {
+      passes.forEach((pass,index)=>{pass.enabled=enabled[index];});
+      composer.renderToScreen=renderToScreen;
+      renderer.setRenderTarget(target);
+    }
+  },render(view,height,quality,night,visor,reducedEffects,frame={}){
     const w=Math.max(32,renderer.domElement.width);
     const h=Math.max(32,renderer.domElement.height);
     const bloomScale=reducedEffects?.22:quality===2?.46:.30;
