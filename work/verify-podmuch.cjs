@@ -165,6 +165,49 @@ assert(vm.runInContext(`
     &&resolveLanding(.20,'both',9,13).outcome==='Lądowanie obunóż'
     &&resolveLanding(.28,'telemark',18,4).outcome==='Upadek'
 `,context),'Amortyzacja i siła kontaktu powinny wpływać na wynik lądowania');
+const mouseTrials=vm.runInContext(`(() => {
+  const reset=()=>{
+    down.clear();init(0);conditions.weather='clear';conditions.trackSnow=0;
+    start();action();accumulator=0;
+  };
+  reset();
+  while(s.state==='inrun') simulate(step);
+  const lip=s.lipTime;
+  const trial=(fps,lead,gap,leg=-1)=>{
+    reset();
+    // Independent event timestamps, grouped into 30 or 60 Hz render frames.
+    const first=lip-lead/1000,presses=[first];
+    if(gap!=null) presses.push(first+gap/1000);
+    for(let i=0;i<3500&&s.state!=='result';i++){
+      if(i%(120/fps)===0) {
+        last=1000+s.tick*1000;
+        while(presses.length&&presses[0]<s.tick+1/fps){
+          const press=presses.shift(),pair=s.takeoffX!==undefined;
+          action(pair?'both':'telemark',1000+press*1000,'mouse',pair?0:leg);
+        }
+      }
+      if(s.state==='flight'&&s.landCountdown<=.30&&s.landingTime===null) action();
+      simulate(step);
+    }
+    return {lead:Math.round(s.takeoffLead*1000),timing:timingPercent(),power:s.takeoffPower,
+      distance:s.distance,points:s.points,landing:s.landing,hint:$('takeoff-hint').textContent};
+  };
+  const cases=[[120,45],[12,32],[12,80,1],[12,85],[-48,45],[-90,65],[12,null],[120,86],[12,0]];
+  const results=[30,60].map(fps=>cases.map(args=>trial(fps,...args)));
+  last=0;
+  return results;
+})()`,context);
+assert.deepEqual(mouseTrials[0],mouseTrials[1],'Ta sama para naciśnięć ma dać ten sam wynik w 30 i 60 FPS');
+const [earlyMouse,goodMouse,rightFirst,edgeMouse,lateMouse,latePair,singleMouse,slowPair,simultaneous]=mouseTrials[0];
+assert.equal(earlyMouse.hint,'Wybij później');
+assert.equal(lateMouse.hint,'Wybij wcześniej');
+assert.equal(earlyMouse.lead,120);
+assert.equal(lateMouse.lead,-48);
+assert([goodMouse,rightFirst,edgeMouse,simultaneous].every(r=>r.power===1&&r.timing===100&&r.hint==='Wybicie w punkt'));
+assert([earlyMouse,lateMouse,singleMouse].every(r=>r.distance<goodMouse.distance));
+assert([singleMouse,slowPair].every(r=>r.power===.5&&r.hint.includes('LPM + PPM')));
+assert(latePair.power===1&&latePair.landing==='Telemark');
+assert(mouseTrials[0].every(r=>r.landing==='Telemark'));
 const lateJumps=vm.runInContext(`[.009,.045,.085,.115,.15].map(delay=>run(0,false,true,undefined,delay))`,context);
 assert(lateJumps[0].timing>.83&&lateJumps[0].timing<.92);
 assert(lateJumps[0].lead<0&&lateJumps[0].distance>missed.distance+30&&lateJumps[0].distance<neutral.distance);

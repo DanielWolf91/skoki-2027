@@ -803,20 +803,29 @@ function showTakeoff() {
   $('takeoff-result').textContent=`Wybicie · ${timingPercent()}%${late}`;
   $('takeoff-result').hidden=false;
 }
-function registerTakeoff(now,lead,power,leg) {
-  const timing=takeoffScore(lead)*power;
-  if(s.takeoffX!==undefined&&timing<=s.timing) return;
-  if(s.takeoffX===undefined) {
-    s.extensionTime=now;
-    s.firstExtensionPower=timing;
-  }
+function registerTakeoff(now,lead,power,leg,stamp) {
+  s.extensionTime=s.takeoffTime=now;
   s.takeoffX=s.x;
-  s.takeoffTime=now;
   s.takeoffLead=lead;
   s.takeoffPower=power;
   s.takeoffSide=clamp(s.inrunLean*.66+leg*.50,-1,1);
-  s.timing=timing;
+  s.firstExtensionPower=s.timing=takeoffScore(lead)*power;
+  if(power===.5) {
+    s.firstButtonStamp=stamp;
+    s.otherSide=clamp(s.inrunLean*.66-leg*.50,-1,1);
+  }
   if(s.state==='flight') showTakeoff();
+}
+function completeTakeoff(now,stamp) {
+  // A mouse chord is one timing decision. Measure its gap on the input clock
+  // even when a slow frame has capped the simulation time.
+  const gap=stamp!=null&&s.firstButtonStamp!=null?(stamp-s.firstButtonStamp)/1000:now-s.takeoffTime;
+  if(gap<0||gap>chordWindow+1e-9) return false;
+  s.secondButtonTime=now;
+  s.takeoffPower=1;
+  s.timing=2*s.firstExtensionPower;
+  if(s.state==='flight') showTakeoff();
+  return true;
 }
 function action(style='telemark',stamp=null,source='keyboard',leg=0) {
   if(frameFrozen||$('panel').open||replay||cpuShow||ceremony||onlineLive) return;
@@ -826,15 +835,14 @@ function action(style='telemark',stamp=null,source='keyboard',leg=0) {
   else if(s.state==='inrun'||s.state==='flight') {
     const fraction=stamp===null||!last?0:clamp((stamp-last)/1000+accumulator,0,.075);
     const now=s.tick+fraction;
-    const chord=source==='mouse'&&style==='both'&&s.takeoffPower===.5&&now-s.takeoffTime<=chordWindow;
+    if(source==='mouse'&&style==='both'&&s.takeoffPower===.5&&completeTakeoff(now,stamp)) return;
     const lead=s.state==='inrun'?secondsToLip(s)-fraction:s.lipTime-now;
-    const canTakeoff=s.takeoffX===undefined||chord;
+    const canTakeoff=s.takeoffX===undefined;
     const power=source==='mouse'&&style!=='both'?.5:1;
     if(s.state==='inrun'||(canTakeoff&&lead> -lateTakeoffWindow)) {
-      if(canTakeoff&&lead> -lateTakeoffWindow&&lead<.68) registerTakeoff(now,lead,power,leg);
+      if(canTakeoff&&lead> -lateTakeoffWindow&&lead<.68) registerTakeoff(now,lead,power,leg,stamp);
       return;
     }
-    if(chord) return;
     if(s.landingTime===null) {s.landingTime=now;s.landingStyle=style;}
     else if(source==='mouse'&&style==='both'&&now-s.landingTime<=chordWindow) s.landingStyle='both';
   }
@@ -970,6 +978,22 @@ function addTakeoffImpulse(delta) {
   s.vx-=impulse*Math.sin(s.takeoffAngle);
   s.vy+=impulse*Math.cos(s.takeoffAngle);
 }
+// Evaluate each leg at the fixed physics tick. A second press after the lip
+// contributes gradually and cannot change the impulse already delivered.
+function releasePower(press,time) {
+  if(press<=s.lipTime) return s.firstExtensionPower;
+  return s.firstExtensionPower * -Math.expm1(-Math.max(0,time-press)/.036);
+}
+function applyTakeoff(time) {
+  const first=releasePower(s.takeoffTime,time);
+  const second=s.secondButtonTime===undefined?0:releasePower(s.secondButtonTime,time);
+  const extra=first+second-s.appliedTiming;
+  const lateral=first*s.takeoffSide+second*(s.otherSide??0);
+  addTakeoffImpulse(playerTakeoffImpulse*extra*(careerAttempt?.impulse??1));
+  s.vz+=.88*(lateral-s.appliedLateral);
+  s.appliedTiming=first+second;
+  s.appliedLateral=lateral;
+}
 function simulate(stepSize) {
   let dt=stepSize;
   if(s.state==='ready'||s.state==='result') return;
@@ -994,13 +1018,13 @@ function simulate(stepSize) {
       s.takeoffAngle=Math.atan(slope(ramp,0));
       s.lipTime=s.previous.tick+dt*(-s.previous.x)/(nextX-s.previous.x);
       dt=s.tick-s.lipTime;
-      s.appliedTiming=s.takeoffLead<0?0:s.timing;
+      s.appliedTiming=s.appliedLateral=0;
       s.takeoffSpeed=s.v;
       const speedAlongTable=s.v*.966;
       s.vx=speedAlongTable*Math.cos(s.takeoffAngle);
       s.vy=speedAlongTable*Math.sin(s.takeoffAngle);
-      addTakeoffImpulse(1.25+playerTakeoffImpulse*s.appliedTiming*(careerAttempt?.impulse??1));
-      s.vz=.88*(s.takeoffSide??0)*s.appliedTiming;
+      addTakeoffImpulse(1.25);
+      if(s.takeoffTime!==undefined) applyTakeoff(s.lipTime);
       s.flightStart=s.lipTime;
       s.pitch=openFlightPitch;
       s.flightEntryPitch=openFlightPitch;
@@ -1013,14 +1037,8 @@ function simulate(stepSize) {
     }
   }
   if(s.state==='flight'&&dt>1e-8) {
-    if(s.timing-s.appliedTiming>1e-5&&s.tick>=s.takeoffTime) {
-      // Grace-period inputs blend into the release rather than kicking twice.
-      const activeTime=Math.min(dt,s.tick-s.takeoffTime);
-      const extra=(s.timing-s.appliedTiming)*(-Math.expm1(-activeTime/.036));
-      addTakeoffImpulse(playerTakeoffImpulse*extra*(careerAttempt?.impulse??1));
-      s.vz+=.88*(s.takeoffSide??0)*extra;
-      s.appliedTiming+=extra;
-    } else if(s.takeoffX===undefined&&s.tick-s.lipTime>=lateTakeoffWindow&&$('takeoff-result').hidden) showTakeoff();
+    if(s.timing-s.appliedTiming>1e-5&&s.tick>=s.takeoffTime) applyTakeoff(s.tick);
+    else if(s.takeoffX===undefined&&s.tick-s.lipTime>=lateTakeoffWindow&&$('takeoff-result').hidden) showTakeoff();
     const up=heldSteering('right')||heldSteering('up'),lower=heldSteering('left')||heldSteering('down');
     const manual=up||lower;
     const control=manual?Number(up)-Number(lower):0;
@@ -1240,6 +1258,9 @@ function finish() {
   $('distance').textContent=`${num(s.distance)} m`;
   $('points').textContent=num(s.points);
   $('result-speed').textContent=takeoffSpeedLabel(s.takeoffSpeed);
+  $('takeoff-hint').textContent=s.takeoffLead===undefined?'Brak wybicia':
+    s.takeoffPower===.5?'Wybij LPM + PPM':
+    s.takeoffLead<0?'Wybij wcześniej':s.takeoffLead>perfectTakeoffWindow?'Wybij później':'Wybicie w punkt';
   $('timing').textContent=`${timingPercent()}%`;
   showAthlete('result',recording?.athlete||currentJumper());
   $('style-points').textContent=`${num(s.stylePoints)} pkt`;
@@ -1251,7 +1272,7 @@ function finish() {
   $('feedback').textContent=s.takeoffLead===undefined?'Brak wybicia. Kliknij na końcu progu.':
     (s.takeoffLead<0?`Wybicie ${Math.round(-s.takeoffLead*1000)} ms po krawędzi.`:
       s.takeoffLead>perfectTakeoffWindow?'Wybicie za wcześnie.':`${currentJumper().name} · wybicie w punkt.`)+
-    (s.takeoffPower===.5?' Jeden przycisk myszy · połowa siły.':'');
+    (s.takeoffPower===.5?' Połowa siły. Wciśnij LPM i PPM razem.':'');
   if(s.landing==='Podparcie'||s.landing==='Upadek') {
     const lead=s.landingLead;
     const setup=lead+landingSetupTime(s.landingStyle);
@@ -6375,7 +6396,7 @@ function takeoffPose(actor,base,lipAge) {
   const release=blendPose(base,poses.release,smooth(-.185,-.029,lipAge));
   const sincePress=Math.min(lipAge+.14,actor.tick-(actor.extensionTime??actor.takeoffTime??Infinity));
   const first=actor.firstExtensionPower??actor.timing??0;
-  const strength=first+((actor.timing||0)-first)*smooth(0,.085,actor.tick-(actor.takeoffTime??Infinity));
+  const strength=first+((actor.timing||0)-first)*smooth(0,.085,actor.tick-(actor.secondButtonTime??actor.takeoffTime??Infinity));
   return blendPose(release,poses.extend,key=>{
     const signature=(actor.appearance?.technique?.tuckTorso??0)/8;
     const lag=(extensionDelay[key]||0)*(1+.36*signature);
