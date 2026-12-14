@@ -24,10 +24,12 @@ const takeoffClearance=12;
 const baseExitX=baseRunoutEnd-8.6,exitHalfGap=1.60;
 const exitOpeningBefore=7.8,exitOpeningAfter=3.8;
 const defaultGate=8,gateNumbers=Array.from({length:12},(_,i)=>i+1);
-const startGateX=gate=>initialX-(gate-defaultGate)*.95*hillScale;
+// Gate separation is measured along the track, not along the horizontal axis.
+let gateDx=.52;
+const startGateX=gate=>initialX-(gate-defaultGate)*gateDx;
 let runoutEnd=baseRunoutEnd,initialX=baseStart,hillScale=1,hillHeight=1,hillWidth=1;
 const inrunNames={slope:'Na stoku',tower:'Wieża betonowa'};
-const zakopane={id:'zakopane',name:'Wielka Krokiew',k:125,hs:140,inrun:'slope',windFactor:10.8};
+const zakopane={id:'zakopane',name:'Wielka Krokiew',k:125,hs:140,inrun:'slope',windFactor:10.8,gateFactor:7.56,gateStep:.63};
 const tourHills=[
   {id:'oberstdorf',name:'Oberstdorf',k:120,hs:137,inrun:'tower',windFactor:9.9},
   {id:'garmisch',name:'Garmisch-Partenkirchen',k:125,hs:142,inrun:'tower',windFactor:10.44},
@@ -330,6 +332,43 @@ function windCompensation(hill,wind) {
   const tail=hill.tailwindFactor??head*1.5;
   return tenth(-wind*(wind<0?tail:head));
 }
+// FIS 2026JP3114RL, Zakopane. Other venues use estimates unless measured.
+const gateSpeedCache=new Map();
+function gateProfile(hill) {
+  const scale=venueScale(hill).length;
+  return {step:hill.gateStep??.63*scale,factor:hill.gateFactor??4.2*metreValue(hill.k)};
+}
+function gateCompensation(hill,reference,gate) {
+  if(reference===gate)return 0;
+  const {step,factor}=gateProfile(hill);
+  return tenth((reference-gate)*step*factor);
+}
+function gateSpeedChange(hill,gate) {
+  if(gate===defaultGate)return 0;
+  if(hill.id!==activeHill.id)return (gate-defaultGate)*referenceInrunSpeed(hill)*.0028;
+  if(!gateSpeedCache.has(gate)) {
+    const speed=Math.sqrt(inrunSpeedSquared(inrunProfile(startGateX(gate)),inrunDrive));
+    gateSpeedCache.set(gate,speed-inrunSpeed);
+  }
+  return gateSpeedCache.get(gate);
+}
+// A deterministic simulated jury. Decisions only use completed jumps on
+// the current gate. The original gate stays the reference for the entire round.
+function juryGate(hill,reference,rows) {
+  const gate=rows.at(-1)?.gate??reference;
+  const last=rows.slice(-3);
+  if(last.length<3||last.some(row=>(row.gate??reference)!==gate))return gate;
+  const lower=last.filter(row=>row.distance>=hill.hs).length>=2||
+    last.some(row=>row.distance>hill.hs*1.065);
+  const raise=last.every(row=>!row.fall&&row.distance<hill.k*.91);
+  return clamp(gate+(lower?-1:raise?1:0),Math.max(1,reference-2),Math.min(12,reference+2));
+}
+function roundGate(hill,stage,rows) {
+  const reference=competition.gate??defaultGate;
+  if(stage==='trial'||competition.events[competition.index].team)return {gate:reference,gatePoints:0};
+  const gate=juryGate(hill,reference,rows??(stage===competition.stage?[...competition.jumps.values()]:[]));
+  return {gate,gatePoints:gateCompensation(hill,reference,gate)};
+}
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
@@ -526,7 +565,7 @@ function targetDistance(actor,hill=activeHill) {
   if(target.record!==undefined) return target.record+.5;
   const flightTime=actor.flightLength??(actor.flightStart===undefined?0:actor.tick-actor.flightStart);
   const wind=flightTime>.03&&Number.isFinite(actor.flightWind)?actor.flightWind/flightTime:actor.wind;
-  const windPoints=windCompensation(hill,wind);
+  const windPoints=windCompensation(hill,wind)+(actor.gatePoints??0);
   const needed=target.leader-target.previous-referenceStylePoints-windPoints;
   const estimate=hill.k+(needed-distancePoints(hill,hill.k))/metreValue(hill.k);
   const distance=Math.max(.5,Math.ceil(estimate*2-1e-8)/2);
@@ -722,6 +761,8 @@ function setPhase(state) {
   if(state==='inrun') {
     if(stage&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stage.dataset.metrics='compact';
     recording={frames:[],conditions:{...conditions},athlete:{...currentJumper()}};
+    s.equipment=careerAttempt?.equipment;
+    s.flightTechnique=recording.athlete.technique;
     recordFrame();
   }
 }
@@ -740,10 +781,7 @@ function start(stamp=null) {
     competition=createCompetition(modeChoice,activeHill,trialChoice);
     if(modeChoice==='contest') {
       competition.gate=startGates.contest;
-      if(competition.gate!==defaultGate) {
-        const profile=inrunProfile(startGateX(competition.gate));
-        competition.gateSpeedDelta=Math.sqrt(inrunSpeedSquared(profile,inrunDrive))-inrunSpeed;
-      }
+      competition.gateSpeedDelta=gateSpeedChange(activeHill,competition.gate);
     }
     useHill(competition.events[0].hill,false);
     preloadCompetitionVenue();
@@ -753,8 +791,9 @@ function start(stamp=null) {
       return;
     }
   }
-  const gate=selectedGate();
+  const {gate,gatePoints}=competition?roundGate(activeHill,competition.stage):{gate:selectedGate(),gatePoints:0};
   s.gate=gate;
+  s.gatePoints=gatePoints;
   s.x=startGateX(gate);
   s.y=ramp(s.x);
   enableFlightAudio();
@@ -793,7 +832,8 @@ function start(stamp=null) {
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
   const event=competition?.events[competition.index];
   if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
-  $('start-hill').textContent+=' · Belka '+gate;
+  $('start-hill').textContent+=gatePoints?
+    ` · Jury: belka ${competition.gate??defaultGate} → ${gate} (${gatePoints>0?'+':''}${num(gatePoints)} pkt)`:' · Belka '+gate;
   openMeet();
   $('start-record').textContent=best?`${num(best)} m`:'—';
   updateWind();
@@ -892,6 +932,11 @@ function inrunBalanceHalf(actor,weather=conditions.weather) {
   const fast=smooth(4,27,actor.v);
   return mix(.35,.25,fast)*(weather==='snow'?.73:1)*(careerAttempt?.inrunStability??1);
 }
+// Wax is a friction adjustment, never a bonus added to the recorded result.
+function waxResistance(equipment,weather) {
+  const match=(equipment?.wax??0)*(weather==='snow'?1:-1);
+  return match>0?-.017:match<0?.024:0;
+}
 function updateInrunBalance(dt) {
   const age=s.tick-inrunFocusTime;
   if(age<=0) return 0;
@@ -905,7 +950,7 @@ function updateInrunBalance(dt) {
   s.inrunLean=clamp(s.inrunLean+((1.04*steer+drift)*dt+mouse)*ready-.85*s.inrunLean*dt,-1,1);
   // Loading an edge against the groove adds friction as speed builds.
   const edgeLoad=smooth(inrunBalanceHalf(s),.78,Math.abs(s.inrunLean));
-  const drag=(conditions.trackSnow||0)*.032*ready;
+  const drag=((conditions.trackSnow||0)*.032+waxResistance(s.equipment,conditions.weather))*ready;
   return (drag+(snow?.63:.49)*edgeLoad**.73*smooth(3,14,s.v))/Math.sqrt(hillScale);
 }
 function flightBalance(actor) {
@@ -933,16 +978,22 @@ function skiTrim(age) {
   return mix(18,31,smooth(.21,1.22,age))+3*smooth(1.55,3.4,age);
 }
 function skiPitchTarget(actor,path,age) {
-  const incidence=skiTrim(age)+.76*(actor.pitch-idealFlightPitch);
+  const mount=(actor.equipment?.mount??0)*1.45*smooth(.28,.92,age);
+  const incidence=skiTrim(age)+.76*(actor.pitch-idealFlightPitch)+mount;
   const target=clamp(path+radians(incidence),-.54,.50);
   return mix(actor.takeoffAngle??path,target,smooth(.055,.44,age));
 }
-function skiAerodynamics(incidence,trim) {
+// Projected ski area grows with the V. Over-opening increases drag, especially
+// at high incidence. Flex response and lift are bounded for small and flying hills.
+function skiAerodynamics(incidence,trim,opening=1,flex=1,pressure=1) {
   const offset=clamp(incidence-trim,-22,22);
   const excess=Math.max(0,offset-6);
+  const area=clamp(opening-1,-1,.45);
+  const camber=(flex-1)*clamp(pressure,.25,1.5);
+  const separation=excess*excess*(1+.35*area);
   return {
-    lift:1+.008*offset-.0015*excess*excess,
-    drag:1+.013*offset+.0034*offset*offset
+    lift:1+.008*offset-.0015*separation+.023*area-.045*area*area+.037*camber,
+    drag:1+.013*offset+.0034*offset*offset+.060*area+.072*area*area+.096*camber
   };
 }
 function lateralAcceleration(side,speed,age) {
@@ -1094,12 +1145,15 @@ function simulate(stepSize) {
     const ax=s.vx+s.wind, ay=s.vy;
     const airspeed=Math.hypot(ax,ay,s.vz-s.windSide),path=Math.atan2(ay,ax);
     const target=skiPitchTarget(s,path,age);
-    s.skiPitch=mix(s.skiPitch??target,target,-Math.expm1(-dt/.19));
+    const flex=s.equipment?.flex??1;
+    s.skiPitch=mix(s.skiPitch??target,target,-Math.expm1(-dt/(.19*flex)));
     const trim=(clamp(path+radians(skiTrim(age)),-.54,.50)-path)*180/Math.PI;
     const incidence=(s.skiPitch-path)*180/Math.PI;
-    const skis=skiAerodynamics(incidence,trim);
+    const opening=skiOpening(s,age,fold,s.armFold,s.flightTechnique);
+    const skis=skiAerodynamics(incidence,trim,opening/14.6,flex,(airspeed/28)**2);
     const skiWeight=smooth(.17,.68,age);
-    const lean=(s.pitch-balance.center)/balance.half;
+    const torso=(s.flightTechnique?.flightTorso??0)*.20*skiWeight;
+    const lean=(s.pitch+torso-balance.center)/balance.half;
     // A compact tuck reduces frontal area. Opening against the relative wind
     // produces more lift in descent, until the extra drag dominates.
     const descent=smooth(.32,.50,-path);
@@ -1114,8 +1168,9 @@ function simulate(stepSize) {
     }
     // Keep the HUD stable near the transition between tuck and glide.
     s.lowFlight=s.pitch<idealFlightPitch-(s.lowFlight?.6:1);
-    const postureLift=1+skiWeight*mix(-.059,.024-.058*trimError*trimError,trimWeight);
-    const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError);
+    const suit=(s.equipment?.suit??0)*trimWeight;
+    const postureLift=1+skiWeight*mix(-.059,.024-.058*trimError*trimError,trimWeight)+suit*mix(.004,.016,descent);
+    const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError)+suit*.058;
     const preparing=landingPreparation(s);
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
@@ -1166,7 +1221,7 @@ function simulate(stepSize) {
       s.touchdownYaw=s.yaw;
       s.touchdownSpeed=s.v;
       if(Number.isFinite(s.windTarget?.leader)) s.audiencePoints=totalJumpPoints(s.distancePoints,
-        judgeJump(s).points,windCompensation(activeHill,(s.flightWind||0)/Math.max(.01,age)));
+        judgeJump(s).points,windCompensation(activeHill,(s.flightWind||0)/Math.max(.01,age)),s.gatePoints);
       s.touchdownVZ=s.vz;
       if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
@@ -1214,7 +1269,8 @@ function jumpScoreDescription(actor,official) {
   const distance=`Dystans ${num(actor.distancePoints)} pkt`;
   const style=`styl ${num(actor.stylePoints)} pkt`;
   const wind=official?`wiatr ${actor.windPoints>0?'+':''}${num(actor.windPoints)} pkt`:'trening bez kompensacji';
-  return [distance,style,wind].join(' · ');
+  const gate=official&&actor.gatePoints?`belka ${actor.gate} (${actor.gatePoints>0?'+':''}${num(actor.gatePoints)} pkt)`:'';
+  return [distance,style,wind,gate].filter(Boolean).join(' · ');
 }
 function isHillRecord(actor) {
   return !onlineJump&&!careerAttempt&&actor.landing!=='Upadek'&&actor.distance>best;
@@ -1306,7 +1362,8 @@ function finish() {
   s.stylePoints=points;
   const official=onlineJump?onlineJump.round>0:competition&&competition.stage!=='trial';
   s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
-  s.points=totalJumpPoints(s.distancePoints,points,s.windPoints);
+  if(!official||onlineJump)s.gatePoints=0;
+  s.points=totalJumpPoints(s.distancePoints,points,s.windPoints,s.gatePoints);
   const isBest=isHillRecord(s);
   if(isBest) {
     best=s.distance;
@@ -1662,7 +1719,7 @@ function competitionRandom(bib,stage) {
     return seed/4294967296;
   };
 }
-function simulatedJump(athlete,stage,hill,playerForm=null) {
+function simulatedJump(athlete,stage,hill,playerForm=null,previous) {
   const random=competitionRandom(athlete.bib,stage),form=competitionRandom(athlete.bib,'ability')();
   const cup=competition.mode==='cup',level=cup||careerAttempt||competition.careerDifficulty?cupDifficulties[competition.difficulty]:cupDifficulties.medium;
   const hardReach=competition.hardCareerReach;
@@ -1685,15 +1742,23 @@ function simulatedJump(athlete,stage,hill,playerForm=null) {
     styleBase=playerForm?47:50;
   }
   const sequence=competition.order?.findIndex(j=>j.bib===athlete.bib);
-  const snow=meetWeather(stage,sequence>=0?sequence:competition.jumps.size).trackSnow;
-  const gateSpeedDelta=(competition.gateSpeedDelta??0)-snow*.14;
-  const gateDistance=gateSpeedDelta*.8*hill.hs/referenceInrunSpeed(hill);
-  const distance=Math.round(2*(hill.k+hillMargin*reach+gateDistance
+  const weather=meetWeather(stage,sequence>=0?sequence:competition.jumps.size);
+  const snow=weather.trackSnow;
+  const equipment=playerForm?.equipment;
+  const serviceSpeed=-waxResistance(equipment,weather.weather)*3;
+  const {gate,gatePoints}=roundGate(hill,stage,previous);
+  const gateSpeedDelta=gateSpeedChange(hill,gate)-snow*.14+serviceSpeed;
+  // HS140: roughly 1.35 m farther per 0.073 m/s at the lip in the
+  // controlled flight trial. Gate points are a separate competition rule.
+  const gateDistance=gateSpeedDelta*3.25*hill.hs/referenceInrunSpeed(hill);
+  const equipmentMetres=equipment?(equipment.suit+equipment.mount*1.5+
+    (equipment.flex-1)*6)*hill.hs/140:0;
+  const distance=Math.round(2*(hill.k+hillMargin*reach+gateDistance+equipmentMetres
     +(random()+random()-1)*spread*(playerForm?.stability??1)-windPoints/metre))/2;
   const fall=random()<(playerForm?.fall??fallChance);
   const style=Math.round(Math.min(60,fall?27+random()*8:styleBase+8*ability+random()*4+(playerForm?.style??0))*2)/2;
   const takeoffSpeed=referenceInrunSpeed(hill)+gateSpeedDelta+(competitionRandom(athlete.bib,'speed')()-.5)*.36;
-  return {...athlete,distance,fall,wind,windPoints,takeoffSpeed,stylePoints:style,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints)};
+  return {...athlete,distance,fall,wind,windPoints,gate,gatePoints,takeoffSpeed,stylePoints:style,points:totalJumpPoints(distancePoints(hill,distance),style,windPoints,gatePoints)};
 }
 function rankScores(rows,offset=0) {
   return [...rows].sort((a,b)=>b.points-a.points||(b.startNumber??b.bib)-(a.startNumber??a.bib)).map((row,i,sorted)=>({
@@ -1709,10 +1774,19 @@ function roundResults(entries,stage) {
     return rankScores(entries.map(row=>competition.jumps.get(row.bib)).filter(Boolean));
   }
   const hill=competition.events[competition.index].hill;
-  return rankScores(entries.flatMap(entry=>{
-    const jump=stage===competition.stage&&competition.jumps.get(entry.bib);
-    return jump?[jump]:entry.human?[]:[simulatedJump(entry,stage,hill)];
-  }));
+  const done=stage===competition.stage?competition.jumps:new Map();
+  const previous=[...done.values()];
+  const rows=[];
+  for(const entry of entries) {
+    const jump=done.get(entry.bib);
+    if(jump)rows.push(jump);
+    else if(!entry.human) {
+      const row=simulatedJump(entry,stage,hill,null,previous);
+      rows.push(row);
+      previous.push(row);
+    }
+  }
+  return rankScores(rows);
 }
 function cutForFinal(rows,event) {
   if(!event.ko) {
@@ -1732,7 +1806,7 @@ function cutForFinal(rows,event) {
   return includeLongFalls([...winners,...lucky],rows,event.hill);
 }
 function includeLongFalls(advanced,rows,hill) {
-  const corrected=row=>row.distance+row.windPoints/metreValue(hill.k);
+  const corrected=row=>row.distance+(row.windPoints+(row.gatePoints??0))/metreValue(hill.k);
   const maximum=Math.max(0,...rows.map(corrected));
   const allowed=new Set(advanced.map(row=>row.bib));
   return [...advanced,...rows.filter(row=>!allowed.has(row.bib)&&row.fall&&corrected(row)>=maximum*.95)];
@@ -1768,7 +1842,7 @@ function resolveCompetitionJump(actor) {
   if(teamEvent.team) return settleCareerTeam(teamEvent,actor);
   const {stage}=competition;
   const {active,queue,jumps}=competition,bib=active.bib;
-  jumps.set(bib,{...active,distance:actor.distance,fall:actor.landing==='Upadek',windPoints:actor.windPoints,
+  jumps.set(bib,{...active,gate:actor.gate??selectedGate(),gatePoints:actor.gatePoints??0,distance:actor.distance,fall:actor.landing==='Upadek',windPoints:actor.windPoints,
     points:actor.points,stylePoints:actor.stylePoints,takeoffSpeed:actor.takeoffSpeed});
   if(usesLiveResults()&&stage!=='trial') {
     if(jumps.size===competition.order.length) return settleCompetitionRound();
@@ -2262,6 +2336,7 @@ function showCompetitionTable() {
       <th id="table-speed" scope="col" aria-label="Prędkość na progu w kilometrach na godzinę"><span class="round-long">Prędkość</span><span class="round-short">Pręd.</span><small>km/h</small></th>
       <th id="table-notes" scope="col" aria-label="Punkty za noty sędziowskie">Noty<small>pkt</small></th>
       <th id="table-wind" scope="col" aria-label="Punkty za wiatr">Wiatr<small>pkt</small></th>
+      <th id="table-gate" scope="col" aria-label="Punkty za belkę">Belka<small>pkt</small></th>
       <th scope="col" aria-label="Punkty łącznie"><span class="round-long">Punkty</span><span class="round-short">Pkt</span></th></tr></thead><tbody id="competition-rows"></tbody></table></div>
     ${complete?`<div class="round-results-actions">${competition.next==='end'?'':'<button id="round-menu">Menu główne</button>'}
       ${canReplay?'<button id="round-replay">Powtórka</button>':''}
@@ -2273,6 +2348,8 @@ function showCompetitionTable() {
     $('competition-table-title').textContent=general?`Klasyfikacja generalna · ${competition.history.length}/${competition.events.length} konkursów`:
       `${activeHill.name}${complete?' · '+modeNames[competition.mode]+' · '+rows.length+' zawodników':' · '+title}`;
     $('competition-rows').textContent='';
+    const showGate=!general&&rows.some(row=>(row.jumps||[row]).some(jump=>jump.gatePoints));
+    $('table-gate').hidden=!showGate;
     for(const id of ['table-distance','table-speed','table-notes','table-wind']) $(id).hidden=general;
     for(const row of rows) {
       const tr=document.createElement('tr');
@@ -2282,6 +2359,8 @@ function showCompetitionTable() {
         jumps.map(jump=>Number.isFinite(jump.takeoffSpeed)?num(jump.takeoffSpeed*3.6):'—').join(' / '),
         jumps.map(jump=>Number.isFinite(jump.stylePoints)?num(jump.stylePoints):'—').join(' / '),
         jumps.map(jump=>`${jump.windPoints>0?'+':''}${num(jump.windPoints)}`).join(' / ')];
+      if(showGate)details.push(jumps.map(jump=>jump.gatePoints?
+        `${jump.gatePoints>0?'+':''}${num(jump.gatePoints)}`:'—').join(' / '));
       const hasCut=stage==='second'||(stage==='first'&&event.rounds!==4);
       const advanced=stage==='qual'?event.entry:hasCut?event.finalists:null;
       const status=!general&&!event.result&&advanced&&row.human?
@@ -2408,13 +2487,14 @@ function continueOrderedRound(stamp=null) {
   const {takeoffSpeed}=row;
   const horizontalSpeed=takeoffSpeed*Math.cos(angle);
   const flight=clamp(end/horizontalSpeed,1,9.3);
-  const gate=selectedGate(),startX=startGateX(gate);
+  const gate=row.gate??selectedGate(),startX=startGateX(gate);
   const approach=1.64*(-startX)/horizontalSpeed;
   cpuShow={row,index,time:0,end,approach,flight,takeoffSpeed,angle,startX,gate,duration:approach+flight+2.35,
     windTarget:leadTargetReference(row.bib),appearance:competitionAppearance(row)};
   cpuShow.drift=rivalWind(row,approach,flight,end);
   setMeetWeather();openMeet();
-  $('cpu-name').textContent=`${eventRoundName()} · Nr ${row.startNumber} · ${row.name} · ${row.country}`;
+  $('cpu-name').textContent=`${eventRoundName()} · Nr ${row.startNumber} · ${row.name} · ${row.country}`+
+    (row.gatePoints?` · Belka ${gate} (${row.gatePoints>0?'+':''}${num(row.gatePoints)} pkt)`:'');
   $('cpu-score').textContent=`${index+1} / ${competition.order.length}`;
   $('cpu-tv').hidden=!!reducedArcMotion?.matches;
   $('cpu-tv').setAttribute('aria-pressed',String(broadcastCPU));
@@ -2481,7 +2561,7 @@ function rivalWind(row,approach,flight,end) {
 }
 function cpuActor(time=cpuShow.time) {
   const {row,end,approach,flight,appearance,takeoffSpeed,angle,startX,gate}=cpuShow;
-  const launchSpeed=end/flight,base={gate,tick:time,...cpuShow.drift(time),pitch:idealFlightPitch,
+  const launchSpeed=end/flight,base={gate,gatePoints:row.gatePoints,tick:time,...cpuShow.drift(time),pitch:idealFlightPitch,
     appearance,landingTime:null,windTarget:cpuShow.windTarget,
     timing:1,takeoffTime:approach-.02,takeoffAngle:angle,lipTime:approach,flightStart:approach};
   if(time<approach) {
@@ -6194,6 +6274,8 @@ function prepareHill(hill) {
   hillHeight=scale.height;
   hillWidth=scale.width;
   initialX=baseStart*hillScale;
+  gateDx=gateProfile(hill).step/Math.hypot(1,slope(ramp,initialX));
+  gateSpeedCache.clear();
   inrunSpeed=referenceInrunSpeed(hill);
   inrunDrive=calibrateInrun(inrunSpeed);
   runoutEnd=baseRunoutEnd*hillScale;
@@ -6646,19 +6728,20 @@ function skiSponsorDecal(sections,transform,draw,{mark,color}) {
   }
 }
 function skiDeflection(actor) {
+  const flex=actor.equipment?.flex??1;
   if(actor.state==='inrun'||actor.state==='flight') {
     const releaseAt=actor.lipTime??actor.tick+secondsToLip(actor);
     const lipAge=actor.tick-releaseAt;
     const pressAge=Math.min(actor.tick,releaseAt)-(actor.extensionTime??Infinity);
     const effort=(actor.firstExtensionPower||0)*smooth(0,.032,pressAge);
-    const load=(.036+.039*effort)*smooth(-.19,0,lipAge);
+    const load=flex*(.036+.039*effort)*smooth(-.19,0,lipAge);
     if(actor.state==='inrun'||lipAge<=0) return [load,load*.54];
     // Free vibration decays after release. The tail leaves the table after the binding.
     const tailDelay=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
     const rebound=time=>Math.exp(-9*time)*(Math.cos(34*time)+9/34*Math.sin(34*time));
     const settled=1-smooth(.28,.50,lipAge);
     // Air pressure keeps a small bend after the release vibration has settled.
-    const airLoad=smooth(.08,.38,lipAge)*clamp((actor.v??actor.takeoffSpeed??0)/26,0,1.3)**2;
+    const airLoad=flex*smooth(.08,.38,lipAge)*clamp((actor.v??actor.takeoffSpeed??0)/26,0,1.3)**2;
     const flutter=Math.sin(lipAge*19)*.0035*clamp(Math.abs(actor.windSide??0)*.62,0,1);
     return [load*rebound(lipAge)*settled+airLoad*(.016+flutter),
       load*.54*rebound(Math.max(0,lipAge-tailDelay))*settled+airLoad*(.008-flutter*.55)];
@@ -6668,7 +6751,7 @@ function skiDeflection(actor) {
     const shock=landingShock(actor);
     const pulse=t=>smooth(0,.055,t)*Math.exp(-10*Math.max(0,t-.055));
     // The tips flex first, followed by a smaller rebound as the knees absorb the load.
-    const compression=(.008+.038*shock)*(pulse(age)+.26*pulse(age-.14));
+    const compression=flex*(.008+.038*shock)*(pulse(age)+.26*pulse(age-.14));
     return [compression,compression*.59];
   }
   return [0,0];
@@ -6716,6 +6799,13 @@ function preparedLandingPose(actor) {
   const stride=.11*smooth(0,.17,time)+.165*smooth(.095,.315,time);
   return {...poses.approach,stride};
 }
+// The same half-angle drives the rendered skis and the aerodynamic model.
+function skiOpening(actor,age,fold,arms,technique) {
+  const tailClear=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
+  const opening=age-tailClear-.105*(1-(actor.timing??0))*.72;
+  return 7.5*smooth(0,.42,opening)+7.1*mix(fold,arms,.65)*smooth(.19,.72,opening)
+    +(technique?.flightV??0)*.5*smooth(.19,.85,opening);
+}
 function airPose(actor,technique) {
   const age=Math.max(0,actor.tick-actor.flightStart);
   const gust=actor.gust??0;
@@ -6732,14 +6822,12 @@ function airPose(actor,technique) {
   // The bindings leave the table first. Keep the tips together until the tails clear.
   const tailClear=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
   const opening=age-tailClear-delay*.72;
-  const initialV=7.5*smooth(0,.42,opening);
-  const steadyV=7.1*mix(fold,arms,.65)*smooth(.19,.72,opening);
   const styleWeight=smooth(.19,.85,opening);
   const armsWidth=(technique?.flightArms??0)*.01*styleWeight;
   adjustTorso(air,(technique?.flightTorso??0)*styleWeight);
   air.elbow[2]+=armsWidth*.8;
   air.hand[2]+=armsWidth;
-  air.spread=radians(initialV+steadyV+(technique?.flightV??0)*.5*styleWeight);
+  air.spread=radians(skiOpening(actor,age,fold,arms,technique));
   const approach=1-smooth(.015,.70,actor.landCountdown??Infinity);
   const prepare=mix(landingPreparation(actor),1,approach);
   const slopeAngle=Math.atan(slope(terrain,actor.x));

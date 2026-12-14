@@ -22,6 +22,15 @@ const context = vm.createContext({document,window:{addEventListener:(name,callba
   removeEventListener:name=>delete events[name]},localStorage:{getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)},
   requestAnimationFrame(){},HTMLButtonElement:class {},devicePixelRatio:1,performance,setTimeout,clearTimeout,console});
 vm.runInContext(script,context);
+assert(vm.runInContext(`
+  waxResistance({wax:1},'snow')<0 && waxResistance({wax:1},'clear')>0 &&
+  waxResistance({wax:-1},'snow')>0 && waxResistance({wax:-1},'clear')<0 &&
+  waxResistance(undefined,'snow')===0 &&
+  skiPitchTarget({pitch:8,equipment:{mount:1}},-.3,2)>skiPitchTarget({pitch:8},-.3,2) &&
+  skiAerodynamics(31,31,1,1.15).lift>skiAerodynamics(31,31).lift &&
+  skiAerodynamics(31,31,1.25).drag>skiAerodynamics(31,31).drag &&
+  skiAerodynamics(52,31).lift<skiAerodynamics(33,31).lift
+`,context));
 const scenarios=vm.runInContext(`
 function steerFlight() {
   if(s.state!=='flight') return;

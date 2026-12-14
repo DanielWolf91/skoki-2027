@@ -96,7 +96,17 @@ chooseGate(12);
 click('start');
 assert(run('competition.gate===12&&competition.gateSpeedDelta>0&&(!cpuShow||cpuActor().x===startGateX(12))'));
 finishCpu();
-assert(run('s.gate===12&&s.x===startGateX(12)'));
+assert(run('s.gate===juryGate(activeHill,12,[...competition.jumps.values()])&&s.x===startGateX(s.gate)&&s.gatePoints===gateCompensation(activeHill,12,s.gate)'));
+assert(run(`(() => {
+  const jump=(distance,gate=8)=>({distance,gate});
+  const far=[jump(140),jump(141),jump(129)];
+  const short=[jump(100),jump(105),jump(106)];
+  return juryGate(zakopane,8,far)===7&&juryGate(zakopane,8,short)===9&&
+    juryGate(zakopane,8,[...far,jump(141,7)])===7&&juryGate(zakopane,8,[])===8&&
+    gateCompensation(zakopane,8,7)===4.8&&gateCompensation(zakopane,8,6)===9.5&&
+    gateCompensation(zakopane,8,9)===-4.8&&gateCompensation(zakopane,12,12)===0&&
+    Math.abs(Math.hypot(startGateX(7)-initialX,ramp(startGateX(7))-ramp(initialX))-.63)<.005;
+})()`));
 assert.deepEqual(JSON.parse(storage.get('podmuch-start-gates')),{training:12,contest:12});
 run('returnToMenu()');
 chooseGate(8);

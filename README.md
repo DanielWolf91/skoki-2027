@@ -63,6 +63,14 @@ Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmu
 - Podczas turnieju, Pucharu Świata i wizyt w centrum kariery gra może przygotować teren i przeskalować geometrię kolejnej skoczni w tle. Wymaga to Worker, requestIdleCallback i miejsca na drugą skocznię w pamięci podręcznej.
 - Pełny renderer oblicza ruch śniegu na GPU. Dźwięki skoczka, trybun i nagłośnienia zmieniają położenie względem kamery. Szum lotu reaguje na prędkość względem powietrza i otwarcie sylwetki. W stereo słychać stronę, z której wieje. Domyślna kamera odsłania więcej zeskoku przy lądowaniu. Przy włączonym ograniczeniu ruchu pomija dodatkową pracę kamery. Po odpięciu nart gra dobiera warianty kroku na podstawie pozy, prędkości, skrętu i wysokości kolejnego stopnia.
 
+## Belka i ustawienia sprzętu
+
+- W konkursach indywidualnych offline jury może zmienić belkę o jeden stopień po trzech skokach z tej samej belki. Obniża ją, gdy co najmniej dwóch zawodników osiągnie HS lub jeden przekroczy 106,5% HS. Podnosi, gdy wszyscy trzej uzyskają poniżej 91% punktu K bez upadku. Limit to dwa stopnie od belki bazowej. To reguły symulacji w grze. Pomijanie podglądu rywali nie zmienia decyzji.
+- Punkty za belkę liczymy od belki bazowej serii, z zaokrągleniem do 0,1 pkt dopiero po przemnożeniu różnicy długości najazdu przez współczynnik skoczni. Na Wielkiej Krokwi odstęp 0,63 m i współczynnik 7,56 pkt/m dają +4,8 pkt za jedną belkę niżej i +9,5 pkt za dwie. Dane pochodzą z [protokołu FIS z Zakopanego z 11 stycznia 2026](https://www.fis-ski.com/DB/v2/download/competition-attachment/c353d5ea-64da-11f1-b635-1866da7ef77e.pdf). Dla pozostałych skoczni stosujemy przybliżenia zależne od HS i wartości punktowej metra. W grze pozostaje numeracja 1–12.
+- Próg 95% HS w [przepisach FIS, art. 422.1](https://assets.fis-ski.com/f/252177/x/c67426c343/icr-ski-jumping-2024_e_clean.pdf#page=63) dotyczy obniżenia belki na wniosek trenera. W grze decyzje podejmuje jury, więc tego progu nie ma. Trening, serie próbne, drużyny i pokoje sieciowe zachowują stałą belkę.
+- **Kariera → Zawodnik → Sprzęt** pozwala dobrać kombinezon, ustawienie wiązań i smar. Ustawienia są bezpłatne i zapisywane z karierą. Stare zapisy otrzymują neutralne ustawienia. Wybierz aktywny model i „Porównaj A/B”, żeby zestawić zmienione ustawienia z bazowymi w tych samych warunkach. Na czas rozpoczętej próby i pomiędzy skokami A i B zmiany są zablokowane.
+- Dopasowanie smaru do opadów wpływa na prędkość najazdu. Elastyczność modelu nart, ułożenie nart w V, kąt natarcia oraz sylwetka i kombinezon wpływają na opór i siłę nośną. To parametry modelu gry, bez pomiarów sprzętu konkretnych producentów.
+
 ## Transmisja i diagnostyka
 
 - W pełnej lokalnej powtórce **Zapisz film** przygotowuje WebM bez dźwięku (30 kl./s, VP9 lub VP8) według wybranej kamery i tempa. Przycisk pojawia się po potwierdzeniu dostępności kodera WebCodecs. Po zakodowaniu wybierz **Pobierz WebM**.

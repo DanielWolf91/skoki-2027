@@ -1,5 +1,5 @@
 import {newCareerWorld,careerForm,formModifiers,setPeakTarget,updateForm,careerRival,recordCareerWorld,addCareerNews,currentRivalry,relationshipAction,rotationDecision} from './career-world.mjs';
-import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit,gearFinish,gearAppearance} from './career-workshop.mjs';
+import {gear,slots,tuning,setupOptions,skiFlex,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit,gearFinish,gearAppearance} from './career-workshop.mjs';
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
@@ -240,7 +240,7 @@ export function preparation(s,command,id) {
     book(s,-coaches[id].fee,'Zatrudnienie · '+coaches[id].name);
     return true;
   }
-  if(['buy','equip','tune'].includes(command)) return gearChange(s,command,id);
+  if(['buy','equip','tune','setup'].includes(command)) return gearChange(s,command,id);
   if(command==='sponsor'&&has(sponsors,id)) {
     const offer=sponsors[id];
     return signSponsor(s,id,offer.season?scheduleFor(s).length-s.week:offer.starts);
@@ -302,8 +302,8 @@ export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench
       return true;
     }
     const slot=gear[item].slot;
-    if(kit[slot]===item&&kit.tune==='neutral') return false;
-    s.bench={a:kit,b:kit[slot]===item?{...kit,tune:'neutral'}:{...kit,[slot]:item},item,skills:{...s.skills},
+    if(kit[slot]===item&&kit.tune==='neutral'&&!Object.values(kit.setup??{}).some(Boolean)) return false;
+    s.bench={a:kit,b:kit[slot]===item?{...kit,tune:'neutral',setup:undefined}:{...kit,[slot]:item},item,skills:{...s.skills},
       hill:current(s).hill,runs:[]};
     s.pending={kind,seed,id,item,kit,checkpoint:null,bench:1};
     return true;
@@ -940,6 +940,7 @@ function gearDetails(s,kit,id,between) {
   return `<section class="career-card career-gear-details" id="career-gear-details" aria-labelledby="career-gear-model">
     <span class="career-kicker">Poziom ${item.rank}/10</span><h4 id="career-gear-model">${item.name}</h4>
     ${item.detail?`<p>${item.detail} · <a href="${item.url}" target="_blank" rel="noopener">Katalog producenta</a></p>`:''}
+    ${item.slot==='skis'?`<p>Ugięcie nart · ${number(skiFlex(id)*100,0)}% bazowego pod obciążeniem</p>`:''}
     ${active?'<p class="career-gear-equipped">Założony</p>':''}
     ${owned&&!active?'<p>W wyposażeniu</p>':''}
     <dl class="career-metrics"><div><dt>Stabilizacja</dt><dd>${number((item.control??0)*100)}%</dd></div>
@@ -948,17 +949,18 @@ function gearDetails(s,kit,id,between) {
     <div class="career-actions">
       ${!active&&owned?action('Załóż','equip',id,{primary:true,disabled:pending}):''}
       ${!owned?action('Kup · '+money(price),'buy',id,{primary:true,disabled:pending||!unlocked||s.budget<price}):''}
-      ${!active||kit.tune!=='neutral'?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
+      ${!active||kit.tune!=='neutral'||Object.values(kit.setup??{}).some(Boolean)?action('Porównaj A/B','bench',id,{disabled:pending||between||!unlocked||!s.remaining||!!s.report?.contest}):''}
     </div>
   </section>`;
 }
 function gearView(s,hillName,activeSlot,selectedGear) {
   const kit=loadout(s),bench=s.bench,between=bench?.runs.length===1;
   const pending=!!s.pending;
+  const setupLabel=kit=>Object.entries(setupOptions).map(([key,{options}])=>options[kit.setup?.[key]??0]).join(' · ');
   const compare=bench?card(`<h4>Test A/B · ${hillName(bench.hill)}</h4>
     <p>Ta sama belka, skocznia i sekwencja podmuchów. Dwie próby zajmują jeden blok.</p>
-    <p>A · ${Object.keys(slots).map(slot=>gear[bench.a[slot]].name).join(' / ')} · ${tuning[bench.a.tune].name}</p>
-    <p>B · ${Object.keys(slots).map(slot=>gear[bench.b[slot]].name).join(' / ')} · ${tuning[bench.b.tune].name}</p>
+    <p>A · ${Object.keys(slots).map(slot=>gear[bench.a[slot]].name).join(' / ')} · ${tuning[bench.a.tune].name} · ${setupLabel(bench.a)}</p>
+    <p>B · ${Object.keys(slots).map(slot=>gear[bench.b[slot]].name).join(' / ')} · ${tuning[bench.b.tune].name} · ${setupLabel(bench.b)}</p>
     <ol class="career-list">${bench.runs.map((jump,i)=>`<li>${i===0?'A':'B'} · ${number(jump.distance)} m · wybicie ${number(jump.timing*100,0)}% · błąd lotu ${number(jump.flight,2)} · ${escapeHTML(jump.landing)}</li>`).join('')}</ol>
     ${between?action('Skocz na zestawie B','bench',bench.item,{primary:true,disabled:pending||!!s.report?.contest}):''}`):'';
   const currentId=kit[activeSlot],selected=selectedGear??currentId;
@@ -990,6 +992,9 @@ function gearView(s,hillName,activeSlot,selectedGear) {
     <div class="career-gear-bottom">
       ${card(`<h4>Dopasowanie · ${tuning[kit.tune].name}</h4><div class="career-actions">${Object.entries(tuning).map(([id,tune])=>
         action(tune.name+(tune.cost?' · '+money(tune.cost):''),'tune',id,{disabled:pending||id===kit.tune||s.budget<tune.cost})).join('')}</div>`)}
+      ${Object.entries(setupOptions).map(([key,{name,options,help}])=>card(`<h4>${name} · ${options[kit.setup?.[key]??0]}</h4>
+        <p>${help}</p><div class="career-actions">${options.map((label,n)=>action(label,'setup',key+'-'+n,
+          {disabled:pending||between||n===(kit.setup?.[key]??0),primary:n===(kit.setup?.[key]??0)})).join('')}</div>`)).join('')}
     </div>
     ${compare&&!between?`<div class="career-after">${compare}</div>`:''}
     <p class="career-gear-credit"><a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Skan buta · TAHTO</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
@@ -1250,7 +1255,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     const chapter=chapters[chapterIndex];
     const hill=hillFor(race.hill),training=pending.kind!=='contest'&&!team;
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
-    const {gustScale,impulse}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
+    const {gustScale,impulse,equipment}=simulateKit(pending.kit,pending.bench?careerState.bench.skills:careerState.skills,pending.kind==='test'?70:careerState.readiness);
     const starts=careerState.history.filter(entry=>entry.season===careerState.season);
     const podiums=starts.filter(entry=>entry.place>0&&entry.place<=3).length;
     const sponsor=careerState.contract?sponsors[careerState.contract.id]:null;
@@ -1264,7 +1269,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
       difficulty:careerState.difficulty,chapter:chapterIndex,seed:pending.seed,checkpoint:pending.checkpoint,
       rivalFor:!team?row=>careerRival(careerState,row,hill.hs,chapterIndex,hill.id):null,
       timingTolerance:pending.form?.timingTolerance,inrunStability:pending.form?.inrunStability,
-      gustScale:gustScale*(pending.form?.flightStability??1),impulse
+      gustScale:gustScale*(pending.form?.flightStability??1),impulse,equipment
     };
   }
   function simulateNext(next) {
@@ -1277,7 +1282,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     const timing=recent.length?recent.reduce((sum,entry)=>sum+entry.technique.timing,0)/recent.length:.80;
     const form={ability:.49+(next.readiness-75)*.003+(timing-.80)*.45+(attempt.impulse-1)*1.8+
       (careerForm(next).score-57)*.003,
-      stability:attempt.gustScale,fall:Math.max(.015,.06-next.readiness*.0004-(next.skills.telemark??0)*.003),
+      equipment:attempt.equipment,stability:attempt.gustScale,fall:Math.max(.015,.06-next.readiness*.0004-(next.skills.telemark??0)*.003),
       style:(next.skills.telemark??0)*.35};
     const {jump,result}=simulateContest(attempt,form);
     return finishAttempt(next,id,jump,result);
@@ -1470,6 +1475,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
           body.querySelector('[data-command="slot"][aria-pressed="true"]'))?.focus({preventScroll:true});
         return;
       }
+      if(command==='setup')notice='Zapisano ustawienia sprzętu.';
       if(command==='tune') notice='Ustawiono dopasowanie '+tuning[value].name+'.';
       if(command==='staff') {notice='Powołanie przyjęte. Dodatkowy trening jest dostępny w planie.';page='plan';}
       if(command==='unlock') {

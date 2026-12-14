@@ -5,6 +5,18 @@ import finishes from './career-gear-finishes.json' with {type:'json'};
 
 export const slots={skis:'Narty',boots:'Buty',bindings:'Wiązania'};
 export const starterKit={skis:'club',boots:'clubBoots',bindings:'clubBindings'};
+// Dimensionless setup choices. The numeric effects are gameplay tuning,
+// independent of the graphic suit colour and the purchased equipment.
+export const setupOptions={
+  suit:{name:'Kombinezon',options:['Uniwersalny','Prędkość','Nośność'],
+    help:'Prędkość zmniejsza opór i siłę nośną. Nośność pomaga w opadaniu, ale zwiększa opór.'},
+  mount:{name:'Wiązania',options:['Środek','Płasko','Wyższe dzioby'],
+    help:'Płaskie narty szybciej nabierają prędkości. Wyższe dzioby zwiększają kąt natarcia i opór.'},
+  wax:{name:'Smar',options:['Uniwersalny','Czyste tory','Świeży śnieg'],
+    help:'Dobierz smar do torów. Niedopasowanie kosztuje prędkość na progu.'}
+};
+const validSetup=setup=>setup===undefined||Boolean(setup&&typeof setup==='object'&&!Array.isArray(setup)&&
+  Object.entries(setup).every(([key,n])=>Object.hasOwn(setupOptions,key)&&Number.isInteger(n)&&n>=0&&n<3));
 export const tuning={
   neutral:{name:'Neutralne',control:0,launch:0,cost:0},
   wind:{name:'Stabilność',control:.025,launch:0,cost:45},
@@ -69,15 +81,23 @@ const chapterByRank=[0,0,1,1,2,2,3,3,4,5];
 export const gearChapter=id=>chapterByRank[gear[id].rank-1];
 const has=(obj,key)=>Object.hasOwn(obj,key);
 export function loadout(state) {
-  return {skis:state.equipment,boots:state.fittings.boots,bindings:state.fittings.bindings,tune:state.tune};
+  return {skis:state.equipment,boots:state.fittings.boots,bindings:state.fittings.bindings,tune:state.tune,...(state.setup?{setup:{...state.setup}}:{})};
 }
 export function validKit(kit) {
-  return Boolean(kit&&has(tuning,kit.tune)&&Object.keys(slots).every(slot=>has(gear,kit[slot])&&gear[kit[slot]].slot===slot));
+  return Boolean(kit&&validSetup(kit.setup)&&has(tuning,kit.tune)&&Object.keys(slots).every(slot=>has(gear,kit[slot])&&gear[kit[slot]].slot===slot));
 }
 export const inInventory=(s,id)=>has(gear,id)&&s.owned.includes(id);
 export const gearUnlocked=(s,id)=>has(gear,id)&&(inInventory(s,id)||s.chapter>=gearChapter(id));
 export const purchasedPrice=(s,id)=>Math.round(gear[id].price*(1-.02*(s.skills.serwis??0)));
 export function gearChange(s,command,id) {
+  if(command==='setup') {
+    if(typeof id!=='string'||!/^(suit|mount|wax)-[012]$/.test(id))return false;
+    const [key,value]=id.split('-');
+    const n=Number(value);
+    if(s.pending||s.bench?.runs.length===1||!has(setupOptions,key)||!validSetup({[key]:n})||(s.setup?.[key]??0)===n)return false;
+    s.setup={...s.setup,[key]:n};
+    return true;
+  }
   if(command==='tune') {
     if(!has(tuning,id)||s.tune===id||s.budget<tuning[id].cost) return false;
     s.tune=id;
@@ -109,10 +129,16 @@ export function removeLegacyLoans(s) {
   }
   delete s.loans;
 }
+export function skiFlex(id) {
+  const ski=gear[id];
+  return Math.min(1.16,Math.max(.84,1+(ski.control??0)*1.1-(ski.launch??0)*3));
+}
 export function simulateKit(kit,skills={},readiness=70) {
   const components=[gear[kit.skis],gear[kit.boots],gear[kit.bindings],tuning[kit.tune]];
   const control=components.reduce((total,item)=>total+(item.control??0),0);
   const launch=components.reduce((total,item)=>total+(item.launch??0),0);
-  return {gustScale:Math.max(.77,1-control-((skills.pozycja??0)*.01)-(readiness-70)*.0016),
+  const direction=key=>[0,-1,1][kit.setup?.[key]??0];
+  const equipment={flex:skiFlex(kit.skis),suit:direction('suit'),mount:direction('mount'),wax:direction('wax')};
+  return {equipment,gustScale:Math.max(.77,1-control-((skills.pozycja??0)*.01)-(readiness-70)*.0016),
     impulse:1+Math.min(.085,launch+impulseBonus(skills.odbicie??0))};
 }
