@@ -375,6 +375,22 @@ assert(vm.runInContext(`(() => {
       return (x-tx)*w.wind+(tz-z)*w.windSide>0;
     });
 })()`,context),'Płynne strefy i kierunek wstążek zgodny z polem wiatru');
+assert(vm.runInContext(`(() => {
+  const jump={state:'flight',tick:2,flightStart:0,x:60,y:terrain(60)+4,z:0,pitch:9,timing:1,wind:0,
+    windSide:1.55,vz:.15,vx:25,vy:-12,takeoffSpeed:25,landCountdown:2};
+  const opposite={...jump,windSide:-jump.windSide,vz:-jump.vz};
+  const a=airPose(jump),b=airPose(opposite);
+  const front=flightSound(jump,{x:1,z:0}),back=flightSound(jump,{x:-1,z:0});
+  const high=flightSound({...jump,pitch:17},{x:1,z:0});
+  const still=flightSound({...jump,windSide:0},{x:1,z:0});
+  const cam={view:0,angle:0,height:0,zoom:100};
+  const approach={...jump,y:terrain(60)+.2};
+  const eyeHeight=actor=>viewGoal(actor,cam).plannedEye[1]-actor.y;
+  return a.hip[2]<0&&a.hip[2]===-b.hip[2]&&a.armCounter>0&&a.armCounter===-b.armCounter&&
+    airPose({...jump,landCountdown:0}).armCounter===0&&
+    front.pan<0&&front.pan===-back.pan&&front.rush>still.rush&&still.pan===0&&high.tone>front.tone&&
+    eyeHeight(approach)>eyeHeight(jump)&&viewGoal(approach,cam).focal<viewGoal(jump,cam).focal;
+})()`,context),'Kamera przy zeskoku, przeciwwaga ciała i szum od strony wiatru');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();
@@ -823,6 +839,16 @@ assert.equal(vm.runInContext('replay.actor.state',context),'inrun');
 assert(vm.runInContext(`replay.directed && tvRate(s.flightStart)<.5 && tvRate(s.outStart)<.5 &&
   tvRate(.2)===1 && [0,1.58,s.flightStart,(s.flightStart+s.outStart)/2,s.outStart,s.outStart+2]
     .map(tvShot).join('/')==='Trener/Najazd/Próg/Profil/Lądowanie/Wybieg'`,context));
+assert(vm.runInContext(`(() => {
+  const clean={flightStart:6,outStart:11,landing:'Telemark',takeoffLead:.012,timing:1};
+  const loss=replayHighlight(clean,8,2);
+  const late=replayHighlight({...clean,landing:'Podparcie',landingReason:'late'},8,3);
+  const early=replayHighlight({...clean,takeoffLead:.12,takeoffTime:5.88},8,3);
+  const detail=replay.focus;
+  return early.shot==='Próg'&&early.at===5.88&&loss.shot==='Profil'&&loss.at===8&&
+    late.label==='Spóźniony telemark'&&late.at===11&&detail.shot==='Lądowanie'&&
+    tvFocusWeight(detail.at)===1&&tvRate(detail.at)<.25&&tvFocusWeight(detail.at-.6)===0;
+})()`,context),'Zbliżenie TV wybiera fazę na podstawie przebiegu danego skoku');
 el('tv-cut').events.click();
 assert(!vm.runInContext('replay.directed',context));
 el('tv-cut').events.click();

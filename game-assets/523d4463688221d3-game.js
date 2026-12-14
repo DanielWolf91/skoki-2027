@@ -2779,12 +2779,20 @@ function directedShot(t,lip,out,end) {
 }
 function tvShot(time) {
   if(!replay?.directed) return '';
+  if(replay.focus?.shot==='Lądowanie'&&time>=replay.focus.at-.40&&time<s.outStart)return 'Lądowanie';
   return directedShot(time,s.flightStart,s.outStart,replay.duration);
+}
+// Source time drives the shot, zoom and playback speed, including after a seek.
+function tvFocusWeight(time) {
+  const focus=replay?.focus;
+  if(!replay?.directed||!focus||tvShot(time)!==focus.shot)return 0;
+  return 1-smooth(.065,.39,Math.abs(time-focus.at));
 }
 function tvRate(time) {
   const lip=time-s.flightStart,land=time-s.outStart;
-  return 1-.62*Math.max(smooth(-.44,-.16,lip)*(1-smooth(.22,.53,lip)),
+  const standard=1-.62*Math.max(smooth(-.44,-.16,lip)*(1-smooth(.22,.53,lip)),
     smooth(-.51,-.24,land)*(1-smooth(.32,.89,land)));
+  return Math.min(standard,1-.76*tvFocusWeight(time));
 }
 function updateReplay() {
   const shot=tvShot(replay.time);
@@ -2820,8 +2828,10 @@ function updateReplay() {
     `Wybicie ${timingPercent()}% · ${s.takeoffLead<0?`${Math.round(-s.takeoffLead*1000)} ms po krawędzi`:
       early?`${early} ms za wcześnie`:'trafiony próg'}`):'';
   const landingScore=replay.time>=s.outStart&&s.landingLead!==null&&s.landingLead!==undefined?
-    `${Math.max(0,Math.round(s.landingLead*1000))} ms do kontaktu`:'';
-  $('replay-phase').textContent=[phase,landingScore,score].filter(Boolean).join(' · ');
+    `${Math.max(0,Math.round(s.landingLead*1000))} ms przed kontaktem`:'';
+  const detail=tvFocusWeight(replay.time)>.18?replay.focus.label:'';
+  $('replay-phase').textContent=detail?[phase,detail,landingScore].filter(Boolean).join(' · '):
+    [phase,landingScore,score].filter(Boolean).join(' · ');
   showSpeed(replay.actor);
 }
 // One video track in WebM. Cluster positions are relative to the Segment payload.
@@ -3263,14 +3273,39 @@ function toggleReplay() {
   replay.playing=!replay.playing;
   updateReplay();
 }
+function replayHighlight(jump,worstAt,worstError) {
+  const lip=jump.flightStart,contact=jump.outStart;
+  const landing={shot:'Lądowanie',at:contact+.07,label:jump.landing==='Telemark'?'Wykrok i amortyzacja':'Amortyzacja'};
+  if(jump.landing==='Podparcie'||jump.landing==='Upadek') {
+    // When the preparation started too early, show the actual opening of the stride.
+    const early=jump.landingReason==='early'&&Number.isFinite(jump.landingTime);
+    if(early&&jump.landingTime<contact-.97&&jump.landingTime>lip+.68)
+      return {shot:'Profil',at:jump.landingTime+.12,label:jumpHint(jump)};
+    return {...landing,at:early?Math.max(contact-.85,jump.landingTime+.12):contact,
+      label:jump.landingReason?jumpHint(jump):'Kontakt ze śniegiem'};
+  }
+  if(jump.takeoffPower===.5||jump.takeoffLead<0||jump.takeoffLead>perfectTakeoffWindow||jump.timing===0) {
+    return {shot:'Próg',at:clamp(jump.takeoffTime??lip,lip-.30,lip+.14),
+      label:jump.takeoffPower===.5?'Odbicie z jednej nogi':jump.takeoffLead<0?'Spóźnione odbicie':
+        jump.takeoffLead>perfectTakeoffWindow?'Za wczesne odbicie':'Brak wybicia'};
+  }
+  if(worstAt!=null&&worstError>=1.5)return {shot:'Profil',at:worstAt,label:'Utrata balansu'};
+  return landing;
+}
 function updateReplayMarkers() {
-  let worst=null,worstError=0;
+  let worst=null,worstError=0,flightAt=null,flightError=0;
   if(!replay.clips) for(const frame of recording.frames) {
-    if(frame.state!=='flight'||frame.tick<s.flightStart+.45||frame.tick>s.outStart-.28) continue;
+    // Skip automatic extension and the deliberate landing movement.
+    if(frame.state!=='flight'||frame.tick<s.flightStart+.94||frame.tick>s.outStart-.40||frame.landingTime!=null)continue;
     const {center,half}=flightBalance(frame);
     const error=Math.max(0,Math.abs(frame.pitch-center)-half);
     if(error>worstError) {worst=frame.tick;worstError=error;}
+    // The automatic close-up needs enough room before the landing cut.
+    if(frame.tick<s.outStart-.91&&error>flightError) {
+      flightAt=frame.tick;flightError=error;
+    }
   }
+  replay.focus=replay.tvAvailable?replayHighlight(s,flightAt,flightError):null;
   replay.errorAt=worst;
   $('replay-error').hidden=worst===null;
   $('replay-error').title=worst===null?'':`Największe odchylenie poza strefą lotu: ${num(worstError)}°`;
@@ -3566,6 +3601,15 @@ function enableFlightAudio() {
       gain.gain.value=0;
       noise.connect(filter);filter.connect(gain);gain.connect(arena?.athlete??context.destination);
       noise.start();
+      // Leave the main airflow attached to the athlete. A separate narrow
+      // band reaches the listener from the upwind side of the current view.
+      const rush=context.createBiquadFilter(),rushGain=context.createGain();
+      const pan=context.createStereoPanner?.();
+      rush.type='bandpass';rush.Q.value=.72;
+      rushGain.gain.value=0;
+      noise.connect(rush);rush.connect(rushGain);
+      if(pan) {rushGain.connect(pan);pan.connect(context.destination);}
+      else rushGain.connect(arena?.athlete??context.destination);
       const murmur=context.createBiquadFilter(),crowd=context.createGain();
       murmur.type='bandpass';murmur.frequency.value=370;murmur.Q.value=.57;
       crowd.gain.value=0;
@@ -3594,8 +3638,8 @@ function enableFlightAudio() {
       applause.gain.value=0;
       claps.connect(clapFilter);clapFilter.connect(applause);applause.connect(arena?.stands??context.destination);
       claps.start();
-      flightAudio={context,arena,filter,gain,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
-        crowdLevel:0,clapLevel:0,active:false,turbulence:0};
+      flightAudio={context,arena,filter,gain,rush,rushGain,pan,crowd,applause,skiFilter,skiGain,skiLevel:0,skiPitch:790,
+        crowdLevel:0,clapLevel:0,active:false,sound:null};
       if(window.SkokiBoot) {
         flightAudio.recordBuffer=window.SkokiBoot.soundtrack()
           .then(data=>data?context.decodeAudioData(data.slice(0)):null).catch(()=>null);
@@ -3628,6 +3672,21 @@ function stadiumHorn(audio) {
     source.start(t);source.stop(t+.75);
   }
 }
+function flightSound(actor,view=windView) {
+  const balance=flightBalance(actor);
+  const turbulence=smooth(balance.half,16,Math.abs(actor.pitch-balance.center));
+  const open=smooth(4,17,actor.pitch);
+  const wind=actor.wind||0,side=actor.windSide||0;
+  const speed=smooth(16,35,Math.hypot((actor.vx||0)+wind,actor.vy||0,(actor.vz||0)-side));
+  const across=(wind*view.z+side*view.x)/Math.max(.1,Math.hypot(view.x,view.z));
+  const gust=smooth(.05,1,Math.abs(actor.gust??0));
+  return {
+    pan:Math.round(-82*clamp(across/2,-1,1))/100,
+    level:Math.round(1000*(.043+.016*speed+.013*open+.023*turbulence))/1000,
+    tone:25*Math.round((480+320*speed+380*open+510*turbulence)/25),
+    rush:Math.round(1000*(.026*smooth(.08,1.8,Math.abs(across))+.019*gust)*(.68+.32*speed))/1000
+  };
+}
 function updateFlightAudio(actor,playing) {
   if(!flightAudio) return;
   const {context,filter,gain,crowd,applause,skiFilter,skiGain}=flightAudio;
@@ -3638,7 +3697,8 @@ function updateFlightAudio(actor,playing) {
     flightAudio.horn=true;
     stadiumHorn(flightAudio);
   }
-  const crowdLevel=Math.round(response*100)/100;
+  const surge=response&&actor.state==='flight'?.29*smooth(activeHill.k*.89,activeHill.hs,distanceAtX(actor.x)):0;
+  const crowdLevel=Math.round((response+surge)*100)/100;
   const clapLevel=actor.outStart!==undefined||actor.ceremony?Math.max(0,crowdLevel-.22):0;
   if(crowdLevel!==flightAudio.crowdLevel||clapLevel!==flightAudio.clapLevel) {
     crowd.gain.setTargetAtTime(crowdLevel*.29,context.currentTime,.12);
@@ -3669,12 +3729,17 @@ function updateFlightAudio(actor,playing) {
   }
   const active=controls.sound&&playing&&actor.state==='flight'&&actor.tick-actor.flightStart>=takeoffExtensionTime;
   if(!active&&!flightAudio.active) return;
-  const balance=active?flightBalance(actor):null;
-  const turbulence=active?smooth(balance.half,16,Math.abs(actor.pitch-balance.center)):0;
-  if(active===flightAudio.active&&turbulence===flightAudio.turbulence) return;
-  filter.frequency.setTargetAtTime(mix(580,1400,turbulence),context.currentTime,.075);
-  gain.gain.setTargetAtTime(active?mix(.060,.097,turbulence):0,context.currentTime,.10);
-  flightAudio.active=active;flightAudio.turbulence=turbulence;
+  const sound=active?flightSound(actor):{pan:0,level:0,tone:750,rush:0};
+  const old=flightAudio.sound;
+  const now=context.currentTime;
+  if(old?.tone!==sound.tone) {
+    filter.frequency.setTargetAtTime(sound.tone,now,.075);
+    flightAudio.rush.frequency.setTargetAtTime(930+sound.tone*.85,now,.065);
+  }
+  if(old?.level!==sound.level)gain.gain.setTargetAtTime(sound.level,now,active?.075:.032);
+  if(old?.rush!==sound.rush)flightAudio.rushGain.gain.setTargetAtTime(sound.rush,now,.046);
+  if(old?.pan!==sound.pan)flightAudio.pan?.pan.setTargetAtTime(sound.pan,now,.064);
+  flightAudio.active=active;flightAudio.sound=sound;
 }
 document.addEventListener?.('visibilitychange',()=>{
   if(document.hidden) {
@@ -6689,6 +6754,19 @@ function airPose(actor,technique) {
   const wobble=mix(.32,1,smooth(balance.half,13,Math.abs(actor.pitch-balance.center)));
   const landingPose=preparedLandingPose(actor);
   const pose=blendPose(air,landingPose,prepare);
+  // Counter the airflow relative to the moving athlete, not the wind on the ground.
+  // A small lag between the torso and trailing arms follows the existing arm filter.
+  const active=motion*smooth(.42,.94,age);
+  const cross=active*clamp(((actor.windSide||0)-(actor.vz||0)*.62)/1.8,-1,1);
+  const trim=active*clamp((actor.pitch-balance.center)/balance.half,-1,1);
+  const correction=active*clamp((arms-fold)*7,-1,1);
+  pose.hip[2]-=.027*cross;
+  pose.hip[1]+=.011*trim;
+  pose.shoulder[2]+=.012*cross;
+  pose.head[2]+=.006*cross;
+  pose.hand[1]+=.018*trim-.023*correction;
+  pose.elbow[1]+=.011*trim-.013*correction;
+  pose.armCounter=cross;
   return {...pose,stride:landingPose.stride,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,
     angle:mix(skiAngle,slopeAngle,approach),motion,gust,age,wobble};
 }
@@ -7124,6 +7202,10 @@ function skier(actor=s,rig=null,skiTips=null) {
       return [mix(point[0],goal[0],t)+.19*Math.sin(Math.PI*t),mix(point[1],goal[1],t),mix(-point[2],goal[2],t)];
     }
     const twist=point[2]*side*Math.sin(pose.torsoTurn||0);
+    if(pose.armCounter) {
+      const amount=pose.armCounter*(point===pose.hand?1:.52);
+      return [point[0]-twist+.018*side*amount,point[1]+.052*side*amount,point[2]*side-.042*amount];
+    }
     if(pose.recovery) {
       const reach=pose.recovery*side;
       return [point[0]-twist+.095*reach,point[1]+(point===pose.hand?.23:.12)*reach,side*point[2]];
@@ -7552,13 +7634,21 @@ function viewGoal(actor=s,settings=cameraSettings) {
     const launch=actor.flightStart===undefined?0:smooth(0,.54,actor.tick-actor.flightStart);
     const exit=actor.outStart===undefined?0:smooth(0,.68,actor.tick-actor.outStart);
     const flight=launch*(1-exit);
+    // Keep tracking the bindings exactly. Only the offset trails the skier,
+    // with limited travel even after a dropped frame or a replay seek.
+    const follow=reducedArcMotion?.matches?0:flight*(1-smooth(15,70,Math.abs(angle)));
+    const clearance=Math.max(0,actor.y-terrain(actor.x));
+    const approach=follow*smooth(.8,2,actor.tick-(actor.flightStart??actor.tick))*
+      (1-smooth(.25,5.4*hillHeight,clearance));
+    const drift=clamp(actor.touchdownVZ??actor.vz??0,-2,2);
     plannedEye=[
-      actor.x-(mix(6.25,5.15,gate)+flight*2.25),
-      actor.y+mix(2.95,2.67,gate)-flight*.20,
-      mix(-1.42,portrait?-1.22:-2.12,gate)-flight*1.09
+      actor.x-(mix(6.25,5.15,gate)+flight*2.25)-.32*follow,
+      actor.y+mix(2.95,2.67,gate)-flight*.20+.19*follow+.52*approach,
+      mix(-1.42,portrait?-1.22:-2.12,gate)-flight*1.09-.12*drift*follow-(portrait?.33:.92)*approach
     ];
-    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35,-.65];
-    focal=.94;
+    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-1.42*approach,
+      -.65+.12*drift*follow];
+    focal=.94-.035*approach;
   }
   if(!fixedView(view)) {plannedEye[2]+=subject[2];plannedAim[2]+=subject[2];}
   const origin=fixedView(view)?plannedAim:subject, rad=radians(angle), c=Math.cos(rad), z=Math.sin(rad);
@@ -7936,6 +8026,7 @@ function render(elapsed,blend=1,visualTime=0) {
   panoramaRemaining=panorama?Math.max(0,panoramaRemaining-elapsed):0;
   const {plannedEye,plannedAim,focal:scale}=cut?cut:openingFilm?introView():tvCPU||replay?.directed?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
+  const detail=replay?.directed?tvFocusWeight(replay.time):0;
   const fireworks=actor.nightCelebration&&!replay&&!ceremony&&!panorama&&!cpuShow&&!onlineLive&&
     conditions.day==='night'?actor.tick-actor.outStart:-1;
   if(!cut&&fireworks>=0&&fireworks<6.7&&(view===0||view===3)&&!cameraPanelOpen()) {
@@ -7976,7 +8067,8 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   const cameraPreview=cameraPanelOpen()?previewCameraFrame(actor,view,eye,forward,right,up,height*scale):null;
   const outfitArea=outfitPreview&&$('panel').getBoundingClientRect?cameraPreviewArea():null;
-  const outfitFocal=outfitArea?Math.min(scale,outfitArea.freeWidth*1.24/height,outfitArea.freeHeight*1.58/height):scale;
+  const closeUp=detail*(shot==='Profil'?.58:.32)*clamp(width/height,.52,1);
+  const outfitFocal=outfitArea?Math.min(scale,outfitArea.freeWidth*1.24/height,outfitArea.freeHeight*1.58/height):scale*(1+closeUp);
   shownFocal=mix(shownFocal,cameraPreview?cameraPreview.focal/height:outfitFocal,k);
   const sidePreview=width>=height;
   const centerGoalX=cut||openingFilm?.5:cameraPreview?cameraPreview.x/width:outfitArea?(outfitArea.left+outfitArea.freeWidth*.5)/width:
@@ -7986,7 +8078,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const fullPressFrame=cut?.name==='press'&&phoneResultActive&&afterJump?.folded;
   const centerGoalY=(openingFilm||fullPressFrame) ? .45 : cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
     outfitPreview?(sidePreview?.47:.245):actor.ceremony?(ceremony.photo?.48:height<500&&width>height?.34:.38):
-    recordReplay?.37:panorama?.39:view===0?.43:.46;
+    replay?.directed&&height<=540&&width>height?.26:recordReplay?.37:panorama?.39:view===0?.43:.46;
   const playerFraming=!cut&&!openingFilm&&!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
   shownCenterX=mix(shownCenterX,centerGoalX+(playerFraming?framing.frameX/100:0),k);
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
