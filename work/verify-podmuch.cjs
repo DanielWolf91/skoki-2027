@@ -165,6 +165,22 @@ assert(vm.runInContext(`
     &&resolveLanding(.20,'both',9,13).outcome==='Lądowanie obunóż'
     &&resolveLanding(.28,'telemark',18,4).outcome==='Upadek'
 `,context),'Amortyzacja i siła kontaktu powinny wpływać na wynik lądowania');
+const longLandings=vm.runInContext(`(() => {
+  const jump=(lead)=>{
+    run(2.4,true,true,undefined,undefined,lead);
+    return [s.distance,s.landing,$('takeoff-hint').textContent];
+  };
+  return [jump(.30),jump(.09),jump(.65)];
+})()`,context);
+assert(longLandings.every(([m])=>m>150));
+assert.deepEqual(Array.from(longLandings,row=>row[1]),['Telemark','Podparcie','Podparcie']);
+assert.deepEqual(Array.from(longLandings,row=>row[2]),['Dobra pozycja pod wiatr','Spóźniony telemark','Za wczesny telemark']);
+assert(vm.runInContext(`(() => {
+  const normal=resolveLanding(.088,'telemark',8,3);
+  const hard=resolveLanding(.088,'telemark',8,3,.10,1.3);
+  const safe=resolveLanding(.088,'both',8,3,.10,1.3);
+  return normal.outcome==='Telemark'&&hard.outcome==='Podparcie'&&safe.outcome==='Lądowanie obunóż';
+})()`,context));
 const mouseTrials=vm.runInContext(`(() => {
   const reset=()=>{
     down.clear();init(0);conditions.weather='clear';conditions.trackSnow=0;
@@ -345,6 +361,20 @@ assert(flightTrials[0].every((r,i)=>{
   const other=flightTrials[1][i];
   return r.distance===other.distance&&r.landing===other.landing&&Math.abs(r.pitch-other.pitch)<1e-8;
 }),'Dzielenie tego samego ruchu myszy na zdarzenia nie zmienia lotu');
+assert(vm.runInContext(`(() => {
+  const actor={state:'flight',tick:6,waited:1.1,variableWind:true,baseWind:1.3,baseWindSide:.7};
+  const faces=[];
+  drawWindStreamers(actor,faces);
+  const time=actor.tick+actor.waited;
+  const calm=zonedWind(0,0,time,60,terrain(60)+5,0);
+  const sample=u=>zonedWind(1.3,.7,time,u*hillScale,terrain(u*hillScale)+4,0);
+  const smoothJoins=[0,2,38,75,78,116,123,127,171].every(x=>Math.abs(sample(x-.001).wind-sample(x+.001).wind)<.005);
+  return !calm.wind&&!calm.windSide&&smoothJoins&&faces.length>0&&streamers.poles.length===6&&
+    streamers.poles.every(({x,y,z,edges})=>{
+      const w=zonedWind(1.3,.7,time,x,y,z),[tx,,tz]=edges.at(-1)[0];
+      return (x-tx)*w.wind+(tz-z)*w.windSide>0;
+    });
+})()`,context),'Płynne strefy i kierunek wstążek zgodny z polem wiatru');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();
@@ -567,8 +597,8 @@ while(s.state==='flight'){
   simulate(step);
   const age=s.tick-s.flightStart;
   if(age>1.15&&s.landCountdown>.82&&s.state==='flight') {
-    const gust=flightGust(age),pose=airPose(s);
-    samples.push({angle:(pose.angle-Math.atan2(s.vy,s.vx+s.wind+gust))*180/Math.PI,roll:pose.roll});
+    const pose=airPose(s);
+    samples.push({angle:(pose.angle-Math.atan2(s.vy,s.vx+s.wind))*180/Math.PI,roll:pose.roll});
   }
 }
 samples;

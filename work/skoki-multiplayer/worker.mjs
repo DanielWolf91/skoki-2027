@@ -251,7 +251,7 @@ export function roomAPI(store,{now=Date.now,origins=[],replays=false,live=false}
               const result=readResult(data.result,room.hill);
               if(replays&&validReplay(data.replay)&&JSON.stringify(data.replay).length<=maxReplayBytes) {
                 const {v,s,f,p,w,field}=data.replay;
-                const clip={v,s,f,p,...(w===undefined?{}:{w}),...(field===1?{field}:{})};
+                const clip={v,s,f,p,...(w===undefined?{}:{w}),...(field===1||field===2?{field}:{})};
                 if(store.readReplay) {
                   recording={room:room.id??room.code,turn:data.turn,clip};
                   result.hasReplay=true;
