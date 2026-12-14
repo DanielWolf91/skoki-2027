@@ -902,8 +902,11 @@ function flightBalance(actor) {
     half:mix(5.3,mix(3.9,2.8,fast),settled)
   };
 }
+function settledFlightPitch(timing,takeoffSpeed) {
+  return mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing);
+}
 function entryPitch(age,timing,takeoffSpeed) {
-  const settled=mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing);
+  const settled=settledFlightPitch(timing,takeoffSpeed);
   const duration=mix(1.10,.85,timing);
   return mix(openFlightPitch,settled,smooth(.10,duration,age));
 }
@@ -943,14 +946,15 @@ function windPitchChange(actor,gust,age,dt) {
   return actor.windPitch-previous;
 }
 function steerWithMouse(dy) {
-  let movement=clamp(dy*(controls.invert?1:-1)*controls.sensitivity/100,-240,240);
-  while(Math.abs(movement)>.01) {
-    const pixels=clamp(movement,-8,8);
-    const pitch=s.pitch+s.mousePitch;
-    const sensitivity=mix(.048,.175,smooth(2,13,Math.abs(pitch-flightBalance(s).center)));
-    s.mousePitch=clamp(pitch+pixels*sensitivity,-14,34)-s.pitch;
-    movement-=pixels;
-  }
+  const pixels=clamp(dy*(controls.invert?1:-1)*controls.sensitivity/100,-240,240);
+  if(!pixels) return;
+  // Measure the player's correction independently of the automatic tuck. Convert
+  // the angle to mouse travel so splitting a movement into events preserves it.
+  const neutral=s.flightEntryPitch-settledFlightPitch(s.appliedTiming,s.takeoffSpeed)+idealFlightPitch;
+  const offset=s.pitch+s.mousePitch-neutral;
+  const fineRange=5,degreesPerPixel=.038;
+  const travel=Math.asinh(offset/fineRange)+pixels*degreesPerPixel/fineRange;
+  s.mousePitch=clamp(neutral+fineRange*Math.sinh(travel),-14,34)-s.pitch;
 }
 function landingQuality(lead) {
   return smooth(.020,telemarkLate,lead)*(1-smooth(telemarkEarly,.94,lead));
@@ -1073,14 +1077,22 @@ function simulate(stepSize) {
     const skis=skiAerodynamics(incidence,trim);
     const skiWeight=smooth(.17,.68,age);
     const lean=(s.pitch-balance.center)/balance.half;
-    const efficientLean=1-smooth(.25,1.5,Math.abs(lean+.35));
-    const postureLift=1+skiWeight*(.017*efficientLean-.059*smooth(.0,1.35,lean));
+    // A compact tuck reduces frontal area. Opening against the relative wind
+    // produces more lift in descent, until the extra drag dominates.
+    const descent=smooth(.32,.50,-path);
+    const trimLean=mix(-.58,.44,descent);
+    const trimError=clamp(lean-trimLean,-1.55,1.55);
+    const trimWeight=smooth(.52,.92,age);
+    // Keep the HUD stable near the transition between tuck and glide.
+    s.lowFlight=s.pitch<idealFlightPitch-(s.lowFlight?.6:1);
+    const postureLift=1+skiWeight*mix(-.059,.024-.058*trimError*trimError,trimWeight);
+    const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError);
     const preparing=landingPreparation(s);
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
       liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*mix(1,.58,preparing);
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*mix(1,1.36,preparing);
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36,preparing);
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
     s.vz+=lateralAcceleration(s.windSide,s.vz,age)*dt;
@@ -3261,7 +3273,7 @@ function updateHUD() {
     const cue=age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
     const hint=s.landingTime!==null?(s.landingStyle==='both'?'Przygotowanie obunóż':'Przygotowanie telemarku'):age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
-      error>half?`Złóż sylwetkę ${touch?'↓':'←'}`:error< -half?`Unieś sylwetkę ${touch?'↑':'→'}`:'Pozycja nośna';
+      error>half?`Złóż sylwetkę ${touch?'↓':'←'}`:error< -half?`Unieś sylwetkę ${touch?'↑':'→'}`:s.lowFlight?'Pozycja niska':'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
 }

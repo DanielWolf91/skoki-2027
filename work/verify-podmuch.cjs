@@ -304,6 +304,47 @@ assert(vm.runInContext(`(() => {
   [width,height]=size;
   return running&&offscreen&&fixed&&stable&&arc.dataset.side===undefined;
 })()`,context),'Łuk śledzi narty, wygładza pochylenie i znika po kontakcie');
+const flightTrials=vm.runInContext(`(() => {
+  function fly(fps,travel,release=0,wind=0) {
+    down.clear();init(wind);conditions.weather='clear';conditions.trackSnow=0;
+    start();action();
+    while(s.state==='inrun') {
+      if(secondsToLip(s)<=.015&&s.takeoffX===undefined) action();
+      simulate(step);
+    }
+    const correction=(pixels,parts)=>{
+      for(let i=0;i<parts;i++) steerWithMouse(pixels/parts);
+    };
+    let early,settled,speed,low;
+    for(let i=0;i<1200&&s.state==='flight';i++) {
+      if(i===30||i===108) {
+        steerWithMouse(20);
+        if(i===30) early=s.mousePitch;else settled=s.mousePitch;
+        steerWithMouse(-20);
+        if(Math.abs(s.mousePitch)>1e-8) throw Error('Mouse reversal drift');
+      }
+      if(i===108) correction(travel,fps===30?1:6);
+      if(i===216) {
+        speed=s.vx;updateHUD();low=$('phase').textContent==='Pozycja niska';
+        correction(-release,fps===30?1:5);
+      }
+      if(s.landCountdown<=.30&&s.landingTime===null) action();
+      simulate(step);
+      if(i%(120/fps)===0) updateHUD();
+    }
+    return {early,settled,speed,low,distance:s.distance,landing:s.landing,pitch:s.pitch};
+  }
+  return [30,60].map(fps=>[[0],[90],[90,50],[240],[90,50,1.6],[90,50,-1.6]].map(args=>fly(fps,...args)));
+})()`,context);
+const [freeFlight,tuck,glide,overTuck,headwindGlide,tailwindGlide]=flightTrials[0];
+assert(Math.abs(freeFlight.early-freeFlight.settled)<1e-8&&freeFlight.early<-.5&&freeFlight.early>-1);
+assert(tuck.low&&!freeFlight.low&&tuck.speed>freeFlight.speed&&tuck.distance>freeFlight.distance);
+assert(glide.distance>tuck.distance&&overTuck.distance<freeFlight.distance);
+assert(headwindGlide.distance>glide.distance&&glide.distance>tailwindGlide.distance);
+assert(flightTrials[0].every((r,i)=>{
+  const other=flightTrials[1][i];
+  return r.distance===other.distance&&r.landing===other.landing&&Math.abs(r.pitch-other.pitch)<1e-8;
+}),'Dzielenie tego samego ruchu myszy na zdarzenia nie zmienia lotu');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();
@@ -585,6 +626,11 @@ for(let i=0;i<6;i++){
   stage.events.pointermove({target:canvas,pointerId:8,pointerType:'mouse',movementY:32});
   vm.runInContext('for(let j=0;j<5;j++) simulate(step)',context);
 }
+// The automatic entry is still in progress at 250 ms. Check the manual
+// offset separately, then ease out of the tuck and verify the settled angle.
+assert(vm.runInContext('s.flightEntryPitch-s.pitch>6&&s.flightEntryPitch-s.pitch<9',context));
+stage.events.pointermove({target:canvas,pointerId:8,pointerType:'mouse',movementY:-81});
+vm.runInContext("while(s.tick-s.flightStart<.95)simulate(step);",context);
 assert(vm.runInContext('Math.abs(s.pitch-idealFlightPitch)<3',context));
 vm.runInContext("while(s.state==='flight'&&!(s.landCountdown<=.30))simulate(step);",context);
 stage.events.mousedown({button:0,buttons:1,target:canvas});
