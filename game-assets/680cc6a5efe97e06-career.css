@@ -287,6 +287,11 @@
   .trophy-display canvas{max-height:190px}
   .award-pager{justify-content:center;margin:8px 0}
 }
+
+.career-news-article {display:grid;align-content:start;gap:6px;overflow:hidden}
+.career-news-grid {margin-top:12px}
+.career-news-cover {position:relative;max-height:230px;border-radius:8px;overflow:hidden}
+.career-news-cover img {width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
 .career-cover{--career-image:url(b3aa851a57ffa7ec-career-hill.webp)}
 .career-loadout{--career-gear-image:url(10b44f672abb96ea-career-gear-variants.webp)}
 .career-story-art{--story-image:url(001a8bad3e61fb7a-career-story-scenes.webp)}

@@ -7,6 +7,7 @@ import {currentStory,requiredStory,storyChoiceShortage} from './career-story-sta
 import {extraCareerStories} from './career-stories-extra.mjs';
 import {sponsorTerms} from './career-sponsors.mjs';
 import {seasonTable,nationalSelection,canTeamStart} from './career-selection.mjs';
+import {careerForm,careerRival,currentRivalry,rotationDecision} from './career-world.mjs';
 import {coachSuggestion} from './career-coach.mjs';
 import {careerVideoLibrary,mergeReview,practiceFor} from './career-video.mjs';
 
@@ -497,3 +498,64 @@ try {
   delete globalThis.localStorage;
 }
 console.log('Kariera: ponawianie zapisu wyniku, brak podwójnej wypłaty i ochrona zapisu z drugiej karty.');
+
+{
+  let state=make();
+  delete state.world;
+  state=loadCareer(JSON.stringify(state));
+  assert.equal(state.world.squad.assignment,'a');
+  assert.equal(careerForm(state).score,58);
+  const targetWeek=Math.min(1,scheduleFor(state).length-1);
+  assert(preparation(state,'peak',String(targetWeek)));
+  assert.equal(careerForm(state).ahead,targetWeek);
+  assert.equal(preparation(state,'peak','0'),false);
+  assert(beginAttempt(state,'takeoff',1,'training-world'));
+  assert.equal(preparation(state,'relation','coach'),false);
+  assert(finishAttempt(state,'training-world',jump,null));
+  const fatigue=careerForm(state).fatigue;
+  assert(preparation(state,'rest'));
+  assert(careerForm(state).fatigue<fatigue);
+  assert.deepEqual(loadCareer(JSON.stringify(state)),state);
+}
+{
+  let state=make();
+  state.chapter=4;
+  state.staffAccepted.push('a');
+  const opponent=['POL','Rywal testowy',33,{age:24,born:-23,specialty:'large',favorite:'zakopane',adjustment:.04}];
+  function startAndFinish(place){
+    state.incident='no';
+    const id='world-'+state.week;
+    assert(beginAttempt(state,'contest',123,id));
+    assert(finishAttempt(state,id,jump,{place,points:200,rivals:[opponent]}));
+    assert(!finishAttempt(state,id,jump,{place,points:200,rivals:[opponent]}));
+    assert.deepEqual(state.history.at(-1).rivals,[opponent.slice(0,3)]);
+  }
+  for(const place of [32,34,31]){
+    startAndFinish(place);
+    assert(nextWeek(state));
+  }
+  assert.equal(state.world.squad.assignment,'b');
+  assert.equal(currentRivalry(state).name,opponent[1]);
+  assert(preparation(state,'relation','train'));
+  assert.equal(state.world.relations.partners['POL|Rywal testowy'],14);
+  assert.equal(preparation(state,'relation','press'),false);
+  startAndFinish(14);
+  assert.equal(state.history.at(-1).cycle,3);
+  assert.equal(eventFor(state.history.at(-1)).rotation,true);
+  assert(nextWeek(state));
+  assert.equal(state.world.squad.assignment,'b');
+  state=loadCareer(JSON.stringify(state));
+  startAndFinish(12);
+  assert.equal(rotationDecision(state),'a');
+  assert(nextWeek(state));
+  assert.equal(state.world.squad.assignment,'a');
+  assert.equal(state.world.rivals['POL|Rywal testowy'].starts,5);
+  assert.match(state.world.news[0].title,/Powołanie/);
+  const row={country:'AUT',name:'Zawodnik testowy'};
+  assert.deepEqual(careerRival(state,row,130,4,'zakopane'),careerRival(state,row,130,4,'zakopane'));
+  state.season=30;
+  const replacement=careerRival(state,row,130,4,'zakopane');
+  assert.notEqual(replacement.name,row.name);
+  assert.equal(replacement.careerProfile.reason,'retirement');
+}
+console.log('Kariera: forma, zapis relacji, wyniki rywali, rotacja do PK i powrót do PŚ, zmiana pokoleniowa i portal.');

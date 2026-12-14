@@ -1,3 +1,4 @@
+import {newCareerWorld,careerForm,formModifiers,setPeakTarget,updateForm,careerRival,recordCareerWorld,addCareerNews,currentRivalry,relationshipAction,rotationDecision} from './career-world.mjs';
 import {gear,slots,tuning,starterKit,loadout,validKit,inInventory,gearChapter,gearUnlocked,purchasedPrice,gearChange,removeLegacyLoans,simulateKit,gearFinish,gearAppearance} from './career-workshop.mjs';
 import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continentalRules,worldCupRules} from './career-finance.mjs';
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
@@ -114,9 +115,17 @@ const has=(obj,key)=>Object.hasOwn(obj,key);
 const guestRace=event('Puchar Świata · gościnny start w Zakopanem','zakopane',{source:'fis'});
 const teamRace=event('Konkurs drużynowy · Zakopane','zakopane',{team:true});
 const scheduledRace=s=>scheduleFor(s)[s.week];
-const current=s=>s.guest?(s.calendarVersion?{...guestRace,date:scheduledRace(s).date}:guestRace):scheduledRace(s);
+function rotationRace(s,race) {
+  const local=schedules[3][s.week%schedules[3].length];
+  return {title:'Puchar Kontynentalny · start kadry B',hill:local.hill,date:race.date,rotation:true};
+}
+const current=s=>{
+  const race=scheduledRace(s);
+  if(s.world?.squad.assignment==='b'&&s.chapter>=4)return rotationRace(s,race);
+  return s.guest?(s.calendarVersion?{...guestRace,date:race.date}:guestRace):race;
+};
 const guestOpen=s=>(!s.calendarVersion||scheduledRace(s).date==='2027-01-17')&&canGuestStart(s,scheduleFor(s).length);
-const teamOpen=s=>(!s.calendarVersion||scheduledRace(s).hill==='zakopane'&&scheduledRace(s).date==='2027-01-17')&&canTeamStart(s);
+const teamOpen=s=>s.world?.squad.assignment!=='b'&&(!s.calendarVersion||scheduledRace(s).hill==='zakopane'&&scheduledRace(s).date==='2027-01-17')&&canTeamStart(s);
 const teamRaceFor=s=>s.calendarVersion?{...teamRace,date:'2027-01-16',source:'worldCalendar'}:teamRace;
 export const raceFormat=(chapter,race)=>({count:race.ko?51:race.count??chapter.count,
   qualify:race.qualify??chapter.qualify??0,final:race.final??chapter.final,rounds:race.rounds??2});
@@ -130,7 +139,7 @@ export function newCareer(profile,club,coach,id,difficulty='medium') {
   if(!has(clubs,club)||!has(coaches,coach)||!has(difficulties,difficulty)||!cleanName(profile.name)) return null;
   const career={version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,difficulty,
     chapter:0,week:0,season:1,chapterStart:0,calendarVersion:latestCalendarVersion,championship:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
-    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),...newWorkshop()};
+    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),world:newCareerWorld(),...newWorkshop()};
   openLedger(career,'Budżet na start');
   book(career,-coaches[coach].fee,'Zatrudnienie · '+coaches[coach].name);
   return career;
@@ -190,6 +199,10 @@ export function loadCareer(serialized) {
     if(typeof s.guest!=='boolean'||(s.guest&&s.chapter!==3)||!Array.isArray(s.teamHistory)||
       (s.coachPlan&&!coachMetric(s.coachPlan.metric))||(s.coachReview&&!coachMetric(s.coachReview.metric))) return null;
     s.story??=newStoryState();
+    const world=s.world;
+    if(!world||!world.form||!world.rivals||!world.relations?.partners||!Array.isArray(world.news)||
+      !['a','b'].includes(world.squad?.assignment)||!isInteger(world.squad.from,0,s.history.length)||
+      !['fitness','fatigue','confidence'].every(key=>isInteger(world.form[key],0,100))) s.world=newCareerWorld();
     if(!Array.isArray(s.story.entries)||!isInteger(s.story.nextBlocks,0,1)||
       !s.story.entries.every(entry=>has(storyById,entry.id)&&isInteger(entry.choice,-1,storyById[entry.id].options.length-1)&&
         isInteger(entry.start,0,s.history.length)&&isInteger(entry.season,1,1e6)&&isInteger(entry.week,0,maxStarts-1)&&
@@ -204,12 +217,14 @@ export function loadCareer(serialized) {
 const nextReadiness=(value,delta)=>Math.max(0,Math.min(100,value+delta));
 const hasDrill=(s,id)=>id==='test'||id===coaches[s.coach].drill||!newStaff(s)&&id===staffFor(s)?.drill||
   Boolean(s.skills[({takeoff:'rytm',flight:'analiza',landing:'telemark'})[id]]);
-const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&item.place&&
+const chapterHits=s=>s.history.slice(s.chapterStart).filter(item=>item.chapter===s.chapter&&!item.rotation&&item.place&&
   item.place<=(item.guest?20:chapters[s.chapter].top)).length;
 export function preparation(s,command,id) {
   if(s.pending) return false;
   if(command==='difficulty'&&has(difficulties,id)) {s.difficulty=id;return true;}
   if(command==='story') return chooseStory(s,current(s),id);
+  if(command==='peak') return setPeakTarget(s,Number(id),scheduleFor(s).length);
+  if(command==='relation') return relationshipAction(s,id);
   if(command==='guest') {
     if(!['accept','decline'].includes(id)||!guestOpen(s)) return false;
     s.guest=id==='accept';
@@ -240,6 +255,7 @@ export function preparation(s,command,id) {
   }
   if(command==='rest'&&s.remaining>0) {
     s.remaining--;
+    updateForm(s,'rest');
     s.readiness=nextReadiness(s.readiness,(s.coach==='club'?26:20)+recoveryBonus(s.skills.regeneracja??0));
     return true;
   }
@@ -297,7 +313,7 @@ export function beginAttempt(s,kind,seed,id,item=s.equipment,{guided=false,bench
     if(!plan||s.coachPlan||plan.metric!==kind) return false;
     s.coachPlan=plan;
   }
-  s.pending={kind,seed,id,item,kit:{...kit,[gear[item].slot]:item},checkpoint:null,guided,camp,coached};
+  s.pending={kind,seed,id,item,kit:{...kit,[gear[item].slot]:item},checkpoint:null,guided,camp,coached,form:formModifiers(s)};
   if(kind==='contest') s.pending.bestAtStart=s.mediaBests[current(s).hill]??0;
   return true;
 }
@@ -319,6 +335,9 @@ export function finishAttempt(s,id,jump,contest) {
     s.media=Math.min(100,s.media+(contest.place<=3?7:2));
     report.media={gain:s.media-previousMedia,labels:['Start w reprezentacji']};
     recordSkillJump(s,jump,'contest');
+    updateForm(s,'contest',jump,entry);
+    addCareerNews(s,contest.place<=3?'Polska na podium konkursu drużynowego':'Polska kończy konkurs drużynowy',
+      'Zakopane · '+contest.place+'. miejsce i '+contest.points+' pkt.');
   } else if(kind==='contest') {
     const race=current(s),simulated=contest.simulated===true;
     if(!simulated) {
@@ -326,13 +345,14 @@ export function finishAttempt(s,id,jump,contest) {
       trackCareerDistance(s,race.hill,jump);
     }
     const {place,points,unfinished,scores,tied}=contest;
-    const entry={chapter:s.chapter,season:s.season,week:s.week,place,points,unfinished};
+    const entry={chapter:s.chapter,season:s.season,week:s.week,place,points,unfinished,actionId:id};
     if(simulated) {entry.simulated=true;report.rounds=contest.jumps;}
     else entry.technique=jump;
     if(s.calendarVersion) {entry.calendarVersion=s.calendarVersion;entry.championship=championshipOf(s);}
     if(s.guest) entry.guest=true;
-    if(s.guest||s.chapter===5&&!race.medals) entry.cycle=4;
-    if(Array.isArray(contest.rivals)) entry.rivals=contest.rivals;
+    if(race.rotation){entry.rotation=true;entry.cycle=3;}
+    else if(s.guest||s.chapter===5&&!race.medals) entry.cycle=4;
+    if(Array.isArray(contest.rivals)) entry.rivals=contest.rivals.map(row=>row.slice(0,3));
     if(current(s).tour&&Array.isArray(scores)) entry.tourScores=scores;
     s.history.push(entry);
     report.contest=entry;
@@ -350,6 +370,8 @@ export function finishAttempt(s,id,jump,contest) {
     s.xp+=report.earned;
     s.readiness=nextReadiness(s.readiness,-22+(jump.landing==='Telemark'?(s.skills.balans??0):0));
     settleStories(s,entry);
+    updateForm(s,'contest',jump,entry);
+    recordCareerWorld(s,entry,race,jump,contest.rivals);
     report.balance=s.budget;
   } else {
     const met=matchesPractice(kind,jump);
@@ -361,6 +383,7 @@ export function finishAttempt(s,id,jump,contest) {
     if(bench!==2) {
       if(!camp) s.remaining--;
       s.readiness=nextReadiness(s.readiness,-9);
+      updateForm(s,'training',jump);
     }
     if(met&&bench!==1) {
       s.stats[kind]++;
@@ -382,7 +405,8 @@ export function nextWeek(s) {
   const selection=[2,3].includes(s.chapter)?nationalSelection(s):null;
   const qualifies=chapterHits(s)>=chapter.required&&(!selection||selection.eligible||hasGuestResult(s));
   let transition='';
-  if((last||!s.calendarVersion)&&losesWorldCupPlace(s)) {
+  const previousSeason=s.season,assignment=s.world.squad.assignment;
+  if((last||!s.calendarVersion)&&(losesWorldCupPlace(s)||s.chapter>=4&&assignment==='b')) {
     s.chapter=3;
     s.season++;
     s.week=0;
@@ -409,6 +433,23 @@ export function nextWeek(s) {
     transition='Zakończono sezon mistrzowski. Rozpoczynasz kolejny sezon Pucharu Świata.';
   }
   if(s.week===0) s.calendarVersion=latestCalendarVersion;
+  if(s.season!==previousSeason){
+    s.world.squad={assignment:'a',from:s.history.length};
+    if(transition)addCareerNews(s,transition,'Decyzja sztabu po zakończeniu sezonu.');
+  } else if(s.chapter>=4){
+    const next=rotationDecision(s);
+    // Keep an ongoing Four Hills Tour entry consistent between hills.
+    const tour=scheduleFor(s)[s.week]?.tour;
+    if(next&&!(tour>1)){
+      s.world.squad={assignment:next,from:s.history.length};
+      transition=next==='b'?'Rotacja kadry · starty w Pucharze Kontynentalnym':
+        'Powołanie do kadry A · wracasz do Pucharu Świata';
+      addCareerNews(s,transition,next==='b'?'Sztab zastąpił najbliższe starty PŚ startami w PK. Dwa wyniki w TOP 15 otwierają powrót.':
+        'Dwa wyniki w TOP 15 Pucharu Kontynentalnego zapewniły powrót do składu.');
+    }
+  }
+  updateForm(s,'week');
+  s.world.relations.weekAction=null;
   s.report=null;
   s.guest=false;
   s.remaining=2+s.story.nextBlocks;
@@ -422,11 +463,14 @@ export function nextWeek(s) {
 export const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
 const money=value=>value.toLocaleString('pl-PL')+' zł';
 const number=(value,digits=1)=>value.toLocaleString('pl-PL',{minimumFractionDigits:digits,maximumFractionDigits:digits});
-export const eventFor=entry=>entry.guest?guestRace:scheduleFor(entry)?.[entry.week];
+export const eventFor=entry=>{
+  const race=scheduleFor(entry)?.[entry.week];
+  return entry.rotation&&race?rotationRace(entry,race):entry.guest?guestRace:race;
+};
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan startu',stories:'Dziennik',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Powtórki',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
-const careerSections=[['Centrum',['plan','stories','video']],['Sezon',['calendar','standings','selection','history','cabinet']],
-  ['Zawodnik',['skills','gear','coach']],['Finanse',['finance','sponsors']]];
+const pageNames={plan:'Plan startu',stories:'Dziennik',news:'Wiadomości',relationships:'Relacje',rivals:'Rywale',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Powtórki',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
+const careerSections=[['Centrum',['plan','news','stories','video']],['Sezon',['calendar','standings','selection','rivals','history','cabinet']],
+  ['Zawodnik',['skills','gear','coach','relationships']],['Finanse',['finance','sponsors']]];
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
 const polDate=new Intl.DateTimeFormat('pl-PL',{day:'numeric',month:'long',timeZone:'UTC'});
@@ -495,7 +539,7 @@ function jumpReport(s) {
 }
 function careerRaceFormat(s,race) {
   const chapter=chapters[s.guest||s.chapter===5&&!race.medals?4:s.chapter];
-  const {qualify,rounds}=raceFormat(chapter,race);
+  const {qualify,rounds}=raceFormat(race.rotation?chapters[3]:chapter,race);
   if(race.ko) return 'Kwalifikacje do 50 · Pary KO';
   if(rounds===4) return 'Kwalifikacje do 40 · Cztery serie';
   return qualify?`Kwalifikacje do ${qualify} · Dwie serie`:'Dwie serie konkursowe';
@@ -532,12 +576,12 @@ function interviewFor(s,config) {
     profile:config.profile,finishContext:config.finishContext};
 }
 function planView(s,hillName) {
-  const chapter=chapters[s.chapter],story=availableStory(s);
+  const chapter=chapters[s.chapter],story=availableStory(s),latest=s.world.news[0];
   const report=s.report?.contest,pending=s.pending,staffPending=newStaff(s);
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
   const upcoming=scheduleFor(s).slice(s.week+1,s.week+4);
   const nextResults=jumpReport(s);
-  const updates=story||upcoming.length;
+  const updates=story||upcoming.length||latest;
   return `<div class="career-dashboard">
     <div class="career-main-column">${nextRaceView(s,hillName)}${nextResults}</div>
     <div class="career-side-column">
@@ -545,16 +589,83 @@ function planView(s,hillName) {
         <progress max="100" value="${s.readiness}" aria-label="Gotowość"></progress>
         <p>${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
         ${!pending&&!report?`<p>Bloki treningowe: ${s.remaining}</p>${s.remaining?`<div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div>`:''}`:''}`)}
+${formView(s,hillName)}
       ${card(`<h4>Cel sezonu</h4><p>${(s.calendarVersion?chapter:legacyChapters[s.chapter]).goal}</p>${s.chapter===5?'':promotionCard(s)}
         ${chapter.rivals?`<details class="career-compact-details"><summary>Źródło składu rywali</summary>${sourceLink(chapter.rivals)}</details>`:''}`)}
     </div>
     ${updates?`<div class="career-dashboard-extras">
       ${story?card(`<div class="career-card-title"><div><span class="career-kicker">${story.theme}</span><h4>${story.title}</h4></div>
         ${action('Otwórz dziennik','tab','stories')}</div>`):''}
+      ${latest?card(`<div class="career-card-title"><h4>Wiadomości</h4>${action('Otwórz portal','tab','news')}</div><p>${escapeHTML(latest.title)}</p>`):''}
       ${upcoming.length?card(`<div class="career-card-title"><h4>Kolejne starty</h4>${action('Otwórz kalendarz','tab','calendar')}</div>
         <ol class="career-list career-upcoming">${upcoming.map(event=>`<li><strong>${event.title}</strong>${raceDate(event)?`<span>${raceDate(event)}</span>`:''}</li>`).join('')}</ol>`):''}</div>`:''}
   </div>`;
 }
+function formView(s,hillName) {
+  const {score,phase,ahead,fitness,fatigue,confidence}=careerForm(s);
+  const target=s.world.form.target;
+  const calendar=scheduleFor(s);
+  const locked=Boolean(s.pending||s.report?.contest||target?.season===s.season);
+  const candidates=calendar.flatMap((race,week)=>week>=s.week?[[race,week]]:[]);
+  return card(`<div class="career-card-title"><h4>Forma sportowa</h4><strong>${score}/100</strong></div>
+    <p><strong>${phase}</strong> · Kondycja ${fitness} · Zmęczenie ${fatigue} · Pewność ${confidence}</p>
+    <p>Forma wpływa na balans w torach, tolerancję wybicia i stabilność w locie.</p>
+    ${ahead!==null&&target? `<p>Szczyt formy · ${escapeHTML(calendar[target.week]?.title)} · ${hillName(calendar[target.week]?.hill??current(s).hill)}
+      · ${ahead===0?'Teraz':ahead>0?`Za ${ahead} startów`:'Po starcie'}.</p>`:''}
+    ${locked?'':`<details class="career-compact-details"><summary>Zaplanuj szczyt formy</summary>
+      <p>Wybierz jeden cel w sezonie. Pod obciążeniem zmęczenie obniża formę. Regeneracja tuż przed celem pomaga wykorzystać przygotowanie.</p>
+      <label>Konkurs docelowy<select id="career-peak-target">
+        <option value="">Wybierz start</option>
+        ${candidates.map(([race,week])=>`<option value="${week}">${week+1}. ${escapeHTML(race.title)} · ${escapeHTML(raceDate(race)??'')}</option>`).join('')}
+      </select></label></details>`}`);
+}
+
+function newsView(s) {
+  const [lead,...articles]=s.world.news;
+  if(!lead)return card('<h3>Wiadomości</h3><p>Portal opublikuje relację po pierwszym konkursie.</p>');
+  const article=(item,featured=false)=>`<article class="career-card career-news-article">
+    ${featured?`<div class="career-news-cover career-story-art" data-art="crowd" aria-hidden="true">
+      ${item.photo?`<img data-competition-photo="${escapeHTML(item.photo)}" alt="" hidden>`:''}</div>`:''}
+    <span class="career-kicker">Sezon ${item.season} · Start ${item.week+1}</span>
+    <h4>${escapeHTML(item.title)}</h4><p>${escapeHTML(item.body)}</p></article>`;
+  return `<h3 class="career-section">Wiadomości z sezonu</h3>${article(lead,true)}
+    <div class="career-board career-news-grid">${articles.map(item=>article(item)).join('')}</div>`;
+}
+
+function relationshipsView(s) {
+  const relations=s.world.relations,rival=currentRivalry(s);
+  const disabled=Boolean(s.pending||s.report?.contest||relations.weekAction);
+  return `<h3 class="career-section">Relacje i rywalizacja</h3>
+    <div class="career-board">${card(`<h4>Sztab</h4><p>Zaufanie ${relations.coach}/100</p>
+    <p>Przy zaufaniu od 75 sztab daje dodatkowy start na poprawę wyniku w Pucharze Świata.</p>
+    ${action('Odprawa ze sztabem · 1 blok','relation','coach',{disabled:disabled||!s.remaining})}`)}
+    ${card(`<h4>Media</h4><p>Relacja z prasą ${relations.press}/100</p>
+      <p>Rozmowa buduje relację i medialność kosztem zmęczenia.</p>
+      ${action('Porozmawiaj z dziennikarzami','relation','press',{disabled})}`)}
+    ${card(`<h4>Bezpośredni rywal</h4>${rival?`<p><strong>${escapeHTML(rival.name)}</strong> · ${escapeHTML(rival.country)}</p>
+      <p>Bliskie pojedynki w ostatnich startach · ${rival.wins} wygr. · ${rival.losses} przegr. · ${rival.ties} rem.</p>
+      <p>Współpraca ${relations.partners[rival.id]??0}/100. Wspólny trening podnosi kondycję i zmęczenie.</p>
+      ${action('Zaproś na trening · 1 blok','relation','train',{disabled:disabled||!s.remaining})}`:
+      '<p>Rywal pojawi się na podstawie różnic w wynikach wspólnych konkursów.</p>'}`)}
+    </div>`;
+}
+
+function rivalsView(s,hillName) {
+  const names={normal:'Skocznie normalne',large:'Duże skocznie',flying:'Loty'};
+  const recent=Object.values(s.world.rivals).sort((a,b)=>b.last.season-a.last.season||
+    b.last.week-a.last.week||(a.last.place??999)-(b.last.place??999)).slice(0,32);
+  return `<h3 class="career-section">Rywale</h3>${card(`<p>Profile, rozwój i przerwy zawodników są symulowane w tym zapisie.</p>
+    ${recent.length?`<div class="competition-scroll" tabindex="0" role="region" aria-label="Profile rywali">
+      <table class="competition-table"><thead><tr><th>Zawodnik</th><th>Wiek</th><th>Forma</th><th>Profil</th><th>Starty</th><th>Podia</th><th>Najlepsze</th></tr></thead>
+      <tbody>${recent.map(row=>`<tr><td>${escapeHTML(row.name)} · ${escapeHTML(row.country)}
+        ${row.rest?.season===s.season&&row.rest.until>=s.week?' · Przerwa zdrowotna':''}
+        ${row.replaces?`<br><small>${row.reason==='retirement'?'Debiut po zakończeniu kariery przez':'Zastępstwo za'} ${escapeHTML(row.replaces)}</small>`:''}</td>
+        <td>${Number.isInteger(row.born)?s.season-row.born:row.age??'—'}</td><td>${row.form>.02?'Rośnie':row.form<-.02?'Spada':'Stabilna'}</td>
+        <td>${names[row.specialty]??'—'}${row.favorite?`<br><small>${hillName(row.favorite)}</small>`:''}</td>
+        <td>${row.starts}</td><td>${row.podiums}</td><td>${row.best??'—'}</td></tr>`).join('')}</tbody></table>
+      </div>`:'<p>Profile pojawią się po pierwszym konkursie.</p>'}`)}`;
+}
+
 const storyEffectLabels={cash:'budżet',ready:'gotowość',blocks:'bloki treningowe',
   blocksNext:'blok w następnym tygodniu',media:'medialność',xp:'pkt umiejętności'};
 function storyEffects(changes={}) {
@@ -632,7 +743,8 @@ function calendarView(s,hillName) {
   const grouped=new Map();
   events.forEach((regular,index)=>{
     const result=results.get(index);
-    const race=(s.guest&&index===s.week)||result?.guest?{...regular,...guestRace}:regular;
+    const race=result?.rotation?rotationRace(result,regular):
+      index===s.week&&!result?current(s):result?.guest?{...regular,...guestRace}:regular;
     const key=race.date?.slice(0,7)??'';
     if(!grouped.has(key)) grouped.set(key,[]);
     grouped.get(key).push({race,index,result});
@@ -687,16 +799,25 @@ function standingsView(s,selected) {
 }
 function selectionView(s) {
   const board=nationalSelection(s),guest=guestOpen(s);
+  const inB=s.world.squad.assignment==='b'&&s.chapter>=4;
+  const returnHits=s.history.slice(s.world.squad.from).filter(row=>row.rotation&&row.place>0&&row.place<=15).length;
+  const role=inB||s.chapter===3?'Kadra B':s.chapter>=4?'Kadra A':s.chapter>=1?'Kadra młodzieżowa':'Zawodnik klubowy';
   const callup=teamOpen(s),lastTeam=s.teamHistory.at(-1),staffPending=Boolean(newStaff(s));
   return `<h3 class="career-section">Kadra narodowa</h3><div class="career-board">
+    ${card(`<h4>${role}</h4>
+      ${inB?`<p>Startujesz w Pucharze Kontynentalnym. Powrót do kadry A po dwóch wynikach w TOP 15.</p>
+        <progress value="${Math.min(2,returnHits)}" max="2" aria-label="Postęp do powrotu do kadry A"></progress>
+        <p>${returnHits}/2 wyników w TOP 15</p>`:s.chapter>=4?`<p>Sztab ocenia ostatnie trzy starty w PŚ. ${s.world.relations.coach>=75?
+          'Przy obecnym zaufaniu rotacja następuje po trzech słabszych wynikach.':'Dwa wyniki poza TOP 30 mogą uruchomić rotację.'}</p>`:
+        '<p>Wyniki startów otwierają drogę do wyższej kadry.</p>'}
+      ${action('Relacje ze sztabem','tab','relationships')}`)}
     ${card(`<h4>Selekcja indywidualna</h4>
       ${s.chapter>=2?`<p>Forma z ostatnich ${board.events.length}/3 startów w bieżącym cyklu. Sztab porównuje punkty zdobyte przez Polaków w tych konkursach.</p>
         <table class="competition-table"><thead><tr><th>M.</th><th>Zawodnik</th><th>Pkt selekcji</th></tr></thead><tbody>
         ${board.rows.map(row=>`<tr${row.player?' class="player"':''}><td>${row.rank}.</td><td>${escapeHTML(row.name)}</td><td>${row.total}</td></tr>`).join('')}
         </tbody></table>
         ${[2,3].includes(s.chapter)?`<p>Do stałego awansu potrzebujesz celu sezonu i miejsca w TOP ${board.quota} selekcji.${s.chapter===3?' Dobry start gościnny w PŚ może potwierdzić miejsce.':''}</p>`:''}
-        ${s.chapter===4?'<p>Dwa wyniki poza TOP 30 w ostatnich trzech startach sezonu kierują cię z powrotem do Pucharu Kontynentalnego.</p>':''}
-        ${losesWorldCupPlace(s)?`<p><strong>${s.calendarVersion?'Miejsce w kadrze zagrożone. Sztab oceni ostatnie trzy wyniki po finale sezonu.':'Decyzja sztabu · po tym starcie wracasz do Pucharu Kontynentalnego.'}</strong></p>`:''}`:
+`:
         '<p>Selekcja międzynarodowa rozpoczyna się w FIS Cupie.</p>'}
       ${guest?`<p>${s.guest?'Przyjęte powołanie · gościnny start PŚ w Zakopanem.':'TOP 10 i miejsce w selekcji dają ci gościnny start PŚ w Zakopanem zamiast najbliższego konkursu PK.'}</p>
         <div class="career-actions">${s.guest?action('Wróć do konkursu PK','guest','decline'):action('Przyjmij gościnny start PŚ','guest','accept',{primary:true})}</div>`:''}`)}
@@ -1059,7 +1180,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        <div class="career-content">${active?`<nav class="career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
-       ${({plan:()=>planView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
+       ${({plan:()=>planView(state,hillName),news:()=>newsView(state),relationships:()=>relationshipsView(state),rivals:()=>rivalsView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
          gear:()=>gearView(state,hillName,activeSlot,selectedGear),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state,awards),save:()=>card(`<h3>Ustawienia kariery</h3>
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>
@@ -1089,6 +1210,14 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
       body.querySelector('[data-primary], input')?.focus({preventScroll:true});
     }
     if(awards)mountCabinet(body,awards,library.read(state.id,'@podium'));
+    const photo=body.querySelector('[data-competition-photo]');
+    if(page==='news'&&state&&photo)library.read(state.id,'@podium').then(rows=>{
+      const image=rows?.find(row=>row.id===photo.dataset.competitionPhoto)?.image;
+      if(photo.isConnected&&typeof image==='string'&&/^data:image\/(webp|png|jpeg);base64,/.test(image)){
+        photo.src=image;
+        photo.hidden=false;
+      }
+    });
   }
   function loadVideo() {
     const id=state?.id,hill=state?.reviewHill;
@@ -1117,7 +1246,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
   }
   function attemptConfig(careerState) {
     const {pending}=careerState,team=pending.kind==='team',race=team?teamRaceFor(careerState):current(careerState);
-    const chapterIndex=!team&&(careerState.guest||careerState.chapter===5&&!race.medals)?4:careerState.chapter;
+    const chapterIndex=race.rotation?3:!team&&(careerState.guest||careerState.chapter===5&&!race.medals)?4:careerState.chapter;
     const chapter=chapters[chapterIndex];
     const hill=hillFor(race.hill),training=pending.kind!=='contest'&&!team;
     const trainingWind=({takeoff:[.15,0],flight:[.6,1.4],landing:[.1,0],test:[.75,.55]})[pending.kind];
@@ -1132,7 +1261,10 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
         sponsor:sponsor?{mark:sponsor.mark,color:sponsor.color}:null},
       payout:(place,tied)=>careerPayout(place,chapterIndex,tied,race.medals),
       hill,race,date:race.date?raceDate(race):null,format:team?{count:1,qualify:0,rounds:2,final:8}:raceFormat(chapter,race),club:chapter.club,rivals:chapter.rivals,level:chapter.level,training,trainingWind,fixedWeather:!!pending.bench,
-      difficulty:careerState.difficulty,chapter:chapterIndex,seed:pending.seed,checkpoint:pending.checkpoint,gustScale,impulse
+      difficulty:careerState.difficulty,chapter:chapterIndex,seed:pending.seed,checkpoint:pending.checkpoint,
+      rivalFor:!team?row=>careerRival(careerState,row,hill.hs,chapterIndex,hill.id):null,
+      timingTolerance:pending.form?.timingTolerance,inrunStability:pending.form?.inrunStability,
+      gustScale:gustScale*(pending.form?.flightStability??1),impulse
     };
   }
   function simulateNext(next) {
@@ -1143,7 +1275,8 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     const attempt=attemptConfig(next);
     const recent=next.history.filter(entry=>entry.technique).slice(-3);
     const timing=recent.length?recent.reduce((sum,entry)=>sum+entry.technique.timing,0)/recent.length:.80;
-    const form={ability:.49+(next.readiness-75)*.003+(timing-.80)*.45+(attempt.impulse-1)*1.8,
+    const form={ability:.49+(next.readiness-75)*.003+(timing-.80)*.45+(attempt.impulse-1)*1.8+
+      (careerForm(next).score-57)*.003,
       stability:attempt.gustScale,fall:Math.max(.015,.06-next.readiness*.0004-(next.skills.telemark??0)*.003),
       style:(next.skills.telemark??0)*.35};
     const {jump,result}=simulateContest(attempt,form);
@@ -1208,6 +1341,12 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
       if(store(next=>preparation(next,'difficulty',event.target.value))) notice='Zmieniono poziom trudności kariery.';
       render();
       body.querySelector('#career-difficulty')?.focus();
+      return;
+    }
+    if(event.target.id==='career-peak-target'&&event.target.value!=='') {
+      notice='';
+      store(next=>preparation(next,'peak',event.target.value));
+      render();
       return;
     }
     if(event.target.id!=='career-standings-season') return;

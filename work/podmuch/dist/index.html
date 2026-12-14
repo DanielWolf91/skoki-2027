@@ -1527,11 +1527,12 @@ const perfectTakeoffWindow=.025;
 const lateTakeoffWindow=.14;
 const playerTakeoffImpulse=2.64;
 function takeoffScore(lead) {
+  const tolerance=careerAttempt?.timingTolerance??1;
   if(lead<0) {
     const late=-lead;
-    return Math.exp(-late/.082)*(1-smooth(.09,lateTakeoffWindow,late));
+    return Math.exp(-late/(.082*tolerance))*(1-smooth(.09,lateTakeoffWindow,late));
   }
-  return Math.exp(-((Math.max(0,lead-perfectTakeoffWindow)/.112)**2));
+  return Math.exp(-((Math.max(0,lead-perfectTakeoffWindow)/(.112*tolerance))**2));
 }
 const timingPercent=()=>s.timing===1?100:Math.min(99,Math.round(s.timing*100));
 const chordWindow=.085;
@@ -1604,7 +1605,7 @@ const flightArcUnitsPerDegree=.02;
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
   const fast=smooth(4,27,actor.v);
-  return mix(.35,.25,fast)*(weather==='snow'?.73:1);
+  return mix(.35,.25,fast)*(weather==='snow'?.73:1)*(careerAttempt?.inrunStability??1);
 }
 function updateInrunBalance(dt) {
   const age=s.tick-inrunFocusTime;
@@ -2328,7 +2329,8 @@ function simulatedJump(athlete,stage,hill,playerForm=null) {
   const hardReach=competition.hardCareerReach;
   const rivalModifier=playerForm?0:careerRivalAdjustment[competition.careerDifficulty]??0;
   const ability=playerForm?clamp(playerForm.ability+(form-.5)*.24,.08,.92):
-    cup?mix(form,1-(athlete.bib-1)/(worldCupRivals.length-1),.72):form;
+    cup?mix(form,1-(athlete.bib-1)/(worldCupRivals.length-1),.72):
+    athlete.careerProfile?clamp(mix(form,.52,.45)+athlete.careerProfile.adjustment,.05,.97):form;
   const wind=(random()+random()-1)*1.9;
   const windPoints=windCompensation(hill,wind),metre=metreValue(hill.k);
   const hillMargin=hill.hs-hill.k;
@@ -2768,6 +2770,17 @@ function createCareerCompetition(attempt) {
   } else {
     contest.roster=(club?[...local,...contest.roster.filter(row=>!local.includes(row))]:contest.roster).slice(0,roster);
   }
+  if(attempt.rivalFor){
+    const seen=new Set(contest.roster.map(row=>row.country+'|'+row.name));
+    contest.roster=contest.roster.map(row=>{
+      if(row.human)return row;
+      const update=attempt.rivalFor(row);
+      const identity=update.country+'|'+update.name;
+      if(update.name!==row.name&&seen.has(identity))return row;
+      seen.add(identity);
+      return {...row,...update};
+    });
+  }
   contest.difficulty=level;
   contest.careerDifficulty=attempt.difficulty??'medium';
   if(contest.careerDifficulty==='hard') contest.hardCareerReach=hardCareerReach[attempt.chapter??4];
@@ -2812,7 +2825,7 @@ function careerCompetitionResult() {
     tied:row?rows.filter(entry=>entry.place===row.place).length:1};
   if(ko) result.scores=rows.map(entry=>[entry.bib,entry.points]);
   if(team) result.team=rows.map(({country,place,points})=>({country,place,points}));
-  else result.rivals=rows.filter(entry=>!entry.human).map(({country,name,place})=>[country,name,place]);
+  else result.rivals=rows.filter(entry=>!entry.human).map(({country,name,place,careerProfile})=>[country,name,place,careerProfile]);
   return result;
 }
 function simulateCareerContest(attempt,form) {

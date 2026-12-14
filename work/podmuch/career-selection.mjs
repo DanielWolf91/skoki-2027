@@ -22,7 +22,8 @@ export function seasonTable(history,cycle,season,profile) {
   return {events:events.length,rows:ordered.map((row,i)=>({...row,place:row.points?1+ordered.slice(0,i).filter(other=>position(other,row)>0).length:null}))};
 }
 export function nationalSelection(state) {
-  const events=state.history.filter(entry=>(entry.cycle??entry.chapter)===state.chapter).slice(-3);
+  const cycle=state.chapter>=4&&state.world?.squad.assignment==='b'?3:Math.min(4,state.chapter);
+  const events=state.history.filter(entry=>(entry.cycle??entry.chapter)===cycle).slice(-3);
   const scores=new Map([['player',{name:state.profile.name,total:0,starts:0,player:true}]]);
   for(const entry of events) {
     const home=entry.rivals?.filter(([country])=>country===state.profile.country)??[];
