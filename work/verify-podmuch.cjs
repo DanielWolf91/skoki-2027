@@ -613,6 +613,24 @@ stage.events.pointermove({pointerId:2,clientX:190,clientY:110});
 stage.events.pointerup({pointerId:2});
 const dragged=JSON.parse(storage.get('podmuch-camera'));
 assert(Math.abs(dragged.angle-151.8)<.0001&&Math.abs(dragged.height-2.2)<.0001);
+let middlePrevented=false;
+stage.events.pointerdown({button:1,target:canvas,pointerId:3,clientX:0,clientY:100,
+  preventDefault(){middlePrevented=true;}});
+assert(middlePrevented);
+assert.equal(vm.runInContext('cameraSettings.view',context),8);
+stage.events.pointermove({pointerId:3,clientX:750,clientY:110});
+assert(Math.abs(vm.runInContext('cameraSettings.angle',context))<1e-8);
+stage.events.pointermove({pointerId:3,clientX:1125,clientY:110});
+stage.events.pointerup({pointerId:3});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera-views'))[8],{zoom:100,height:.55,angle:-180,frameX:0,frameY:0});
+assert(vm.runInContext(`(() => {
+  const shot=angle=>viewGoal(s,{...cameraSettings,height:0,angle});
+  const a=shot(0),b=shot(90),c=shot(180),d=shot(360);
+  return a.plannedEye[0]<s.x&&b.plannedEye[2]<s.z&&c.plannedEye[0]>s.x&&
+    Math.hypot(...subtract(a.plannedEye,d.plannedEye))<1e-8&&
+    Math.hypot(...subtract(a.plannedAim,b.plannedAim))<1e-8;
+})()`,context),'Kamera zatacza pełny obrót wokół skoczka');
+vm.runInContext(`useCamera(${dragged.view})`,context);
 const angles=vm.runInContext(`
 init(0);start();action();
 while(s.state==='inrun') {
@@ -1004,6 +1022,8 @@ assert.equal(el('menu-camera-name').textContent,'Szerokie ujęcie');
 events.keydown({code:'Digit1'});
 events.keydown({code:'Digit8'});
 assert.equal(el('menu-camera-name').textContent,'Szerokie ujęcie');
+events.keydown({code:'KeyC'});
+assert.equal(el('menu-camera-name').textContent,'Orbita 360°');
 events.keydown({code:'KeyC'});
 assert.equal(el('menu-camera-name').textContent,'Za skoczkiem');
 let wheels=0;
