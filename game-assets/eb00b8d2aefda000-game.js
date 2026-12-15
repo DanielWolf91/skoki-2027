@@ -301,9 +301,13 @@ let competition=null,modeChoice='training',trialChoice=false;
 const startGateKey='podmuch-start-gates';
 const storedGates=stored(startGateKey,{});
 const startGates=Object.fromEntries(['training','contest'].map(mode=>[
-  mode,gateNumbers.includes(storedGates?.[mode])?storedGates[mode]:defaultGate
+  mode,gateNumbers.includes(storedGates?.[mode])?storedGates[mode]:null
 ]));
-const selectedGate=()=>competition?.gate??(!competition&&!careerAttempt&&!onlineJump?startGates[modeChoice]:null)??defaultGate;
+const recommendedTrainingGates={planica:12,vikersund:10};
+function menuStartGate(mode) {
+  return startGates[mode]??(mode==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate);
+}
+const selectedGate=()=>competition?.gate??(!competition&&!careerAttempt&&!onlineJump?menuStartGate(modeChoice):defaultGate);
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const careerRivalAdjustment={easy:-1,medium:0,hard:1};
@@ -782,7 +786,7 @@ function start(stamp=null) {
     menuHill=activeHill;
     competition=createCompetition(modeChoice,activeHill,trialChoice);
     if(modeChoice==='contest') {
-      competition.gate=startGates.contest;
+      competition.gate=menuStartGate('contest');
       competition.gateSpeedDelta=gateSpeedChange(activeHill,competition.gate);
     }
     useHill(competition.events[0].hill,false);
@@ -8877,7 +8881,11 @@ $('reset').addEventListener('click',resetAttempt);
 $('return-menu').addEventListener('click',returnToMenu);
 function updateModeMenu() {
   $('start-gate-choice').hidden=!Object.hasOwn(startGates,modeChoice);
-  $('start-gate').value=String(startGates[modeChoice]??defaultGate);
+  const gateSelect=$('start-gate');
+  const recommended=modeChoice==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate;
+  gateSelect.innerHTML=`<option value="auto">Domyślna · ${recommended}</option>`+
+    gateNumbers.map(gate=>`<option value="${gate}">${gate}</option>`).join('');
+  gateSelect.value=startGates[modeChoice]==null?'auto':String(startGates[modeChoice]);
   $('cup-settings').hidden=modeChoice!=='cup';
   $('cup-difficulty').value=cupDifficulty;
   $('cup-players').textContent=`Gracze lokalni (${cupProfiles().length})`;
@@ -8897,16 +8905,13 @@ function updateModeMenu() {
   $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour';
   $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:'4 skocznie';
 }
-$('start-gate').innerHTML=gateNumbers.map(gate=>
-  `<option value="${gate}">${gate}${gate===defaultGate?' · domyślna':''}</option>`).join('');
-$('start-gate').value=String(startGates[modeChoice]);
 $('start-gate').addEventListener('change',e=>{
-  const gate=Number(e.target.value);
-  if(!Object.hasOwn(startGates,modeChoice)||!gateNumbers.includes(gate)||s.state!=='ready') return;
+  const gate=e.target.value==='auto'?null:Number(e.target.value);
+  if(!Object.hasOwn(startGates,modeChoice)||(gate!==null&&!gateNumbers.includes(gate))||s.state!=='ready') return;
   startGates[modeChoice]=gate;
   remember(startGateKey,startGates);
-  s.gate=gate;
-  s.x=startGateX(gate);
+  s.gate=selectedGate();
+  s.x=startGateX(s.gate);
   s.y=ramp(s.x);
   cameraReset=true;
 });

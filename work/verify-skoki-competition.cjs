@@ -76,7 +76,21 @@ assert(run(`
       late.trackSnow>.9&&dry.trackSnow===0&&drySpeed>snowSpeed;
   })()
 `),'Opady i narastający opór torów przy stałej porze zawodów');
-assert.equal(el('start-gate').value,'8');
+assert.equal(el('start-gate').value,'auto');
+for(const [id,gate] of [['planica',12],['vikersund',10],['zakopane',8]]){
+  run(`useHill(starterHills.find(hill=>hill.id==='${id}'),false,0)`);
+  assert.equal(el('start-gate').value,'auto');
+  assert.match(el('start-gate').innerHTML,new RegExp('Domyślna · '+gate+'<'));
+  click('start');
+  assert.equal(run('s.gate'),gate);
+  run('returnToMenu()');
+}
+chooseGate(7);
+run("useHill(starterHills.find(hill=>hill.id==='planica'),false,0)");
+assert.equal(run('s.gate'),7);
+chooseGate('auto');
+assert.equal(run('s.gate'),12);
+run('useHill(zakopane,false,0)');
 const gateSpeeds=[1,8,12].map(gate=>{
   chooseGate(gate);
   click('start');
@@ -91,7 +105,7 @@ const gateSpeeds=[1,8,12].map(gate=>{
 assert(gateSpeeds[0]<gateSpeeds[1]&&gateSpeeds[1]<gateSpeeds[2]);
 assert(Math.abs(gateSpeeds[1]-25)<1);
 el('game-mode').events.change({target:{value:'contest'}});
-assert.equal(el('start-gate').value,'8');
+assert.equal(el('start-gate').value,'auto');
 chooseGate(12);
 click('start');
 assert(run('competition.gate===12&&competition.gateSpeedDelta>0&&(!cpuShow||cpuActor().x===startGateX(12))'));

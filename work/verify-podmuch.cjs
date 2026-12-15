@@ -671,6 +671,8 @@ assert(vm.runInContext(`(() => {
 })()`,context));
 assert(Math.max(...angles.map(s=>s.roll))-Math.min(...angles.map(s=>s.roll))>.020);
 const venues=vm.runInContext(`
+const previousTrainingGate=startGates.training;
+startGates.training=defaultGate; // The reference speeds correspond to gate 8 on every hill.
 const generated=[...starterHills.slice(1),{id:'small-test',name:'Min',k:35,hs:45},{id:'large-test',name:'Max',k:223,hs:250}];
 const venueResults=generated.map(hill=>{
   if(!validHill(hill)) throw Error('Błędna skocznia');
@@ -680,6 +682,7 @@ const venueResults=generated.map(hill=>{
     expected:referenceInrunSpeed(hill)*3.6,xStart:initialX,xEnd:runoutEnd,
     kLine:distanceAtX(xAtDistance(hill.k)),hsLine:distanceAtX(xAtDistance(hill.hs))};
 });
+startGates.training=previousTrainingGate;
 prepareHill(zakopane);
 init(0);start();action();
 while(secondsToLip(s)>step) simulate(step);
