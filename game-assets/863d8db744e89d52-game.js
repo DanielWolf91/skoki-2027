@@ -1305,20 +1305,22 @@ function storeTracks(lines) {
   if(snowRuns.length>18)snowRuns.shift();
   return lines;
 }
-function archiveTracks(actor) {
-  if(!recording?.frames||recording.tracks||actor.outStart===undefined)return;
-  const lines=[[],[]];
-  let prev=-Infinity;
-  for(const sample of recording.frames){
-    if(sample.state!=='outrun'||sample.x-prev<.47)continue;
-    prev=sample.x;
-    if(sample.landing==='Upadek')lines[0].push([prev,sample.z,.76]);
-    else {
-      const paths=skiPaths(sample),bands=skiContactBands(sample,paths,0,1);
-      bands.forEach(([a,b],i)=>lines[i].push([prev,sample.z+(a+b)*.5,b-a]));
-    }
+// Accumulate the permanent snow imprint during braking. Computing every pose
+// when the score appears would put the entire runout on one animation frame.
+function recordTrackSample(frame) {
+  const lines=recording.pendingTracks??=[[],[]];
+  const x=frame.x,prev=lines[0].at(-1)?.[0]??-Infinity;
+  if(x-prev<.47)return;
+  if(frame.landing==='Upadek')lines[0].push([x,frame.z,.76]);
+  else {
+    const bands=skiContactBands(frame,traceSkiPaths(frame),0,1);
+    bands.forEach(([a,b],i)=>lines[i].push([x,frame.z+(a+b)*.5,b-a]));
   }
-  recording.tracks=storeTracks(lines);
+}
+function archiveTracks(actor) {
+  if(!recording?.pendingTracks||recording.tracks||actor.outStart===undefined)return;
+  recording.tracks=storeTracks(recording.pendingTracks);
+  delete recording.pendingTracks;
 }
 function archiveOpponent(row) {
   const x0=xAtDistance(row.distance);
@@ -2769,6 +2771,7 @@ function recordFrame(tick=s.tick) {
   frame.tick=tick;
   if(last?.tick===tick) recording.frames[recording.frames.length-1]=frame;
   else recording.frames.push(frame);
+  if(frame.state==='outrun')recordTrackSample(frame);
 }
 function captureCareerClip(jump) {
   const frames=recording?.frames;
@@ -2826,9 +2829,10 @@ function boardReplay(actor) {
   };
   return {source,age,sample};
 }
+const screenSkis=[];
 function boardSkier(frame,appearance){
   const rig={};
-  const faces=skier({...frame,appearance},rig);
+  const faces=skier({...frame,appearance},rig,null,screenSkis);
   return {rig,faces};
 }
 function recordReplayClips(frames) {
@@ -3498,15 +3502,22 @@ function renderFlightArc(actor,skis,view,elapsed) {
   flightArcVisual=visual;
 
   const start=visual.left,end=visual.right;
-  // Restrict the same quadratic curve to the active interval.
-  const controlY=flightArcY(start)+28*(1-2*start)*(end-start);
-  $('flight-arc-zone').setAttribute('d',`M${flightArcX(start)} ${flightArcY(start)} Q${flightArcX((start+end)*.5)} ${controlY} ${flightArcX(end)} ${flightArcY(end)}`);
+  // Keep the full precision filter, but don't repaint the SVG for sub-pixel noise.
+  const snap=n=>Math.round(n*100)/100;
+  const left=snap(flightArcX(start)),right=snap(flightArcX(end));
+  if(visual.zoneLeft!==left||visual.zoneRight!==right) {
+    const controlY=flightArcY(start)+28*(1-2*start)*(end-start);
+    $('flight-arc-zone').setAttribute('d',`M${left} ${snap(flightArcY(start))} Q${snap((left+right)*.5)} ${snap(controlY)} ${right} ${snap(flightArcY(end))}`);
+    visual.zoneLeft=left;visual.zoneRight=right;
+  }
+  const cx=snap(flightArcX(visual.marker)),cy=snap(flightArcY(visual.marker));
   const marker=$('flight-arc-marker');
-  marker.setAttribute('cx',flightArcX(visual.marker));
-  marker.setAttribute('cy',flightArcY(visual.marker));
-  arc.dataset.phase=actor.state;
-  arc.style.width=`${span}px`;
-  arc.style.transform=anchor?`translate3d(${visual.x-span*.5}px,${visual.y}px,0)`:'';
+  if(visual.cx!==cx){marker.setAttribute('cx',cx);visual.cx=cx;}
+  if(visual.cy!==cy){marker.setAttribute('cy',cy);visual.cy=cy;}
+  if(arc.dataset.phase!==actor.state)arc.dataset.phase=actor.state;
+  if(visual.span!==span){arc.style.width=`${span}px`;visual.span=span;}
+  const transform=anchor?`translate3d(${snap(visual.x-span*.5)}px,${snap(visual.y)}px,0)`:'';
+  if(visual.transform!==transform){arc.style.transform=transform;visual.transform=transform;}
   const side=visual.marker<start?'left':visual.marker>end?'right':'center';
   if(arc.dataset.side!==side) arc.dataset.side=side;
 }
@@ -7000,10 +7011,11 @@ function podiumEquipment(actor,grip,draw,geometry,world,textured) {
 function poseRotation({angle,roll},yaw) {
   const ca=Math.cos(angle),sa=Math.sin(angle),cr=Math.cos(roll),sr=Math.sin(roll);
   const ch=Math.cos(yaw),sh=Math.sin(yaw);
-  return ([x,y,z])=>{
+  return ([x,y,z],out=[0,0,0])=>{
     const up=y*cr-z*sr;
     const ahead=x*ca-up*sa,side=y*sr+z*cr;
-    return [ahead*ch-side*sh,x*sa+up*ca,ahead*sh+side*ch];
+    out[0]=ahead*ch-side*sh;out[1]=x*sa+up*ca;out[2]=ahead*sh+side*ch;
+    return out;
   };
 }
 const skiStance=pose=>.27+Math.abs(pose.spread)*.40+(pose.stanceGain||0);
@@ -7243,7 +7255,22 @@ function finishSkier(actor,action,time,seed=0,still=false) {
   }
   return {rig,faces};
 }
-function skier(actor=s,rig=null,skiTips=null) {
+// Render passes own separate scratch meshes. A replay on the video board must
+// never move the main skiers' vertices. Snapshot and podium callers stay independent.
+const sceneSkis=[];
+function skiMesh(cache,index,sections,paint,accent,sponsor) {
+  const mesh=cache[index];
+  if(mesh&&mesh.sections===sections&&mesh.paint===paint&&mesh.accent===accent&&
+    mesh.mark===sponsor?.mark&&mesh.color===sponsor?.color)return mesh;
+  const vertices=[],faces=[];
+  drawSkiBody(sections,(x,y,z)=>{
+    const point=[0,0,0];
+    vertices.push({x,y,z,point});
+    return point;
+  },(list,color,material=0,uv=null)=>face(list,color,faces,material,null,0,uv),paint,true,sponsor,accent);
+  return cache[index]={sections,paint,accent,mark:sponsor?.mark,color:sponsor?.color,vertices,faces};
+}
+function skier(actor=s,rig=null,skiTips=null,cache=null) {
   const geometry=[];
   const outfit=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
   const pose={...jumperPose(actor,outfit.technique)};
@@ -7343,20 +7370,27 @@ function skier(actor=s,rig=null,skiTips=null) {
     const edge=radians(motion*(side*5.6+correction*.93))+(pose.edge||0)*(pose.balanceSide||side);
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),ce=Math.cos(edge),se=Math.sin(edge);
     const carried=exitArms&&carriedSki(actor,exitArms,side);
-    function skiPoint(x,y,z) {
+    const ground=[0,0,0];
+    const conform=actor.outfitPreview&&actor.previewPhase!=='flight'||
+      (actor.exitAge===undefined&&(actor.state==='outrun'||actor.state==='result')&&actor.landing!=='Upadek');
+    const contactWeight=conform?(actor.outfitPreview?1:smooth(0,.07,actor.tick-actor.outStart)):0;
+    const pressure=1+side*frontLoad+motion*side*clamp((crosswind-(actor.vz||0))*.15,-.26,.26);
+    function skiPoint(x,y,z,position=[0,0,0]) {
       if(carried)return carried(x,y,z);
       const length=x-binding[0], up=(y-.045)*ce-z*se;
       const width=(y-.045)*se+z*ce;
       const run=length*cp-up*sp;
       const tip=length>=0;
       const along=Math.abs(length)/Math.abs((tip?skiNose:skiTail)-binding[0]);
-      const pressure=1+side*frontLoad+motion*side*clamp((crosswind-(actor.vz||0))*.15,-.26,.26);
       const bend=(tip?noseBend:tailBend)*pressure*along*along*(3-along)*.5;
-      const position=[binding[0]+offset+run*cy-width*sy,.045+length*sp+up*cp+bend,side*stance+run*sy+width*cy];
-      if(actor.outfitPreview&&actor.previewPhase!=='flight'||(actor.exitAge===undefined&&(actor.state==='outrun'||actor.state==='result')&&actor.landing!=='Upadek')) {
-        const ground=rotate([position[0],0,position[2]]);
+      position[0]=binding[0]+offset+run*cy-width*sy;
+      position[1]=.045+length*sp+up*cp+bend;
+      position[2]=side*stance+run*sy+width*cy;
+      if(contactWeight) {
+        ground[0]=position[0];ground[1]=0;ground[2]=position[2];
+        rotate(ground,ground);
         const correction=(terrain(actor.x+ground[0])-modelY-ground[1])/Math.max(.6,verticalScale);
-        position[1]+=correction*(actor.outfitPreview?1:smooth(0,.07,actor.tick-actor.outStart));
+        position[1]+=correction*contactWeight;
       }
       return position;
     }
@@ -7368,7 +7402,15 @@ function skier(actor=s,rig=null,skiTips=null) {
     if(skiTips) {
       skiTips.push(world(skiPoint(sections[0].x,.020,0)),world(skiPoint(sections.at(-1).x,.020,0)));
     }
-    if(!hideEquipment) drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
+    if(!hideEquipment&&cache&&rig) {
+      // Share section corners across adjacent faces, preserving all bevels, UVs and decals.
+      const body=skiMesh(cache,side<0?0:1,sections,paint,outfit.skiAccent,outfit.sponsor);
+      for(const {x,y,z,point} of body.vertices) {
+        rotate(skiPoint(x,y,z,point),point);
+        point[0]+=actor.x;point[1]+=modelY;point[2]+=sidePosition;
+      }
+      geometry.push(...body.faces);
+    } else if(!hideEquipment)drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
     const heelCos=Math.cos(heelAngle),heelSin=Math.sin(heelAngle);
@@ -8176,7 +8218,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const rig=interviewModel?.rig??(gpu?.usesRig?{}:null);
   const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
   const skiTips=balanceActive&&actor.state==='flight'?[]:null;
-  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,skiTips));
+  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,skiTips,sceneSkis));
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
   if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);

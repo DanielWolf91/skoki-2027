@@ -783,6 +783,27 @@ assert(vm.runInContext(`(() => {
 })()`,context),'Telebim zapętla sam skok od progu do kontaktu bez przewijania gry');
 assert(vm.runInContext(`(() => {
   const walk=exitSequence(s,true,true);
+  walk.time=4.7;
+  const flights=[replayFrame(1),replayFrame(s.flightStart+1),replayFrame(s.outStart+.18),exitActor(s,walk)];
+  const cache=[];
+  for(const appearance of [currentJumper(),{...currentJumper(),skiModel:'stable',skiAccent:'#e34666',
+        sponsor:{mark:'SKI',color:'#2277bb'}},currentJumper()]) {
+    const snapshot=actor=>JSON.stringify(skier({...actor,appearance},{}));
+    let first=null;
+    for(const frame of flights) {
+      const expected=snapshot(frame);
+      const model=skier({...frame,appearance},{},null,cache);
+      if(first&&first!==model[0])return false;
+      first=model[0];
+      if(JSON.stringify(model)!==expected)return false;
+      boardSkier(flights[1],appearance);
+      if(JSON.stringify(model)!==expected)return false;
+    }
+  }
+  return cache.length===2;
+})()`,context),'Siatka nart zachowuje geometrię, kolory, UV i odrębne położenie w powtórce');
+assert(vm.runInContext(`(() => {
+  const walk=exitSequence(s,true,true);
   for(const time of [.78,1.22,1.67,2.1,2.68,3.3,4.7,walk.duration]){
     walk.time=time;
     const actor=exitActor(s,walk),rig={},tips=[];
@@ -1055,6 +1076,16 @@ const variants=vm.runInContext(`
       spread=Math.min(pose.spread,spread);yaw=Math.max(yaw,Math.abs(s.yaw));
       maxStep=Math.max(maxStep,Math.abs(s.z-previousZ));previousZ=s.z;
     }
+    const expected=[[],[]];
+    let lastX=-Infinity;
+    for(const frame of recording.frames){
+      if(frame.state!=='outrun'||frame.x-lastX<.47)continue;
+      lastX=frame.x;
+      skiContactBands(frame,skiPaths(frame),0,1).forEach(([a,b],i)=>
+        expected[i].push([frame.x,frame.z+(a+b)*.5,b-a]));
+    }
+    if(recording.pendingTracks||snowRuns.at(-1)!==recording.tracks||
+      JSON.stringify(recording.tracks)!==JSON.stringify(expected))throw Error('Zmienione ślady hamowania');
     return {spread,yaw,z:s.z,x:s.x,maxStep,swath,glideGap,brakeWidth};
   }
   [brakeVariant(true,-1),brakeVariant(false,1),brakeVariant(false,-1)]
