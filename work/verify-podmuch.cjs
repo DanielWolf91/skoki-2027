@@ -839,8 +839,28 @@ assert(vm.runInContext(`(() => {
   };
   return fallen.landing==='Upadek'&&$('record-notice').hidden&&reached(first)&&reached(second);
 })()`,context),'Trening prowadzi na Lidera także bez rekordu i po upadku');
+assert(vm.runInContext(`(() => {
+  function lineMatches(distance) {
+    const green=displayRecordFaces(displayRecordDistance()).find(face=>face.color==='#13a85b');
+    return green&&Math.abs((green.list[0][0]+green.list[1][0])*.5-xAtDistance(distance))<1e-6;
+  }
+  best=100;
+  updateRecordLine();
+  run(0,true,true);
+  if(best<=100||!lineMatches(100))return false;
+  for(const record of [true,false]){
+    if(!openReplay(record))return false;
+    seekReplay(record?replay.clips.takeoffLength+replay.clips.landingAt:s.outStart);
+    if(!lineMatches(100))return false;
+    closeReplay();
+  }
+  start();
+  return lineMatches(best);
+})()`,context),'Linia poprzedniego rekordu przy lądowaniu i nowa linia przed kolejnym skokiem');
 vm.runInContext('best=0;run(0,true,true)',context);
 el('watch-record-replay').events.click();
+assert(vm.runInContext('displayRecordFaces(displayRecordDistance()).length===0',context),
+  'Pierwszy rekord skoczni nie ma wcześniejszej linii');
 assert.equal(el('replay-title').textContent,'Powtórka rekordu');
 assert.equal(el('replay-close').textContent,'Pomiń powtórkę');
 assert(el('replay-phase').textContent.includes(el('speed').textContent));

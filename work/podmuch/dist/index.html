@@ -1507,7 +1507,7 @@ function setPhase(state) {
   })[state]||'';
   if(state==='inrun') {
     if(stage&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stage.dataset.metrics='compact';
-    recording={frames:[],conditions:{...conditions},athlete:{...currentJumper()}};
+    recording={frames:[],conditions:{...conditions},athlete:{...currentJumper()},recordBeforeJump:best};
     s.equipment=careerAttempt?.equipment;
     s.flightTechnique=recording.athlete.technique;
     recordFrame();
@@ -3535,7 +3535,7 @@ function captureCareerClip(jump) {
     if(!before||i===frames.length-1||before.state!==item.state||item.tick-before.tick>=.042) compact.push(item);
   }
   const {previous,...summary}=s;
-  return {jump,summary,recording:{athlete:recording.athlete,conditions:recording.conditions,frames:compact}};
+  return {jump,summary,recording:{athlete:recording.athlete,conditions:recording.conditions,recordBeforeJump:recording.recordBeforeJump,frames:compact}};
 }
 const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','gust','brake','landCountdown','inrunLean'];
 function replayFrame(time,frames=recording.frames,smoothFlight=false) {
@@ -6082,6 +6082,7 @@ const clouds=Array.from({length:19},()=>[random(),random()*.23+.04,random()*.13+
 const peaks=Array.from({length:51},(_,i)=>.3+Math.sin(i*.59)*.045+random()*.1+(i%8===3?.074:0));
 let worldFaces=[],worldLamps=[];
 const recordFaces=[];
+let previousRecordLine=null;
 const leadFaces=[];
 let leadDistance=null,leadDash=null;
 function drawHillLine(x,color,into,dash=null) {
@@ -6092,11 +6093,11 @@ function drawHillLine(x,color,into,dash=null) {
     face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into);
   }
 }
-function drawLeadLine(actor,into) {
+function drawLeadLine(actor,into,recordDistance=best) {
   if(actor.windTarget?.leader===undefined) return;
   const distance=targetDistance(actor);
   if(!Number.isFinite(distance)||distance>distanceAt.at(-1)) return;
-  const dash=Math.abs(distance-best)<.5?1:null;
+  const dash=Math.abs(distance-recordDistance)<.5?1:null;
   if(distance!==leadDistance||dash!==leadDash) {
     leadDistance=distance;
     leadDash=dash;
@@ -6107,17 +6108,35 @@ function drawLeadLine(actor,into) {
 }
 function updateRecordLine() {
   leadDistance=null;
+  previousRecordLine=null;
   recordFaces.length=0;
-  if(best<=0||best>distanceAt.at(-1)) return;
-  const x=xAtDistance(best),w=landingWidth(x);
-  drawHillLine(x,'#13a85b',recordFaces,0);
+  buildRecordLine(best,recordFaces);
+}
+function displayRecordDistance() {
+  // The result and both replay formats compare with the mark at the start.
+  return (replay||(!cpuShow&&!ceremony&&!onlineLive&&s.state==='result'))
+    ?recording?.recordBeforeJump??best:best;
+}
+function displayRecordFaces(distance) {
+  if(distance===best)return recordFaces;
+  if(previousRecordLine?.distance!==distance) {
+    const faces=[];
+    buildRecordLine(distance,faces);
+    previousRecordLine={distance,faces};
+  }
+  return previousRecordLine.faces;
+}
+function buildRecordLine(distance,into) {
+  if(distance<=0||distance>distanceAt.at(-1)) return;
+  const x=xAtDistance(distance),w=landingWidth(x);
+  drawHillLine(x,'#13a85b',into,0);
   const sign=['#4ba674','#17724a','#125c40'];
   for(const side of [-1,1]) {
     const z=side*(w+.44),y=terrain(x);
-    box(x-.06,y,z-.062,.12,1.31,.124,sign,recordFaces);
-    box(x-.07,y+1.03,z-.34,.14,.54,.68,sign,recordFaces);
-    letters('R',[x-.086,y+1.47,z],[0,1],.050,'#ffffff',recordFaces);
-    letters('R',[x+.086,y+1.47,z],[0,-1],.050,'#ffffff',recordFaces);
+    box(x-.06,y,z-.062,.12,1.31,.124,sign,into);
+    box(x-.07,y+1.03,z-.34,.14,.54,.68,sign,into);
+    letters('R',[x-.086,y+1.47,z],[0,1],.050,'#ffffff',into);
+    letters('R',[x+.086,y+1.47,z],[0,-1],.050,'#ffffff',into);
   }
 }
 function spruceGlyph(letter) {
@@ -9016,12 +9035,13 @@ function render(elapsed,blend=1,visualTime=0) {
   if(!ceremony&&!openingFilm)drawWindStreamers(actor,model);
   visibleLeadFaces.length=0;
   if(afterJump&&!openingFilm&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
-  if(!ceremony) drawLeadLine(actor,visibleLeadFaces);
+  const recordDistance=displayRecordDistance();
+  if(!ceremony) drawLeadLine(actor,visibleLeadFaces,recordDistance);
   const awardFlags=ceremony?{...resultsVenue(),time:ceremony.still?0:ceremony.time,
     codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
   buildStartBench(gate);
-  const overlays=[recordFaces,visibleLeadFaces,startBench,eye[0]>benchX-1.81&&actor.x<benchX+26?startBackdrop:emptyOverlay,
+  const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,startBench,eye[0]>benchX-1.81&&actor.x<benchX+26?startBackdrop:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of overlays) model.push(...faces);
   const contact=skiContact(actor),shadow=jumperShadow(actor);
