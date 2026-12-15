@@ -7845,14 +7845,19 @@ function viewGoal(actor=s,settings=cameraSettings) {
     const approach=follow*smooth(.8,2,actor.tick-(actor.flightStart??actor.tick))*
       (1-smooth(.25,5.4*hillHeight,clearance));
     const drift=clamp(actor.touchdownVZ??actor.vz??0,-2,2);
+    // Keep the track and its rails close in the frame as the skier gains speed.
+    // Fade back into the regular flight camera over the release.
+    const inrun=actor.state==='inrun'||actor.state==='flight';
+    const proximity=inrun&&!reducedArcMotion?.matches?
+      smooth(4,23,actor.takeoffSpeed??actor.v)*(1-launch):0;
     plannedEye=[
-      actor.x-(mix(6.25,5.15,gate)+flight*2.25)-.32*follow,
-      actor.y+mix(2.95,2.67,gate)-flight*.20+.19*follow+.52*approach,
-      mix(-1.42,portrait?-1.22:-2.12,gate)-flight*1.09-.12*drift*follow-(portrait?.33:.92)*approach
+      actor.x-(mix(6.25,5.15,gate)+flight*2.25)-.32*follow+1.25*proximity,
+      actor.y+mix(2.95,2.67,gate)-flight*.20+.19*follow+.52*approach-.78*proximity,
+      mix(-1.42,portrait?-1.22:-2.12,gate)-flight*1.09-.12*drift*follow-(portrait?.33:.92)*approach-.30*proximity
     ];
-    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-1.42*approach,
+    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-1.42*approach-.36*proximity,
       -.65+.12*drift*follow];
-    focal=.94-.035*approach;
+    focal=.94-.035*approach-.045*proximity;
   }
   if(!fixedView(view)) {plannedEye[2]+=subject[2];plannedAim[2]+=subject[2];}
   const origin=fixedView(view)?plannedAim:subject, rad=radians(angle), c=Math.cos(rad), z=Math.sin(rad);
