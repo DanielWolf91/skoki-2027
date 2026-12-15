@@ -311,6 +311,14 @@ assert(vm.runInContext(`(() => {
   renderInrunArc(s,step);
   const marker=+$('flight-arc-marker').attrs.cx;
   const right=jumperPose(s),left=jumperPose({...s,inrunSway:-s.inrunSway});
+  const sample=sway=>{
+    const actor={...s,inrunSway:sway},rig={};
+    skier(actor,rig);
+    return {offset:jumperPose(actor).shoulder[2],contacts:JSON.stringify(rig.skiContacts)};
+  };
+  const neutral=sample(0),small=sample(.1),opposite=sample(-.1),peak=sample(1);
+  if(neutral.offset!==0||small.offset<.024||small.offset!==-opposite.offset||Math.abs(peak.offset-.123)>1e-6)return false;
+  if(![small,opposite,peak].every(p=>p.contacts===neutral.contacts))return false;
   const synced=s.inrunSway>0&&s.inrunSway<s.inrunLean&&Math.abs(marker-flightArcX(.5+s.inrunSway*.5))<.01;
   const tilt=right.shoulder[2]>right.head[2]&&right.head[2]>right.hip[2]&&left.shoulder[2]<0;
   while(s.state==='inrun')simulate(step);

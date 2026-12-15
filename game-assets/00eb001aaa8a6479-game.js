@@ -7018,7 +7018,10 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
   }
   if(actor.state==='inrun') {
     // Transfer pressure through the hips; keep the gaze steadier than the shoulders.
-    const lean=inrunMotion(actor)*(1-smooth(-.30,-.10,lipAge));
+    // Amplify small corrections in the groove without increasing peak reach.
+    const sway=inrunMotion(actor);
+    const gain=reducedArcMotion?.matches?1:2.4/(1+1.4*Math.abs(sway));
+    const lean=sway*gain*(1-smooth(-.30,-.10,lipAge));
     const load=Math.abs(lean);
     pose.hip[2]+=.066*lean;
     pose.hip[1]-=.014*load;
