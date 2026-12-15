@@ -640,7 +640,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   }
   const gate=selectedGate(),startX=startGateX(gate);
   s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
-    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunMouse:0,maxClearance:0,camReset:true};
+    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,camReset:true};
   recording=replay=null;
   afterJump=null;
   clearRecordNotice();
@@ -752,7 +752,7 @@ function setPhase(state) {
   if(state==='flight') {down.delete('left');down.delete('right');}
   if(!touchSteering||state==='inrun'||previous==='inrun') clearTouchButtons();
   updateTouchActions();
-  if(state!=='flight'&&state!=='inrun') hideFlightArc();
+  if(state!=='inrun') hideFlightArc();
   $('instruction').textContent=({
     waiting:'Obserwuj wiatr. Kliknij scenę lub naciśnij spację, żeby ruszyć.',
     inrun:'Utrzymuj balans w torach i wybij się na końcu progu.',
@@ -857,7 +857,7 @@ function takeoffScore(lead) {
   const width=mix(.17,.112,smooth(.085,.195,early));
   return Math.exp(-((early/width)**2));
 }
-const timingPercent=()=>s.timing===1?100:Math.min(99,Math.round(s.timing*100));
+const timingPercent=(jump=s)=>jump.timing===1?100:Math.min(99,Math.round(jump.timing*100));
 const chordWindow=.085;
 function showTakeoff() {
   const late=s.takeoffLead<0?' · spóźnione':'';
@@ -932,7 +932,7 @@ function steerRunout(dt,age,remaining) {
 const idealFlightPitch=8, openFlightPitch=26;
 const takeoffExtensionTime=.25;
 const telemarkEarly=.37,telemarkLate=.13;
-const flightArcUnitsPerDegree=.02;
+
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
   const fast=smooth(4,27,actor.v);
@@ -954,10 +954,16 @@ function updateInrunBalance(dt) {
   const mouse=steer?0:s.inrunMouse*-Math.expm1(-dt/.14);
   s.inrunMouse=steer?0:s.inrunMouse-mouse;
   s.inrunLean=clamp(s.inrunLean+((1.04*steer+drift)*dt+mouse)*ready-.85*s.inrunLean*dt,-1,1);
+  // One fixed-step filter for the athlete, the marker and recorded motion.
+  s.inrunSway=mix(s.inrunSway,s.inrunLean,-Math.expm1(-dt/.15));
   // Loading an edge against the groove adds friction as speed builds.
   const edgeLoad=smooth(inrunBalanceHalf(s),.78,Math.abs(s.inrunLean));
   const drag=((conditions.trackSnow||0)*.032+waxResistance(s.equipment,conditions.weather))*ready;
-  return (drag+(snow?.63:.49)*edgeLoad**.73*smooth(3,14,s.v))/Math.sqrt(hillScale);
+  const exposure=smooth(3,14,s.v),pressure=edgeLoad**.73;
+  // Fraction of possible groove friction, excluding snow and wax drag.
+  s.edgeLoss+=pressure*exposure*dt;
+  s.edgeExposure+=exposure*dt;
+  return (drag+(snow?.63:.49)*pressure*exposure)/Math.sqrt(hillScale);
 }
 function flightBalance(actor) {
   const age=Math.max(0,actor.tick-actor.flightStart)||0;
@@ -1088,7 +1094,7 @@ function simulate(stepSize) {
     return;
   }
   s.previous={x:s.x,y:s.y,z:s.z,yaw:s.yaw,tick:s.tick,pitch:s.pitch,skiPitch:s.skiPitch,armFold:s.armFold||0,
-    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide,inrunLean:s.inrunLean};
+    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide,inrunLean:s.inrunLean,inrunSway:s.inrunSway};
   s.tick+=dt;
   simWind(s.tick+(s.waited||0));
   if(s.state==='inrun') {
@@ -1168,6 +1174,12 @@ function simulate(stepSize) {
     const trimWeight=smooth(.52,.92,age);
     // Only judge settled flight, excluding the release and the landing setup.
     if(age>=.92&&s.landingTime===null&&s.landCountdown>.65) {
+      // Allow several efficient postures around the phase-dependent trim.
+      s.trimDuration+=dt;
+      const trimPenalty=smooth(.20,1.55,Math.abs(trimError));
+      const loss=(.35*trimPenalty+.65*smooth(1,2.4,Math.abs(lean)))*dt;
+      s.trimLoss+=loss;
+      s.trimBias+=Math.sign(trimError)*loss;
       if(lean>1.4) s.highTime=(s.highTime||0)+dt;
       if(lean< -1.4) s.lowTime=(s.lowTime||0)+dt;
       if(s.wind>.6&&Math.abs(trimError)<.55) s.windTime=(s.windTime||0)+dt;
@@ -1211,7 +1223,8 @@ function simulate(stepSize) {
       const lead=s.landingTime===null?null:contactTime-s.landingTime;
       s.landingImpact=Math.max(0,closing);
       s.touchdownAngle=Math.atan(slope(terrain,s.x));
-      const landing=resolveLanding(lead,s.landingStyle,normalLandingSpeed(s),Math.abs(s.pitch-balance.center),
+      s.contactPitchError=Math.abs(s.pitch-balance.center);
+      const landing=resolveLanding(lead,s.landingStyle,normalLandingSpeed(s),s.contactPitchError,
         distanceAtX(s.x)/activeHill.hs-1,s.vz);
       s.landingReason=landing.reason;
       s.landingLead=lead;
@@ -1359,6 +1372,46 @@ function jumpHint(jump) {
   if(jump.windTime>.8)return 'Dobra pozycja pod wiatr';
   return 'Wybicie w punkt';
 }
+// Coach feedback only. Never feed these percentages into physics or scoring.
+function jumpQuality(jump) {
+  const percent=value=>Math.round(100*clamp(value,0,1));
+  const grade=(loss,time)=>time>0?percent(1-loss/time):null;
+  const parallel=jump.landingStyle==='both';
+  const impact=smooth(7,parallel?15:14,normalLandingSpeed(jump));
+  const tilt=smooth(3,parallel?15:11,jump.contactPitchError??0);
+  return [
+    grade(jump.edgeLoss,jump.edgeExposure),
+    timingPercent(jump),
+    grade(jump.trimLoss,jump.trimDuration),
+    jump.landingQuality==null?null:percent(jump.landingQuality*(1-.25*impact-.2*tilt))
+  ];
+}
+function renderJumpQuality(jump) {
+  const scores=jumpQuality(jump);
+  const tone=n=>n==null?'unknown':n>=90?'great':n>=75?'good':n>=50?'fair':'poor';
+  $('jump-quality').innerHTML=['Najazd','Wybicie','Lot','Lądowanie'].map((name,i)=>{
+    const score=scores[i];
+    return `<div class="${tone(score)}">${name}<b>${score==null?'—':score+'%'}</b><i aria-hidden="true" style="--value:${score??0}%"></i></div>`;
+  }).join('');
+  let hint=jumpHint(jump),detail='',phase=1;
+  if(jump.landingReason) phase=3;
+  else if(jump.takeoffPower===1&&jump.takeoffLead!=null) {
+    if(jump.takeoffLead<0||jump.takeoffLead>perfectTakeoffWindow) {
+      const ms=Math.round(Math.abs(jump.takeoffLead)*1000);
+      detail=ms?` · ${ms} ms ${jump.takeoffLead<0?'po krawędzi':'przed krawędzią'}`:'';
+    } else if((jump.highTime||0)>.55||(jump.lowTime||0)>.55) phase=2;
+    else if(scores[0]!=null&&scores[0]<90) {
+      phase=0;hint='Utrzymaj znacznik w zielonej strefie na rozbiegu';
+    } else if(scores[2]!=null&&scores[2]<75) {
+      phase=2;
+      hint=Math.abs(jump.trimBias)<jump.trimLoss*.5?'Koryguj pozycję w locie mniejszymi ruchami':
+        jump.trimBias>0?'W locie pochyl nieco tułów':'W locie unieś nieco tułów';
+    }
+  }
+  $('takeoff-hint').textContent=hint;
+  $('quality-detail').textContent=detail;
+  $('jump-advice').dataset.tone=tone(scores[phase]);
+}
 function finish() {
   archiveTracks(s);
   const training=onlineJump?onlineJump.round===0:competition?competition.stage==='trial':true;
@@ -1384,7 +1437,7 @@ function finish() {
   $('distance').textContent=`${num(s.distance)} m`;
   $('points').textContent=num(s.points);
   $('result-speed').textContent=takeoffSpeedLabel(s.takeoffSpeed);
-  $('takeoff-hint').textContent=jumpHint(s);
+  renderJumpQuality(s);
   $('timing').textContent=`${timingPercent()}%`;
   showAthlete('result',recording?.athlete||currentJumper());
   $('style-points').textContent=`${num(s.stylePoints)} pkt`;
@@ -2790,7 +2843,7 @@ function captureCareerClip(jump) {
   const {previous,...summary}=s;
   return {jump,summary,recording:{athlete:recording.athlete,conditions:recording.conditions,recordBeforeJump:recording.recordBeforeJump,frames:compact}};
 }
-const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','gust','brake','landCountdown','inrunLean'];
+const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','gust','brake','landCountdown','inrunLean','inrunSway'];
 function replayFrame(time,frames=recording.frames,smoothFlight=false) {
   let low=0,high=frames.length-1;
   while(high-low>1) {
@@ -3448,14 +3501,12 @@ function updateHUD() {
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
 }
-function flightArcReading(actor) {
-  const {center,half}=flightBalance(actor);
-  const position=pitch=>clamp(.5+(pitch-idealFlightPitch)*flightArcUnitsPerDegree,0,1);
-  return {marker:position(actor.pitch),left:position(center-half),right:position(center+half)};
+function inrunMotion(actor) {
+  return (reducedArcMotion?.matches?actor.inrunLean:actor.inrunSway??actor.inrunLean)??0;
 }
 function inrunArcReading(actor) {
   const half=inrunBalanceHalf(actor)*.5;
-  return {marker:.5+actor.inrunLean*.5,left:.5-half,right:.5+half};
+  return {marker:.5+inrunMotion(actor)*.5,left:.5-half,right:.5+half};
 }
 const flightArcX=t=>7+146*t;
 const flightArcY=t=>6+56*t*(1-t);
@@ -3467,43 +3518,12 @@ function hideFlightArc() {
   delete $('flight-arc').dataset.side;
   delete $('flight-arc').dataset.phase;
 }
-function flightArcPosition(skis,view,span) {
-  if(!skis?.length) return null;
-  const {eye,right,up,forward,focal,centerX,centerY}=view;
-  let left=Infinity,rightmost=-Infinity,top=Infinity,bottom=-Infinity;
-  for(const point of skis) {
-    const relative=subtract(point,eye);
-    const depth=dot(relative,forward);
-    if(depth<.35) return null;
-    const x=centerX+focal*dot(relative,right)/depth;
-    const y=centerY-focal*dot(relative,up)/depth;
-    left=Math.min(left,x);rightmost=Math.max(rightmost,x);
-    top=Math.min(top,y);bottom=Math.max(bottom,y);
-  }
-  const y=bottom+clamp(width*.016,8,15);
-  const arcBottom=y+span*28/160;
-  const touch=stage.dataset.touchControls!==undefined;
-  const nearControls=arcBottom>height-(touch?150:84);
-  // Read the controls' actual position only when the arc approaches the bottom.
-  const overlapsControls=nearControls&&arcBottom>Math.min($('hud').hidden?height:$('hud').offsetTop,
-    touch?$('touch').offsetTop:height-44)-4;
-  if(rightmost<0||left>width||bottom<0||top>height||arcBottom>height||overlapsControls) return null;
-  return {x:clamp((left+rightmost)*.5,span*.5+8,width-span*.5-8),y};
-}
-function renderFlightArc(actor,skis,view,elapsed) {
-  const inrun=actor.state==='inrun';
-  const span=clamp(width*.18,92,144)*(inrun?1.5:1);
-  const anchor=inrun?null:flightArcPosition(skis,view,span);
-  if(!inrun&&!anchor) {hideFlightArc();return;}
-  const arc=$('flight-arc');
-  const reading=inrun?inrunArcReading(actor):flightArcReading(actor);
-  const visual=arc.dataset.phase===actor.state&&flightArcVisual?flightArcVisual:{...reading,...anchor};
+function renderInrunArc(actor,elapsed) {
+  const span=clamp(width*.18,92,144)*1.5;
+  const arc=$('flight-arc'),reading=inrunArcReading(actor);
+  const visual=flightArcVisual??{...reading};
   const weight=time=>reducedArcMotion?.matches?1:-Math.expm1(-elapsed/time);
-  visual.marker=mix(visual.marker,reading.marker,weight(inrun?.15:.065));
-  if(anchor) {
-    visual.x=clamp(mix(visual.x,anchor.x,weight(.12)),span*.5+8,width-span*.5-8);
-    visual.y=Math.min(mix(visual.y,anchor.y,weight(.12)),anchor.y);
-  }
+  visual.marker=reading.marker;
   for(const edge of ['left','right']) visual[edge]=mix(visual[edge],reading[edge],weight(.064));
   flightArcVisual=visual;
 
@@ -3522,8 +3542,6 @@ function renderFlightArc(actor,skis,view,elapsed) {
   if(visual.cy!==cy){marker.setAttribute('cy',cy);visual.cy=cy;}
   if(arc.dataset.phase!==actor.state)arc.dataset.phase=actor.state;
   if(visual.span!==span){arc.style.width=`${span}px`;visual.span=span;}
-  const transform=anchor?`translate3d(${snap(visual.x-span*.5)}px,${snap(visual.y)}px,0)`:'';
-  if(visual.transform!==transform){arc.style.transform=transform;visual.transform=transform;}
   const side=visual.marker<start?'left':visual.marker>end?'right':'center';
   if(arc.dataset.side!==side) arc.dataset.side=side;
 }
@@ -3856,6 +3874,8 @@ function selectPhoneResultTab(tab) {
   $('result').dataset.resultTab=tab;
   $('phone-result-judges').setAttribute('aria-pressed',String(tab==='judges'));
   $('phone-result-standings').setAttribute('aria-pressed',String(tab==='standings'));
+  $('phone-result-details').setAttribute('aria-pressed',String(tab==='details'));
+  $('result-details').open=tab==='details';
   $('phone-result-content').scrollTop=0;
 }
 let phoneResultActive=false;
@@ -3897,6 +3917,7 @@ function updatePhoneResultLayout() {
     $('phone-result-menu').append(...actionIds.filter(id=>id!=='again'&&id!=='watch-replay').map($));
     selectPhoneResultTab('judges');
   } else {
+    details.open=false;
     $('final-result').before(judges);
     $('phone-result-tabs').before(details);
     result.after(standings);
@@ -3905,6 +3926,7 @@ function updatePhoneResultLayout() {
 }
 phoneResultLayout?.addEventListener?.('change',updatePhoneResultLayout);
 $('phone-result-judges').addEventListener('click',()=>selectPhoneResultTab('judges'));
+$('phone-result-details').addEventListener('click',()=>selectPhoneResultTab('details'));
 $('phone-result-standings').addEventListener('click',()=>selectPhoneResultTab('standings'));
 $('phone-result-menu').addEventListener('click',event=>{
   if(event.target.closest('button')) $('phone-result-more').open=false;
@@ -6994,10 +7016,19 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     pose.head[0]+=.042*pose.gloves;
     pose.head[1]-=.028*pose.gloves;
   }
-  const lean=actor.state==='inrun'?(actor.inrunLean??0)*(1-smooth(-.30,-.10,lipAge)):0;
-  return {...pose,hip:[pose.hip[0],pose.hip[1],pose.hip[2]+lean*.055],
-    shoulder:[pose.shoulder[0],pose.shoulder[1],pose.shoulder[2]+lean*.094],
-    head:[pose.head[0],pose.head[1],pose.head[2]+lean*.094],angle:Math.atan(slope(ramp,actor.x))};
+  if(actor.state==='inrun') {
+    // Transfer pressure through the hips; keep the gaze steadier than the shoulders.
+    const lean=inrunMotion(actor)*(1-smooth(-.30,-.10,lipAge));
+    const load=Math.abs(lean);
+    pose.hip[2]+=.066*lean;
+    pose.hip[1]-=.014*load;
+    pose.shoulder[2]+=.123*lean;
+    pose.shoulder[1]-=.023*load;
+    pose.head[2]+=.102*lean;
+    pose.head[1]-=.016*load;
+    pose.bank=lean;
+  }
+  return {...pose,angle:Math.atan(slope(ramp,actor.x))};
 }
 function podiumEquipment(actor,grip,draw,geometry,world,textured) {
   medal(draw,actor.rank,actor.tick);
@@ -7343,6 +7374,10 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
       return [mix(point[0],goal[0],t)+.19*Math.sin(Math.PI*t),mix(point[1],goal[1],t),mix(-point[2],goal[2],t)];
     }
     const twist=point[2]*side*Math.sin(pose.torsoTurn||0);
+    if(pose.bank) {
+      const sway=pose.bank;
+      return [point[0]-twist,point[1]-side*.031*sway,point[2]*side+sway*(point===pose.hand?.045:.085)];
+    }
     if(pose.armCounter) {
       const amount=pose.armCounter*(point===pose.hand?1:.52);
       return [point[0]-twist+.018*side*amount,point[1]+.052*side*amount,point[2]*side-.042*amount];
@@ -7521,7 +7556,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
   const shoulder=move(pose.shoulder),head=move(pose.head);
   function athleteArm(side) {
     const turn=pose.torsoTurn||0;
-    const upper=[shoulder[0]-side*breadth*Math.sin(turn),shoulder[1]-.025,shoulder[2]+side*breadth*Math.cos(turn)];
+    const upper=[shoulder[0]-side*breadth*Math.sin(turn),shoulder[1]-.025-side*.026*(pose.bank||0),shoulder[2]+side*breadth*Math.cos(turn)];
     const guide=move(armPoint(pose.elbow,side)),target=move(armPoint(pose.hand,side));
     if(actor.ceremony&&side===actor.skiHand) return [upper,guide,target];
     const delta=subtract(target,upper),reach=Math.hypot(...delta);
@@ -8157,6 +8192,7 @@ function render(elapsed,blend=1,visualTime=0) {
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
     vx:mix(s.previous.vx,s.vx,blend),vy:mix(s.previous.vy,s.vy,blend),
     wind:mix(s.previous.wind,s.wind,blend),windSide:mix(s.previous.windSide,s.windSide,blend),
+    inrunSway:mix(s.previous.inrunSway??0,s.inrunSway??0,blend),
     pitch:mix(s.previous.pitch,s.pitch,blend),inrunLean:mix(s.previous.inrunLean??0,s.inrunLean??0,blend),
     skiPitch:s.skiPitch===undefined?undefined:mix(s.previous.skiPitch??s.takeoffAngle,s.skiPitch,blend),armFold:mix(s.previous.armFold||0,s.armFold||0,blend)
   }:s));
@@ -8256,11 +8292,10 @@ function render(elapsed,blend=1,visualTime=0) {
     finishSkier({...actor,appearance:actor.appearance||currentJumper()},'interview',finishZone.time,0,!!reducedArcMotion?.matches):null;
   const rig=interviewModel?.rig??(gpu?.usesRig?{}:null);
   const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
-  const skiTips=balanceActive&&actor.state==='flight'?[]:null;
-  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,skiTips,sceneSkis));
+  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,null,sceneSkis));
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
-  if(balanceActive&&(skiTips||actor.state==='inrun')) renderFlightArc(actor,skiTips,viewFrame,elapsed);
+  if(balanceActive&&actor.state==='inrun') renderInrunArc(actor,elapsed);
   else hideFlightArc();
   if(finishZone)gpu.clearView(finishZone,eye,aim,actor);
   const podium=[];
@@ -8954,12 +8989,12 @@ function controlsPanel() {
       <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
       <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div></section>
     </div>
-    <p class="setting-note desktop-guide">Trzymaj wskaźnik w zielonej strefie. Na rozbiegu śnieg ją zwęża. Po 10 sekundach na belce skoczek ruszy sam.</p>
+    <p class="setting-note desktop-guide">Na rozbiegu trzymaj wskaźnik w zielonej strefie. Śnieg ją zwęża. Po 10 sekundach na belce skoczek ruszy sam.</p>
     <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę.</p>
     <div class="mobile-guide">
       <h3>Przyciski na ekranie</h3>
       <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie i zachować prędkość. W śniegu strefa jest węższa. Na końcu progu dotknij „Wybij”.</li>
-      <li>W locie przytrzymaj „Pochyl” albo „Unieś” i puść, gdy wskaźnik wejdzie w zieloną strefę. Powtórz korektę, gdy znacznik wyjdzie poza strefę.</li>
+      <li>W locie obserwuj sylwetkę skoczka. Koryguj ją krótkimi dotknięciami „Pochyl” lub „Unieś”.</li>
       <li>Obserwuj narty i zeskok. Tuż przed kontaktem dotknij „Telemark” lub „Obunóż”.</li></ol>
     </div>
     <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
