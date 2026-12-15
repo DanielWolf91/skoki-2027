@@ -7881,10 +7881,11 @@ function viewGoal(actor=s,settings=cameraSettings) {
   const phoneFraming=fixedView(view)?1:clamp(width/height/1.1,.55,1);
   return {plannedEye,plannedAim,focal:focal*phoneFraming*zoom*distanceScale/100};
 }
-let gpu=null;
+let gpu=null,lastSceneCheck=null;
 function useRenderer(renderer) {
   if(!renderer) return;
   gpu=renderer;
+  lastSceneCheck=null;
   canvas.hidden=true;
   const faceButton=$('athlete-face-preview');
   if(faceButton) faceButton.hidden=!renderer.usesRig;
@@ -8356,11 +8357,17 @@ function render(elapsed,blend=1,visualTime=0) {
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
-    try {gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,finishZone,fireworks,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});return;}
-    catch(error) {
+    const sceneCheck=[actor.state,activeHill.id,width,height,conditions.day,conditions.weather,cameraSettings.quality].join('/');
+    const checkScene=lastSceneCheck!==sceneCheck;
+    try {
+      if(gpu.isContextLost?.())throw Error('Utracony kontekst WebGL');
+      gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,finishZone,fireworks,checkScene,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});
+      lastSceneCheck=sceneCheck;
+      return;
+    } catch(error) {
       console.warn('Tryb zgodności grafiki:',error);
       dropRenderer();
-      if(rig) {legacyRenderer();return;}
+      if(rig) {render(elapsed,blend,visualTime);return;}
     }
   }
   const polygons=[];
@@ -9434,9 +9441,14 @@ function settingsPanel(refresh=false) {
     (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
       '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
     `<p class="setting-note">Automatyczny dopasowuje rozdzielczość sceny i efekty do obciążenia. Wydajność ogranicza koszt cieni na słabszym sprzęcie. Ultra włącza dodatkowe cieniowanie i wygładzanie w ruchu.</p>
-    <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
+    <div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button>
+    ${gpu?'<button type="button" id="scene-compatibility">Przywróć obraz w trybie zgodności</button>':''}</div></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
+  $('scene-compatibility')?.addEventListener('click',()=>{
+    dropRenderer();
+    $('panel').close();
+  });
   for(const section of ['view','graphics']) $('camera-'+section+'-tab').addEventListener('click',()=>{
     for(const page of ['view','graphics']) {
       $('camera-'+page+'-options').hidden=page!==section;
@@ -9595,7 +9607,10 @@ document.addEventListener?.('visibilitychange',()=>{
   snowClock=null;
   followUntil=0;
   renderScale.pause();
-  if(!document.hidden) cameraReset=true;
+  if(!document.hidden) {
+    lastSceneCheck=null;
+    cameraReset=true;
+  }
 });
 const frameSamples=window.location&&new URLSearchParams(window.location.search).get('perf')==='1'?[]:null;
 if(frameSamples) window.skokiPerf={

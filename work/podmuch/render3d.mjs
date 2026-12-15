@@ -1143,6 +1143,17 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     renderWidth=width;renderHeight=height;renderRatio=ratio;
     renderer.setDrawingBufferSize(width,height,ratio);
   }
+  const gl=renderer.getContext();
+  const scenePixel=new Uint8Array(4);
+  function hasScenePixels() {
+    const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+    if(!width||!height||gl.isContextLost())return false;
+    for(const y of [.27,.72]) {
+      gl.readPixels(Math.floor(width*.5),Math.floor(height*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,scenePixel);
+      if(scenePixel[0]||scenePixel[1]||scenePixel[2])return true;
+    }
+    return false;
+  }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
     const collectGpuTime=settings.adaptive||measureGpu;
@@ -1154,6 +1165,16 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       drawScene(view,kitFaces,actor,rig,settings,selection,time,hill);
     } finally {
       budget.end();
+    }
+    if(hill.checkScene&&!hasScenePixels()) {
+      // The buffer can be empty without a context-loss event or a thrown draw error.
+      renderer.setRenderTarget(null);
+      renderer.autoClear=true;
+      renderer.render(scene,camera);
+      if(!hasScenePixels())throw Error('Pusta klatka WebGL');
+      canUsePost=false;
+      postEffects?.dispose();
+      postEffects=null;
     }
     output.draw(renderWidth,renderHeight);
   }
