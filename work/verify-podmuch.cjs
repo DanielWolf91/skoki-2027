@@ -56,6 +56,7 @@ function run(wind,timed,land,pitch,delay,landingCountdown=.30) {
         pressed=true;
       }
       if(pitch===undefined) steerFlight();
+      else if(typeof pitch==='function') s.pitch=pitch(s);
       else if(pitch!==null) s.pitch=pitch;
     }
     if(land && s.state==='flight' && s.landCountdown<=landingCountdown && s.landingTime===null) action();
@@ -1477,12 +1478,19 @@ if (process.argv.includes('--render')) {
 const flyingBalance=vm.runInContext(`
   prepareHill(starterHills.find(hill=>hill.id==='planica'));
   const flyingPassive=run(0,true,true,null);
-  const flyingControlled=run(0,true,true);
-  [flyingPassive,flyingControlled];
+  const trimPitch=actor=>{
+    if(actor.tick-actor.flightStart<.92||actor.landingTime!==null)return actor.pitch;
+    const {center,half}=flightBalance(actor);
+    const path=Math.atan2(actor.vy,actor.vx+actor.wind);
+    return center+half*mix(-.58,.44,smooth(.32,.50,-path));
+  };
+  const flyingControlled=run(0,true,true,trimPitch);
+  const flyingHeadwind=run(1.2,true,true,trimPitch);
+  [flyingPassive,flyingControlled,flyingHeadwind];
 `,context);
 assert(flyingBalance.every(jump=>jump.landing==='Telemark')&&
   flyingBalance[0].distance>185&&flyingBalance[1].distance>flyingBalance[0].distance+3&&
-  flyingBalance[1].distance<flyingBalance[0].distance+20,'Stabilny lot bez korekty także na mamucie');
+  flyingBalance[1].distance<flyingBalance[0].distance+20&&flyingBalance[2].distance>240,'Stabilny lot bez korekty także na mamucie');
 assert(vm.runInContext(`(()=>{
   down.clear();prepareHill(zakopane);init(0);start();action();
   while(s.state==='inrun') {
