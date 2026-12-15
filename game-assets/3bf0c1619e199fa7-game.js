@@ -774,6 +774,8 @@ function start(stamp=null) {
     if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
     if(competition) {advanceCompetition(stamp);return;}
     if(careerAttempt) {returnToMenu();return;}
+    // A mobile webview can postpone the context loss event while offscreen.
+    if(gpu?.isContextLost?.())dropRenderer();
     init();
   }
   if(!onlineJump&&!competition&&!careerAttempt&&modeChoice!=='training') {
@@ -6617,7 +6619,7 @@ function createRenderer() {
     draw(scene);draw(athlete);
   }
   canvas.after(layer);
-  return {layer,frame};
+  return {layer,frame,isContextLost:()=>gl.isContextLost()};
 }
 
 // Joint positions in metres, relative to the centre of the ski bindings.
@@ -7828,7 +7830,10 @@ function useRenderer(renderer) {
 }
 function dropRenderer() {
   const renderer=gpu;
+  if(!renderer)return;
   gpu=null;
+  canvas.hidden=false;
+  cameraReset=true;
   facePreview=false;
   const faceButton=$('athlete-face-preview');
   if(faceButton) {
@@ -7836,9 +7841,13 @@ function dropRenderer() {
     faceButton.setAttribute('aria-pressed','false');
   }
   renderer.layer.remove();
-  renderer.dispose?.();
-  canvas.hidden=false;
-  resize();cameraReset=true;updateConditions();
+  try {
+    renderer.dispose?.();
+  } catch(error) {
+    console.warn('Zwalnianie renderera 3D:',error);
+  }
+  resize();
+  updateConditions();
 }
 function legacyRenderer(error) {
   if(error) console.warn('Tryb zgodności grafiki:',error);

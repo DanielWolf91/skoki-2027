@@ -1333,6 +1333,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   }
   reference.after(layer);
   return {layer,resize,frame,planFinish,clearView,setWorld,prepared:()=>shaderReady,usesRig:true,
+    isContextLost:()=>renderer.getContext().isContextLost(),
     get backend(){return output.status;},
     metrics:()=>({...budget.report(),backend:output.status}),dispose(){
     for(const {chunk} of world)if(chunk.isInstancedMesh)chunk.dispose();
