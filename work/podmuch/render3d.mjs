@@ -1134,10 +1134,9 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const overlay=new Mesh(overlayBuffer.geometry,kit.material);
   overlay.castShadow=true;overlay.receiveShadow=true;overlay.frustumCulled=false;
   scene.add(overlay);
-  const measureGpu=new URLSearchParams(window.location.search).get('perf')==='1';
   let shaderReady=Promise.resolve();
   let previousOverlays=[],lastShadow=-Infinity,shadowDay,shadowView,warmProfile;
-  let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1,measuringGpu=false;
+  let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1;
   function resize(width,height,ratio) {
     if(width===renderWidth&&height===renderHeight&&ratio===renderRatio) return;
     renderWidth=width;renderHeight=height;renderRatio=ratio;
@@ -1145,11 +1144,9 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   }
   function frame(view,kitFaces,actor,rig,settings,selection,time,hill) {
     if(!renderWidth||!renderHeight) return;
-    const collectGpuTime=settings.adaptive||measureGpu;
-    if(currentQuality!==settings.quality||collectGpuTime!==measuringGpu)budget.reset();
-    measuringGpu=collectGpuTime;
+    if(currentQuality!==settings.quality)budget.reset();
     output.setEnabled(!!settings.webgpu);
-    budget.begin(collectGpuTime);
+    budget.begin();
     try {
       drawScene(view,kitFaces,actor,rig,settings,selection,time,hill);
     } finally {
@@ -1336,7 +1333,6 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   }
   reference.after(layer);
   return {layer,resize,frame,planFinish,clearView,setWorld,prepared:()=>shaderReady,usesRig:true,
-    isContextLost:()=>renderer.getContext().isContextLost(),
     get backend(){return output.status;},
     metrics:()=>({...budget.report(),backend:output.status}),dispose(){
     for(const {chunk} of world)if(chunk.isInstancedMesh)chunk.dispose();
