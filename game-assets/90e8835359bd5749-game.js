@@ -3997,7 +3997,7 @@ try {
       cameraSettings[key]=key==='view'||key==='quality'?Math.round(value):value;
     }
   }
-  cameraSettings.adaptive=cameraSettings.quality===1&&saved?.adaptive!==false;
+  cameraSettings.adaptive=cameraSettings.quality===1;
   if(saved?.webgpu===true&&window.navigator?.gpu)cameraSettings.webgpu=true;
 } catch {}
 const favoriteCameraKey='podmuch-camera-favorite';
@@ -9349,10 +9349,10 @@ function settingsPanel(refresh=false) {
     selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
-    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Wysoka jakość','Ultra','Automatyczny'],cameraSettings.quality===1&&cameraSettings.adaptive?3:cameraSettings.quality)+
+    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Automatyczny','Ultra'],cameraSettings.quality)+
     (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
       '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
-    `<p class="setting-note">Profil Automatyczny dopasowuje efekty i rozdzielczość do płynności gry. Ultra dodaje cieniowanie GTAO i wygładzanie w ruchu.</p>
+    `<p class="setting-note">Automatyczny dopasowuje rozdzielczość sceny i efekty do obciążenia. Wydajność ogranicza koszt cieni na słabszym sprzęcie. Ultra włącza dodatkowe cieniowanie i wygładzanie w ruchu.</p>
     <button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
@@ -9402,8 +9402,8 @@ function settingsPanel(refresh=false) {
   }
   $('quality').addEventListener('change',e=>{
     const profile=Number(e.target.value);
-    cameraSettings.adaptive=profile===3;
-    cameraSettings.quality=profile===3?1:profile;
+    cameraSettings.adaptive=profile===1;
+    cameraSettings.quality=profile;
     applyGraphics();
   });
   for(const [id,,,,unit] of cameraSliders) $(id).addEventListener('input',e=>{

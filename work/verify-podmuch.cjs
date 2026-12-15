@@ -493,7 +493,7 @@ assert(document.getElementById('panel').open);
 document.getElementById('zoom').events.input({target:{value:'122'}});
 document.getElementById('quality').events.change({target:{value:'2'}});
 assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,height:0,angle:0,frameX:0,frameY:0,quality:2,adaptive:false});
-for(const [profile,quality,adaptive] of [[3,1,true],[1,1,false],[0,0,false]]) {
+for(const [profile,quality,adaptive] of [[1,1,true],[0,0,false]]) {
   document.getElementById('quality').events.change({target:{value:String(profile)}});
   const saved=JSON.parse(storage.get('podmuch-camera'));
   assert.equal(saved.quality,quality);
