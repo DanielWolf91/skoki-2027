@@ -217,16 +217,19 @@ const mouseTrials=vm.runInContext(`(() => {
     return {lead:Math.round(s.takeoffLead*1000),timing:timingPercent(),power:s.takeoffPower,
       distance:s.distance,points:s.points,landing:s.landing,hint:$('takeoff-hint').textContent};
   };
-  const cases=[[120,45],[12,32],[12,80,1],[12,85],[-48,45],[-90,65],[12,null],[120,86],[12,0]];
+  const cases=[[120,45],[12,32],[12,80,1],[12,85],[-48,45],[-90,65],[12,null],[120,86],[12,0],[93,36]];
   const results=[30,60].map(fps=>cases.map(args=>trial(fps,...args)));
   last=0;
   return results;
 })()`,context);
 assert.deepEqual(mouseTrials[0],mouseTrials[1],'Ta sama para naciśnięć ma dać ten sam wynik w 30 i 60 FPS');
-const [earlyMouse,goodMouse,rightFirst,edgeMouse,lateMouse,latePair,singleMouse,slowPair,simultaneous]=mouseTrials[0];
+const [earlyMouse,goodMouse,rightFirst,edgeMouse,lateMouse,latePair,singleMouse,slowPair,simultaneous,nearEarly]=mouseTrials[0];
 assert.equal(earlyMouse.hint,'Wybij później');
 assert.equal(lateMouse.hint,'Wybij wcześniej');
 assert.equal(earlyMouse.lead,120);
+assert.equal(nearEarly.lead,93);
+assert(nearEarly.power===1&&nearEarly.timing>=84&&nearEarly.timing<=86&&
+  nearEarly.distance>earlyMouse.distance&&nearEarly.distance<goodMouse.distance);
 assert.equal(lateMouse.lead,-48);
 assert([goodMouse,rightFirst,edgeMouse,simultaneous].every(r=>r.power===1&&r.timing===100&&r.hint==='Wybicie w punkt'));
 assert([earlyMouse,lateMouse,singleMouse].every(r=>r.distance<goodMouse.distance));
@@ -968,7 +971,8 @@ stage.events.mousedown({button:0,buttons:1,target:canvas});
 assert.equal(vm.runInContext('s.timing',context),.5);
 stage.events.mousedown({button:2,buttons:3,target:canvas});
 assert.equal(vm.runInContext('s.timing',context),1);
-assert(vm.runInContext(`takeoffScore(.025)===1&&takeoffScore(.026)<1&&takeoffScore(.08)<.8
+assert(vm.runInContext(`takeoffScore(.025)===1&&takeoffScore(.026)<1&&takeoffScore(.08)>.89
+  &&takeoffScore(.093)>.84&&takeoffScore(.12)<.75&&takeoffScore(.22)<.055
   &&takeoffScore(-.01)>.88&&takeoffScore(-.01)<.90&&takeoffScore(-.14)===0`,context));
 
 events.keydown({code:'Digit6'});

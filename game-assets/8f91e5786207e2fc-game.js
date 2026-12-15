@@ -849,7 +849,11 @@ function takeoffScore(lead) {
     const late=-lead;
     return Math.exp(-late/(.082*tolerance))*(1-smooth(.09,lateTakeoffWindow,late));
   }
-  return Math.exp(-((Math.max(0,lead-perfectTakeoffWindow)/(.112*tolerance))**2));
+  const early=Math.max(0,lead-perfectTakeoffWindow)/tolerance;
+  // A near miss retains useful extension. Farther up the inrun, the
+  // impulse still decays rapidly before the skis leave the table.
+  const width=mix(.17,.112,smooth(.085,.195,early));
+  return Math.exp(-((early/width)**2));
 }
 const timingPercent=()=>s.timing===1?100:Math.min(99,Math.round(s.timing*100));
 const chordWindow=.085;
@@ -2907,10 +2911,10 @@ function updateReplay() {
   replay.actor=replayFrame(replay.time);
   const phase=({inrun:'Rozbieg',flight:'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
   const takeoff=s.takeoffTime??s.flightStart;
-  const early=Math.round(Math.max(0,(s.takeoffLead-perfectTakeoffWindow)*1000));
+  const leadMs=Math.round(s.takeoffLead*1000);
   const score=replay.time>=takeoff?(s.takeoffLead===undefined?'Brak wybicia':
-    `Wybicie ${timingPercent()}% · ${s.takeoffLead<0?`${Math.round(-s.takeoffLead*1000)} ms po krawędzi`:
-      early?`${early} ms za wcześnie`:'trafiony próg'}`):'';
+    `Wybicie ${timingPercent()}% · ${s.takeoffLead<0?`${Math.abs(leadMs)} ms po krawędzi`:
+      s.takeoffLead>perfectTakeoffWindow?`${leadMs} ms przed krawędzią`:'trafiony próg'}`):'';
   const landingScore=replay.time>=s.outStart&&s.landingLead!==null&&s.landingLead!==undefined?
     `${Math.max(0,Math.round(s.landingLead*1000))} ms przed kontaktem`:'';
   const detail=tvFocusWeight(replay.time)>.18?replay.focus.label:'';
