@@ -1768,7 +1768,10 @@ function flightBalance(actor) {
   };
 }
 function settledFlightPitch(timing,takeoffSpeed) {
-  return mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing);
+  // The flying-hill profile rewards a slightly more compact entry pose.
+  // After entry the player still controls pitch through the existing inputs.
+  const flyingTuck=1.65*smooth(207,240,activeHill.hs);
+  return mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing)-flyingTuck;
 }
 function entryPitch(age,timing,takeoffSpeed) {
   const settled=settledFlightPitch(timing,takeoffSpeed);
