@@ -215,18 +215,21 @@ const mouseTrials=vm.runInContext(`(() => {
       simulate(step);
     }
     return {lead:Math.round(s.takeoffLead*1000),timing:timingPercent(),power:s.takeoffPower,
-      distance:s.distance,points:s.points,landing:s.landing,hint:$('takeoff-hint').textContent};
+      quality:jumpQuality(s),distance:s.distance,points:s.points,landing:s.landing,hint:$('takeoff-hint').textContent};
   };
-  const cases=[[120,45],[12,32],[12,80,1],[12,85],[-48,45],[-90,65],[12,null],[120,86],[12,0]];
+  const cases=[[120,45],[12,32],[12,80,1],[12,85],[-48,45],[-90,65],[12,null],[120,86],[12,0],[93,36]];
   const results=[30,60].map(fps=>cases.map(args=>trial(fps,...args)));
   last=0;
   return results;
 })()`,context);
 assert.deepEqual(mouseTrials[0],mouseTrials[1],'Ta sama para naciśnięć ma dać ten sam wynik w 30 i 60 FPS');
-const [earlyMouse,goodMouse,rightFirst,edgeMouse,lateMouse,latePair,singleMouse,slowPair,simultaneous]=mouseTrials[0];
+const [earlyMouse,goodMouse,rightFirst,edgeMouse,lateMouse,latePair,singleMouse,slowPair,simultaneous,nearEarly]=mouseTrials[0];
 assert.equal(earlyMouse.hint,'Wybij później');
 assert.equal(lateMouse.hint,'Wybij wcześniej');
 assert.equal(earlyMouse.lead,120);
+assert.equal(nearEarly.lead,93);
+assert(nearEarly.power===1&&nearEarly.timing>=84&&nearEarly.timing<=86&&
+  nearEarly.distance>earlyMouse.distance&&nearEarly.distance<goodMouse.distance);
 assert.equal(lateMouse.lead,-48);
 assert([goodMouse,rightFirst,edgeMouse,simultaneous].every(r=>r.power===1&&r.timing===100&&r.hint==='Wybicie w punkt'));
 assert([earlyMouse,lateMouse,singleMouse].every(r=>r.distance<goodMouse.distance));
@@ -269,7 +272,7 @@ while(s.state==='inrun') {
   simulate(step);
 }
 updateHUD();
-const openArc=flightArcReading(s);
+const openPitch=s.pitch,openHalf=flightBalance(s).half;
 let previous=s.pitch,maxChange=0;
 while(s.tick-s.flightStart<.94) {
   simulate(step);
@@ -278,9 +281,9 @@ while(s.tick-s.flightStart<.94) {
 }
 updateHUD();
 const landedInZone=Math.abs(s.pitch-flightBalance(s).center)<flightBalance(s).half;
-const glide=flightArcReading(s);
-const settles=landedInZone&&glide.marker<openArc.marker&&maxChange<.35
-  &&glide.right-glide.left<openArc.right-openArc.left&&airPose(s).spread>.17;
+const glide=flightBalance(s);
+const settles=landedInZone&&s.pitch<openPitch&&maxChange<.35
+  &&glide.half<openHalf&&airPose(s).spread>.17;
 down.add('down');simulate(step);down.delete('down');
 const chosenPitch=s.pitch;
 for(let i=0;i<24;i++) simulate(step);
@@ -291,44 +294,42 @@ assert(vm.runInContext(`(()=>{
   const {center,half}=flightBalance(s);
   s.pitch=center+half-.001;
   updateHUD();
-  const arc=flightArcReading(s);
-  const closeToEdge=Math.abs(arc.marker-arc.right)<.00003;
+
   const atEdge=$('hud').dataset.cue==='glide';
   s.pitch=center+half+.1;
   updateHUD();
   const slow=flightBalance({...s,vx:19,vy:0});
   const fast=flightBalance({...s,vx:32,vy:0});
-  return atEdge&&closeToEdge&&fast.half<slow.half&&fast.center<slow.center&&
+  return atEdge&&fast.half<slow.half&&fast.center<slow.center&&
     $('hud').dataset.cue===''&&$('phase').textContent==='Złóż sylwetkę ←';
-})()`,context),'Wskaźnik używa tych samych granic co symulacja, a strefa zmienia się z prędkością');
+})()`,context),'Podpowiedź używa tych samych granic co symulacja, a strefa zmienia się z prędkością');
 assert(vm.runInContext(`(() => {
-  const size=[width,height];
-  width=390;height=740;
-  const view={eye:[0,0,0],right:[1,0,0],up:[0,1,0],forward:[0,0,1],
-    centerX:195,centerY:300,focal:280};
-  const skis=[[-1,0,10],[1,0,10]];
-  const balance=flightBalance(s);
-  const arc=$('flight-arc'),marker=$('flight-arc-marker');
-  renderFlightArc({...s,pitch:balance.center},skis,view,step);
-  const start=+marker.attrs.cx;
-  const next={...s,pitch:balance.center+9};
-  renderFlightArc(next,skis,view,step);
-  const partial=+marker.attrs.cx;
-  renderFlightArc(next,skis,view,.22);
-  const running=arc.dataset.side==='right'&&partial>start&&partial<+marker.attrs.cx
-    &&arc.style.transform.includes(',308px,')&&arc.style.width==='92px';
-  renderFlightArc(next,skis.map(([x,y,z])=>[x+20,y,z]),view,step);
-  const offscreen=arc.dataset.side===undefined;
-  const approach={...s,state:'inrun',v:12,inrunLean:0};
-  renderFlightArc(approach,null,view,step);
-  const fixed=arc.style.transform===''&&arc.dataset.phase==='inrun'&&+marker.attrs.cx===80;
-  renderFlightArc({...approach,inrunLean:.5},null,{...view,centerX:50,centerY:100},.12);
-  const stable=arc.style.transform===''&&+marker.attrs.cx>80&&+marker.attrs.cx<flightArcX(.75);
-  renderFlightArc(next,skis,view,step);
-  setPhase('outrun');
-  [width,height]=size;
-  return running&&offscreen&&fixed&&stable&&arc.dataset.side===undefined;
-})()`,context),'Łuk śledzi narty, wygładza pochylenie i znika po kontakcie');
+  init(0);start();action();
+  down.add('right');
+  while(s.tick<1.6)simulate(step);
+  down.clear();
+  renderInrunArc(s,step);
+  const marker=+$('flight-arc-marker').attrs.cx;
+  const right=jumperPose(s),left=jumperPose({...s,inrunSway:-s.inrunSway});
+  const sample=sway=>{
+    const actor={...s,inrunSway:sway},rig={};
+    skier(actor,rig);
+    return {offset:jumperPose(actor).shoulder[2],contacts:JSON.stringify(rig.skiContacts)};
+  };
+  const neutral=sample(0),small=sample(.1),opposite=sample(-.1),peak=sample(1);
+  if(neutral.offset!==0||small.offset<.024||small.offset!==-opposite.offset||Math.abs(peak.offset-.123)>1e-6)return false;
+  if(![small,opposite,peak].every(p=>p.contacts===neutral.contacts))return false;
+  const synced=s.inrunSway>0&&s.inrunSway<s.inrunLean&&Math.abs(marker-flightArcX(.5+s.inrunSway*.5))<.01;
+  const tilt=right.shoulder[2]>right.head[2]&&right.head[2]>right.hip[2]&&left.shoulder[2]<0;
+  while(s.state==='inrun')simulate(step);
+  return synced&&tilt&&$('flight-arc').dataset.side===undefined;
+})()`,context),'Kulka i sylwetka korzystają z jednego wychylenia, a łuk znika na progu');
+assert(vm.runInContext(`(() => {
+  const clean={edgeExposure:5,edgeLoss:0,timing:1,trimLoss:0,trimDuration:2,landingQuality:1,landingImpact:5};
+  const poor={...clean,edgeLoss:4,trimLoss:1.75,landingQuality:0,timing:.5};
+  return jumpQuality(clean).every(n=>n===100)&&jumpQuality(poor).join(',')==='20,50,13,0'&&
+    jumpQuality({...clean,trimDuration:0})[2]===null&&jumpQuality({...clean,landingImpact:13})[3]<100;
+})()`,context),'Analiza rozróżnia krawędziowanie, moc, lot i kontakt, bez zgadywania brakującego lotu');
 const flightTrials=vm.runInContext(`(() => {
   function fly(fps,travel,release=0,wind=0) {
     down.clear();init(wind);conditions.weather='clear';conditions.trackSnow=0;
@@ -490,7 +491,7 @@ assert(document.getElementById('panel').open);
 document.getElementById('zoom').events.input({target:{value:'122'}});
 document.getElementById('quality').events.change({target:{value:'2'}});
 assert.deepEqual(JSON.parse(storage.get('podmuch-camera')),{view:1,zoom:122,height:0,angle:0,frameX:0,frameY:0,quality:2,adaptive:false});
-for(const [profile,quality,adaptive] of [[3,1,true],[1,1,false],[0,0,false]]) {
+for(const [profile,quality,adaptive] of [[1,1,true],[0,0,false]]) {
   document.getElementById('quality').events.change({target:{value:String(profile)}});
   const saved=JSON.parse(storage.get('podmuch-camera'));
   assert.equal(saved.quality,quality);
@@ -610,6 +611,24 @@ stage.events.pointermove({pointerId:2,clientX:190,clientY:110});
 stage.events.pointerup({pointerId:2});
 const dragged=JSON.parse(storage.get('podmuch-camera'));
 assert(Math.abs(dragged.angle-151.8)<.0001&&Math.abs(dragged.height-2.2)<.0001);
+let middlePrevented=false;
+stage.events.pointerdown({button:1,target:canvas,pointerId:3,clientX:0,clientY:100,
+  preventDefault(){middlePrevented=true;}});
+assert(middlePrevented);
+assert.equal(vm.runInContext('cameraSettings.view',context),8);
+stage.events.pointermove({pointerId:3,clientX:750,clientY:110});
+assert(Math.abs(vm.runInContext('cameraSettings.angle',context))<1e-8);
+stage.events.pointermove({pointerId:3,clientX:1125,clientY:110});
+stage.events.pointerup({pointerId:3});
+assert.deepEqual(JSON.parse(storage.get('podmuch-camera-views'))[8],{zoom:100,height:.55,angle:-180,frameX:0,frameY:0});
+assert(vm.runInContext(`(() => {
+  const shot=angle=>viewGoal(s,{...cameraSettings,height:0,angle});
+  const a=shot(0),b=shot(90),c=shot(180),d=shot(360);
+  return a.plannedEye[0]<s.x&&b.plannedEye[2]<s.z&&c.plannedEye[0]>s.x&&
+    Math.hypot(...subtract(a.plannedEye,d.plannedEye))<1e-8&&
+    Math.hypot(...subtract(a.plannedAim,b.plannedAim))<1e-8;
+})()`,context),'Kamera zatacza pełny obrót wokół skoczka');
+vm.runInContext(`useCamera(${dragged.view})`,context);
 const angles=vm.runInContext(`
 init(0);start();action();
 while(s.state==='inrun') {
@@ -836,8 +855,28 @@ assert(vm.runInContext(`(() => {
   };
   return fallen.landing==='Upadek'&&$('record-notice').hidden&&reached(first)&&reached(second);
 })()`,context),'Trening prowadzi na Lidera także bez rekordu i po upadku');
+assert(vm.runInContext(`(() => {
+  function lineMatches(distance) {
+    const green=displayRecordFaces(displayRecordDistance()).find(face=>face.color==='#13a85b');
+    return green&&Math.abs((green.list[0][0]+green.list[1][0])*.5-xAtDistance(distance))<1e-6;
+  }
+  best=100;
+  updateRecordLine();
+  run(0,true,true);
+  if(best<=100||!lineMatches(100))return false;
+  for(const record of [true,false]){
+    if(!openReplay(record))return false;
+    seekReplay(record?replay.clips.takeoffLength+replay.clips.landingAt:s.outStart);
+    if(!lineMatches(100))return false;
+    closeReplay();
+  }
+  start();
+  return lineMatches(best);
+})()`,context),'Linia poprzedniego rekordu przy lądowaniu i nowa linia przed kolejnym skokiem');
 vm.runInContext('best=0;run(0,true,true)',context);
 el('watch-record-replay').events.click();
+assert(vm.runInContext('displayRecordFaces(displayRecordDistance()).length===0',context),
+  'Pierwszy rekord skoczni nie ma wcześniejszej linii');
 assert.equal(el('replay-title').textContent,'Powtórka rekordu');
 assert.equal(el('replay-close').textContent,'Pomiń powtórkę');
 assert(el('replay-phase').textContent.includes(el('speed').textContent));
@@ -968,7 +1007,8 @@ stage.events.mousedown({button:0,buttons:1,target:canvas});
 assert.equal(vm.runInContext('s.timing',context),.5);
 stage.events.mousedown({button:2,buttons:3,target:canvas});
 assert.equal(vm.runInContext('s.timing',context),1);
-assert(vm.runInContext(`takeoffScore(.025)===1&&takeoffScore(.026)<1&&takeoffScore(.08)<.8
+assert(vm.runInContext(`takeoffScore(.025)===1&&takeoffScore(.026)<1&&takeoffScore(.08)>.89
+  &&takeoffScore(.093)>.84&&takeoffScore(.12)<.75&&takeoffScore(.22)<.055
   &&takeoffScore(-.01)>.88&&takeoffScore(-.01)<.90&&takeoffScore(-.14)===0`,context));
 
 events.keydown({code:'Digit6'});
@@ -980,6 +1020,8 @@ assert.equal(el('menu-camera-name').textContent,'Szerokie ujęcie');
 events.keydown({code:'Digit1'});
 events.keydown({code:'Digit8'});
 assert.equal(el('menu-camera-name').textContent,'Szerokie ujęcie');
+events.keydown({code:'KeyC'});
+assert.equal(el('menu-camera-name').textContent,'Orbita 360°');
 events.keydown({code:'KeyC'});
 assert.equal(el('menu-camera-name').textContent,'Za skoczkiem');
 let wheels=0;

@@ -20,15 +20,21 @@ export function gpuBudget(gl) {
       pressure=spare=0;
     }
   }
-  function begin(){
-    if(!timer||counter++%5)return;
-    if(gl.getParameter(timer.GPU_DISJOINT_EXT)){reset();return;}
+  function begin(enabled){
+    if(!enabled||!timer||active||counter++%5)return;
+    let checkedDisjoint=false;
     while(pending.length&&gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE)){
+      // Only ask the driver for the disjoint flag when a result can be read.
+      if(!checkedDisjoint){
+        if(gl.getParameter(timer.GPU_DISJOINT_EXT)){reset();return;}
+        checkedDisjoint=true;
+      }
       const sample=pending.shift();
       observe(gl.getQueryParameter(sample,gl.QUERY_RESULT)/1e6);
       gl.deleteQuery(sample);
     }
-    if(pending.length>=3||gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))return;
+    // This renderer owns the TIME_ELAPSED query, so active tracks its state.
+    if(pending.length>=3)return;
     active=gl.createQuery();
     if(active)gl.beginQuery(timer.TIME_ELAPSED_EXT,active);
   }
