@@ -132,6 +132,37 @@ assert(vm.runInContext(`
   worldFaces.filter(face=>face.material===3).every(face=>
     face.texcoords?.length===face.list.length && face.list.every(point=>point.every(Number.isFinite)))
 `,context));
+const skiClearances=vm.runInContext(`
+  (() => {
+    const initialHill=activeHill;
+    const clearances=[45,82,140,207,250].map(hs=>{
+        prepareHill({id:'inrun-test',name:'Test',k:Math.round(hs*.9),hs});
+        const cache=[];
+        let min=Infinity;
+        for(const model of Object.keys(skiProfiles)){
+          for(const ref of [-88,-60,-34,-33.5,-25,-12,-7,-3,-1.5,-.4,-.05]){
+            const x=ref*hillScale;
+            const actor={...s,state:'inrun',x,y:ramp(x),z:0,yaw:0,v:24,vx:24,tick:4,
+              appearance:{...currentJumper(),skiModel:model},lipTime:4-x/24};
+            skier(actor,{},null,cache);
+            for(const {vertices} of cache)for(const {point:[x,y],y:base} of vertices){
+              if(x>=0||base<.024) continue;
+              const a=Math.floor(x/hillScale)*hillScale;
+              const height=mix(ramp(a),ramp(a+hillScale),(x-a)/hillScale)+.030*hillHeight;
+              const surface=x>-.065*hillScale?ramp(x)+.042*hillHeight:
+                x>-.20*hillScale?ramp(x)+.037*hillHeight:height;
+              min=Math.min(min,y-surface);
+            }
+          }
+        }
+        return {hs,clearance:min};
+    });
+    prepareHill(initialHill);
+    return clearances;
+  })()
+`,context);
+assert(skiClearances.every(({clearance})=>clearance>.003),
+  'Narty przecinają powierzchnię torów lub progu: '+JSON.stringify(skiClearances));
 const shots=vm.runInContext(`
 const shots=[];
 function capturePose(name) {

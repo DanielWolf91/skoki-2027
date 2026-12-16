@@ -5084,6 +5084,7 @@ function deckEdge(x,side) {
     box(x-.012,y+.74,z-.06,.118,.10,.12,beamPaint,mesh,finishes.coated);
   }
 }
+const inrunTrackTop=.030,takeoffStripeTop=.042;
 for(let x=-108;x<0;x++) {
   const b=x+1;
   strip(x,b,-2.3,2.3,ramp,'#d4e4ee',1);
@@ -5099,7 +5100,7 @@ for(let x=-108;x<0;x++) {
     strip(x,b,z,z+.13,q=>ramp(q)+.024,'#c2dce6');
     strip(x,b,z+.017,z+.113,q=>ramp(q)+.027,'#d0e3ed',6);
     strip(x,b,z+.004,z+.015,q=>ramp(q)+.029,'#8baebd');
-    strip(x,b,z+.114,z+.127,q=>ramp(q)+.030,'#e6f2f7',6);
+    strip(x,b,z+.114,z+.127,q=>ramp(q)+inrunTrackTop,'#e6f2f7',6);
   }
   for(const sign of [-1,1]) {
     const z=sign*2.27;
@@ -5117,7 +5118,7 @@ for(let x=-108;x<0;x++) {
   }
 }
 strip(-.2,0,-2.28,2.28,q=>ramp(q)+.037,'#bd4939');
-strip(-.065,0,-2.28,2.28,q=>ramp(q)+.042,'#fff1bc');
+strip(-.065,0,-2.28,2.28,q=>ramp(q)+takeoffStripeTop,'#fff1bc');
 {
   const faceX=-.062,half=2.29,foot=terrain(0)-.17,top=ramp(faceX);
   const concrete=['#c2cdd5','#aeb9c4','#85949f'];
@@ -8342,6 +8343,12 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     smoothWalkBody(actor,pose,walkingFeet);
     exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
   }
+  const onInrun=!actor.outfitPreview&&!actor.ceremony&&!actor.stageDeck&&
+    (actor.state==='ready'||actor.state==='waiting'||actor.state==='inrun');
+  const leavingInrun=actor.state==='flight'&&!actor.outfitPreview
+    ?1-smooth(0,.15,actor.tick-(actor.flightStart??actor.lipTime??-Infinity)):0;
+  const inrunContact=onInrun?1:leavingInrun;
+  const rampHere=inrunContact?ramp(actor.x):0;
   for(const side of [-1,1]) {
     hideEquipment=!!actor.ceremony||actor.stageDeck;
     const offset=side*pose.stride, stance=actor.ceremony?.142:skiStance(pose);
@@ -8371,6 +8378,20 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
       position[0]=binding[0]+offset+run*cy-width*sy;
       position[1]=.045+length*sp+up*cp+bend;
       position[2]=side*stance+run*sy+width*cy;
+      if(inrunContact) {
+        // Follow the curved track under each ski section. Use the unflexed sole
+        // as a reference so rocker and the flex at takeoff are preserved.
+        ground[0]=position[0];ground[1]=.020;ground[2]=position[2];
+        rotate(ground,ground);
+        const x=actor.x+ground[0];
+        const stripe=smooth(-.32,-.065,x/hillScale);
+        const track=(mix(inrunTrackTop,takeoffStripeTop,stripe)+.002)*hillHeight;
+        const height=ramp(x)-rampHere+track;
+        // A displacement along the ski's local up axis also moves it along
+        // the slope. Convert from vertical clearance to local displacement.
+        const normalFactor=Math.max(.6,verticalScale+Math.sin(pose.angle)*Math.cos(pose.roll)*Math.cos(actor.yaw||0)*slope(ramp,x));
+        position[1]+=(height-ground[1])/normalFactor*inrunContact;
+      }
       if(contactWeight) {
         ground[0]=position[0];ground[1]=0;ground[2]=position[2];
         rotate(ground,ground);
