@@ -7,7 +7,7 @@ const elements = new Map();
 const createElement = () => ({
   events: {}, style: {}, dataset: {}, clientWidth: 1280, clientHeight: 720,
   addEventListener(name, handler) { this.events[name] = handler; },
-  getContext() { return null; }, setAttribute() {}, append(...children) { this.children.push(...children); }, focus() {},
+  getContext() { return null; }, querySelector() { return null; }, setAttribute() {}, append(...children) { this.children.push(...children); }, focus() {},
   prepend(...children) { this.children.unshift(...children); },
   children: [], _text: '',
   set textContent(value) { this._text = value; this.children.length = 0; },
@@ -168,6 +168,24 @@ assert.equal(run('s.state'),'ready');
 el('hot-seat-course').events.change({target:{value:'single'}});
 select('hotseat',false);
 assert(run("competition.events.length===1&&competition.stage==='first'&&activeHill.id==='zakopane'"));
+run('returnToMenu()');
+el('hot-seat-course').events.change({target:{value:'custom'}});
+click('hot-seat-hills');
+for(const id of ['vikersund','planica']){
+  el('hot-seat-hill-choice').value=id;
+  click('hot-seat-hill-add');
+}
+el('hot-seat-route').children[2].children[0].children[0].events.click();
+el('hot-seat-route').children[0].children[0].children[2].events.click();
+click('hot-seat-hills-done');
+assert.deepEqual(JSON.parse(storage.get('podmuch-hot-seat')).hills,['planica','vikersund']);
+run("hotSeatOutfits[0]={suit:'#ff5500',country:'NOR'};hotSeatOutfits[1]={suit:'#0044ff',country:'SLO'};saveHotSeat()");
+select('hotseat',false);
+assert(run("activeHill.id==='planica'&&competition.events[1].hill.id==='vikersund'"));
+assert(run("currentJumper().suit==='#ff5500'&&currentJumper().country==='NOR'"));
+run('complete(220)');
+click('again');
+assert(run("currentJumper().suit==='#0044ff'&&currentJumper().country==='SLO'"));
 run('returnToMenu()');
 el('game-mode').events.change({target:{value:'training'}});
 
