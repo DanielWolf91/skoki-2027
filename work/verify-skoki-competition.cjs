@@ -127,6 +127,50 @@ chooseGate(8);
 el('game-mode').events.change({target:{value:'training'}});
 chooseGate(8);
 
+el('game-mode').events.change({target:{value:'hotseat'}});
+assert.equal(el('hot-seat-settings').hidden,false);
+click('hot-seat-players');
+const hotSeatInputs=()=>el('hot-seat-list').children.map(row=>row.children[0].children[0]);
+click('hot-seat-add');
+assert.equal(hotSeatInputs().length,3);
+hotSeatInputs().forEach((input,i)=>{input.value=['Ada','Bartek','Celina'][i];input.events.input({target:input});});
+assert.deepEqual(JSON.parse(storage.get('podmuch-hot-seat')).names,['Ada','Bartek','Celina']);
+click('hot-seat-done');
+el('hot-seat-course').events.change({target:{value:'tour'}});
+select('hotseat',true);
+assert.equal(run('competition.roster.length'),3);
+assert.equal(run('competition.events.length'),4);
+assert.equal(run('competition.events[0].ko'),false);
+for(let venue=0;venue<4;venue++){
+  for(const series of ['trial','first','final']){
+    assert.equal(run('competition.stage'),series);
+    const startWind=run('s.baseWind');
+    for(let i=0;i<3;i++){
+      assert.equal(el('start-athlete').textContent,['Ada','Bartek','Celina'][i]);
+      assert.equal(run('s.baseWind'),startWind);
+      run(`complete(${90+i*8})`);
+      if(i<2){
+        assert.match(el('competition-note').textContent,/Następny skacze/);
+        click('again');
+      }
+    }
+    if(series!=='final')click('again');
+  }
+  assert.equal(run('competition.history.at(-1).result.length'),3);
+  assert(run('competition.history.at(-1).result.every(row=>row.jumps.length===2)'));
+  if(venue<3)click('again');
+}
+assert.equal(run('competitionStandings()[0].name'),'Celina');
+click('again');
+assert.match(el('competition-table-title').textContent,/Klasyfikacja generalna/);
+click('round-continue');
+assert.equal(run('s.state'),'ready');
+el('hot-seat-course').events.change({target:{value:'single'}});
+select('hotseat',false);
+assert(run("competition.events.length===1&&competition.stage==='first'&&activeHill.id==='zakopane'"));
+run('returnToMenu()');
+el('game-mode').events.change({target:{value:'training'}});
+
 assert(html.includes('<title>SKOKI 2027</title>'));
 assert.equal(run('metreValue(70)'), 2.2);
 assert.equal(run('metreValue(135)'), 1.6);

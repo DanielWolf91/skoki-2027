@@ -319,8 +319,23 @@ function currentJumper() {return onlineJump?.profile??(competition?.active?compe
 function cupProfiles() {
   return [athlete,...athleteRoster.filter((_,slot)=>slot!==athleteSlot&&cupGuestSlots.has(slot))];
 }
+const hotSeatKey='podmuch-hot-seat';
+const savedHotSeat=stored(hotSeatKey,{});
+const hotSeatNames=Array.isArray(savedHotSeat?.names)?savedHotSeat.names.slice(0,8):[];
+let hotSeatCourse=savedHotSeat?.course==='tour'?'tour':'single';
+function hotSeatProfiles() {
+  const count=Math.max(2,hotSeatNames.length);
+  return Array.from({length:count},(_,index)=>{
+    const entered=hotSeatNames[index];
+    const name=typeof entered==='string'&&entered.trim()?entered.trim():index===0?athlete.name:`Gracz ${index+1}`;
+    return normalizeAthlete(index===0?{...athlete,name}:{...defaultAthlete,name,suit:cpuSuitColors[(index-1)%cpuSuitColors.length],faceId:index});
+  });
+}
+function saveHotSeat() {
+  remember(hotSeatKey,{names:hotSeatNames,course:hotSeatCourse});
+}
 let menuHill=null;
-const modeNames={training:'Trening',contest:'Konkurs',cup:'Puchar Świata',tour:'Turniej Czterech Skoczni'};
+const modeNames={training:'Trening',contest:'Konkurs',cup:'Puchar Świata',tour:'Turniej Czterech Skoczni',hotseat:'Turniej hot seat'};
 const roundNames={trial:'Trening',qual:'Kwalifikacje',first:'1. seria',second:'2. seria',third:'3. seria',final:'2. seria'};
 const cupPoints=[100,80,60,50,45,40,36,32,29,26,24,22,20,18,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
 const tenth=value=>Math.round(value*10)/10;
@@ -369,6 +384,7 @@ function juryGate(hill,reference,rows) {
 }
 function roundGate(hill,stage,rows) {
   const reference=competition.gate??defaultGate;
+  if(competition.mode==='hotseat')return {gate:recommendedTrainingGates[hill.id]??defaultGate,gatePoints:0};
   if(stage==='trial'||competition.events[competition.index].team)return {gate:reference,gatePoints:0};
   const gate=juryGate(hill,reference,rows??(stage===competition.stage?[...competition.jumps.values()]:[]));
   return {gate,gatePoints:gateCompensation(hill,reference,gate)};
@@ -634,6 +650,10 @@ function showAthlete(prefix,profile) {
 function init(wind,windSide=0,variableWind=wind===undefined) {
   endOpening();
   if(frameFrozen) setFrameFrozen(false);
+  if(wind===undefined&&competition?.mode==='hotseat') {
+    const sample=competitionRandom(0,competition.stage);
+    [wind,windSide]=[(sample()-.5)*2.25,(sample()-.5)*1.8];
+  }
   if(wind===undefined&&careerAttempt) {
     const sample=competition?competitionRandom(0,competition.stage):null;
     [wind,windSide]=careerAttempt.trainingWind??[(sample()-.5)*2.25,(sample()-.5)*1.8];
@@ -776,7 +796,11 @@ function start(stamp=null) {
   if(s.state==='result') {
     if(onlineJump) {returnToOnlineRoom();return;}
     if(careerAttempt?.retrySave) {careerAttempt.retrySave();return;}
-    if(competition) {advanceCompetition(stamp);return;}
+    if(competition) {
+      if(competition.mode==='hotseat'&&competition.next==='end')showCompetitionTable();
+      else advanceCompetition(stamp);
+      return;
+    }
     if(careerAttempt) {returnToMenu();return;}
     // A mobile webview can postpone the context loss event while offscreen.
     if(gpu?.isContextLost?.())dropRenderer();
@@ -1768,16 +1792,19 @@ const worldCupRivals=[
   ['EST','Kaimar Vagúl'],['UKR','Yevhen Marusiak'],['SVK','Hektor Kapustík']
 ];
 function createCompetition(mode,hill,trial,profile=athlete) {
-  const schedule=mode==='cup'?cupCalendar:(mode==='contest'?[hill]:tourHills).map(hill=>({hill}));
-  const cpu=mode==='cup'?worldCupRivals:rivalNames.flatMap(([country,names])=>names.map(name=>[country,name]));
-  const profiles=mode==='cup'?cupProfiles():[profile];
+  const hotSeat=mode==='hotseat';
+  const singleVenue=mode==='contest'||hotSeat&&hotSeatCourse==='single';
+  const schedule=mode==='cup'?cupCalendar:(singleVenue?[hill]:tourHills).map(hill=>({hill}));
+  const cpu=hotSeat?[]:mode==='cup'?worldCupRivals:rivalNames.flatMap(([country,names])=>names.map(name=>[country,name]));
+  const profiles=hotSeat?hotSeatProfiles():mode==='cup'?cupProfiles():[profile];
   const players=profiles.map((profile,i)=>({name:profile.name,country:profile.country,bib:i?-i:0,human:true,profile:{...profile}}));
   const rivals=cpu.slice(0,mode==='contest'?50:cpu.length).map(([country,name],i)=>({country,name,bib:i+1}));
   const roster=[...players,...rivals];
-  return {mode,trial,roster,players,active:players[0],queue:players,jumps:new Map(),difficulty:cupDifficulty,live:mode!=='tour',
+  return {mode,trial,roster,players,active:players[0],queue:players,jumps:new Map(),difficulty:cupDifficulty,live:!hotSeat&&mode!=='tour',
     seed:Math.floor(Math.random()*0x7fffffff),index:0,history:[],
-    stage:trial?'trial':'qual',next:null,
-    events:schedule.map(item=>({...item,ko:mode!=='contest'&&tourHills.includes(item.hill),entry:null}))};
+    stage:trial?'trial':hotSeat?'first':'qual',next:null,
+    events:schedule.map(item=>({...item,ko:!hotSeat&&mode!=='contest'&&tourHills.includes(item.hill),
+      entry:hotSeat?players:null,bibNumbers:hotSeat?new Map(players.map((row,index)=>[row.bib,index+1])):undefined}))};
 }
 function competitionRandom(bib,stage) {
   let seed=competition.seed^Math.imul(competition.index+4,2654435761)^
@@ -2020,14 +2047,14 @@ function updateCompetitionResult(actor) {
   if(!competition) return;
   const label=resolveCompetitionJump(actor);
   let standing='';
-  if(competition.history.length&&competition.mode!=='contest') {
+  if(competition.history.length&&competition.mode!=='contest'&&competition.events.length>1) {
     const player=competitionStandings().find(row=>row.bib===competition.active.bib);
     if(player) standing=` · Generalka ${player.place}. · ${num(player.points,competition.mode==='cup'?0:1)} pkt`;
   }
   $('competition-note').hidden=false;
   $('competition-note').textContent=`${label}${standing}`;
   $('competition-table').hidden=competition.stage==='trial'&&competition.history.length===0;
-  $('again-label').textContent=nextRoundLabel();
+  $('again-label').textContent=competition.mode==='hotseat'&&competition.next==='end'?'Klasyfikacja turnieju':nextRoundLabel();
 }
 function nextRoundLabel() {
   if(careerAttempt?.retrySave) return 'Ponów zapis wyniku';
@@ -2052,6 +2079,7 @@ function addHostJumpers(entries,ranked,hill) {
 }
 function openingStage() {
   const event=competition.events[competition.index];
+  if(competition.mode==='hotseat')return 'first';
   if(event.previousResults) {
     event.entry=competition.history.at(-1).result.slice(0,50);
     event.bibNumbers=new Map(event.entry.map((row,i)=>[row.bib,i+1]));
@@ -2135,7 +2163,7 @@ function advanceCompetition(stamp) {
     competition.stage=next;
     announceHill(activeHill);
   }
-  competition.queue=roundEntries().filter(row=>row.human);
+  competition.queue=competition.mode==='hotseat'?competition.players:roundEntries().filter(row=>row.human);
   competition.jumps.clear();
   competition.next=null;
   if((usesLiveResults()||careerAttempt)&&competition.stage!=='trial') {
@@ -2389,7 +2417,7 @@ function showCompetitionTable() {
     round=event.result||(stage==='qual'?event.qual:stage==='second'?event.dayOne:
       stage==='third'?combinedRoundScores(event.third,[event.first,event.second]):event.first)||[];
   }
-  const hasTotals=competition.history.length>0&&competition.mode!=='contest';
+  const hasTotals=competition.history.length>0&&competition.mode!=='contest'&&(competition.mode!=='hotseat'||competition.events.length>1);
   const tabs=hasTotals&&round.length>0;
   const provisional=careerAttempt&&stage==='final'&&!complete;
   const title=event.result?'Wyniki konkursu':provisional?'Klasyfikacja tymczasowa':eventRoundName();
@@ -2457,7 +2485,7 @@ function showCompetitionTable() {
     $('table-event').addEventListener('click',()=>paint(false));
     $('table-general').addEventListener('click',()=>paint(true));
   }
-  paint(hasTotals&&round.length===0);
+  paint(hasTotals&&(round.length===0||competition.mode==='hotseat'&&competition.next==='end'));
   if(careerAttempt?.saveFailed) $('round-career-save-status').textContent=$('career-save-status').textContent;
   if(complete) {
     $('round-continue').addEventListener('click',continueFromCompetitionTable);
@@ -8902,23 +8930,28 @@ function updateModeMenu() {
     gateNumbers.map(gate=>`<option value="${gate}">${gate}</option>`).join('');
   gateSelect.value=startGates[modeChoice]==null?'auto':String(startGates[modeChoice]);
   $('cup-settings').hidden=modeChoice!=='cup';
+  $('hot-seat-settings').hidden=modeChoice!=='hotseat';
+  $('hot-seat-course').value=hotSeatCourse;
+  $('hot-seat-players').textContent=`Gracze (${hotSeatProfiles().length})`;
   $('cup-difficulty').value=cupDifficulty;
   $('cup-players').textContent=`Gracze lokalni (${cupProfiles().length})`;
   $('trial-choice').hidden=modeChoice==='training';
   $('mode-details').hidden=modeChoice==='training';
   $('mode-details').textContent=({
     contest:'Dwie serie na wybranej skoczni.',
+    hotseat:'2–8 osób, po dwa skoki na każdej skoczni. Po skoku przekaż sterowanie kolejnej osobie.',
     cup:`Sezon 2026/27 · 50 rywali CPU · ${cupCalendar.length} konkursów indywidualnych.`,
     tour:'4 skocznie · kwalifikacje, pojedynki KO i suma punktów za skoki.'
   })[modeChoice]||'';
-  const opener=modeChoice==='cup'?cupCalendar[0]:modeChoice==='tour'?{hill:tourHills[0]}:null;
+  const opener=modeChoice==='cup'?cupCalendar[0]:modeChoice==='tour'||modeChoice==='hotseat'&&hotSeatCourse==='tour'?{hill:tourHills[0]}:null;
   const hill=opener?.hill??activeHill,record=hillRecord(hill);
   $('menu-hill-name').textContent=(opener?'Pierwszy start · ':'')+hill.name;
   $('menu-hill-size').textContent=`K${hill.k} / HS${hill.hs}${opener?.date?' · '+opener.date:''}`;
   $('menu-hill-record').textContent=record?`Rekord ${num(record)} m`:'Brak rekordu';
   $('menu-hill').hidden=!!opener;
-  $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour';
-  $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:'4 skocznie';
+  $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour'&&modeChoice!=='hotseat';
+  $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:
+    modeChoice==='hotseat'&&hotSeatCourse==='single'?'Jedna skocznia':'4 skocznie';
 }
 $('start-gate').addEventListener('change',e=>{
   const gate=e.target.value==='auto'?null:Number(e.target.value);
@@ -8953,6 +8986,65 @@ $('cup-difficulty').addEventListener('change',e=>{
   if(!Object.hasOwn(cupDifficulties,e.target.value)) return;
   cupDifficulty=e.target.value;
   try {localStorage.setItem('podmuch-cup-difficulty',JSON.stringify(cupDifficulty));} catch {}
+});
+$('hot-seat-course').addEventListener('change',event=>{
+  hotSeatCourse=event.target.value==='tour'?'tour':'single';
+  saveHotSeat();
+  updateModeMenu();
+});
+$('hot-seat-players').addEventListener('click',()=>{
+  showPanel('Gracze hot seat',`
+    <div id="hot-seat-list" class="cup-players"></div>
+    <div class="settings-buttons"><button id="hot-seat-add" type="button">Dodaj gracza</button>
+    <button id="hot-seat-done" class="primary" type="button">Gotowe</button></div>`,'hotseat');
+  function paint() {
+    const list=$('hot-seat-list');
+    const profiles=hotSeatProfiles();
+    list.textContent='';
+    profiles.forEach((profile,index)=>{
+      const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+      row.className='hot-seat-player';
+      label.textContent=`Gracz ${index+1}`;
+      input.type='text';
+      input.maxLength=28;
+      input.value=profile.name;
+      input.addEventListener('input',()=>{
+        hotSeatNames[index]=input.value.trim();
+        saveHotSeat();
+      });
+      label.append(input);
+      row.append(label);
+      if(profiles.length>2) {
+        const remove=document.createElement('button');
+        remove.type='button';
+        remove.textContent='Usuń';
+        remove.setAttribute('aria-label',`Usuń gracza ${index+1}`);
+        remove.addEventListener('click',()=>{
+          hotSeatNames.splice(0,hotSeatNames.length,...hotSeatProfiles().filter((_,slot)=>slot!==index).map(player=>player.name));
+          saveHotSeat();
+          updateModeMenu();
+          paint();
+        });
+        row.append(remove);
+      }
+      list.append(row);
+    });
+    $('hot-seat-add').disabled=profiles.length>=8;
+  }
+  $('hot-seat-add').addEventListener('click',()=>{
+    const index=hotSeatProfiles().length;
+    if(index>=8)return;
+    const existing=new Set(hotSeatProfiles().map(profile=>profile.name));
+    let number=index+1;
+    while(existing.has(`Gracz ${number}`))number++;
+    hotSeatNames[index]=`Gracz ${number}`;
+    saveHotSeat();
+    updateModeMenu();
+    paint();
+    $('hot-seat-list').lastElementChild?.querySelector('input')?.focus();
+  });
+  $('hot-seat-done').addEventListener('click',()=>$('panel').close());
+  paint();
 });
 $('cup-players').addEventListener('click',()=>{
   showPanel('Gracze lokalni','<p>Wybierz zapisane profile. Każdy skacze po kolei na tym urządzeniu.</p><div id="cup-player-list" class="cup-players"></div><button id="cup-create-player" type="button">Otwórz kreator skoczków</button>');
