@@ -1578,7 +1578,11 @@ function exitSequence(actor,leader,trainingPodium=false) {
     if(length-d>stride&&length-d<stride*1.65)stride=(length-d)*.5;
     d=Math.min(length,d+stride);
     const next=exitStepPosition(seq,d);
-    add(next.centre,next.heading,stepSeconds+.038*Math.min(1,bend));
+    // Ease into the faster cadence and slow down before the final turn.
+    const pace=smooth(0,1.6,d)*(1-smooth(length-1.6,length,d));
+    const rhythm=1+.035*Math.sin(d*1.65)+.016*Math.sin(d*3.1);
+    const interval=stepSeconds*rhythm/(1+.10*pace)+.038*Math.min(1,bend);
+    add(next.centre,next.heading,interval);
   }
   if(leader){
     const approach=seq.steps.at(-1);
@@ -1690,16 +1694,16 @@ function walkFoot(actor,side) {
   const from=i>=0?steps[i]:{position:subtract(first.point,subtract(first.position,first.point)),heading:first.heading};
   const to=steps[i+2]??from;
   const phase=(half-i)*.5;
-  const swing=clamp((phase-.54)/.46,0,1);
+  const swing=clamp((phase-.565)/.435,0,1);
   const rise=Math.max(0,to.position[1]-from.position[1]);
   const travel=smooth(rise>.10?.23:0,1,swing);
   const heading=from.heading+turnDelta(from.heading,to.heading)*travel;
   const [x,,z]=between(from.position,to.position,travel);
   const y=mix(from.position[1],to.position[1],smooth(0,rise>.10?.60:1,swing));
   const dx=x-actor.x,dz=z-actor.z,cy=Math.cos(actor.yaw),sy=Math.sin(actor.yaw);
-  const lift=(.083+.033*smooth(.05,.2,rise))*Math.sin(Math.PI*swing)**2;
+  const lift=(.061+.059*smooth(.05,.2,rise))*Math.sin(Math.PI*swing)**2*(1+.28*Math.cos(Math.PI*swing));
   const yaw=heading-actor.yaw,cx=Math.cos(yaw),sz=Math.sin(yaw);
-  const pitch=actor.gaitAmount*(.103*(1-smooth(0,.10,phase))-.19*smooth(.35,.55,phase)*(1-smooth(.56,.78,phase))+.103*smooth(.82,1,phase));
+  const pitch=actor.gaitAmount*(.15*(1-smooth(0,.13,phase))-.34*smooth(.34,.59,phase)*(1-smooth(.59,.87,phase))+.15*smooth(.81,1,phase));
   const cp=Math.cos(pitch),sp=Math.sin(pitch),pivot=pitch<0?.195:-.065,sole=.118;
   const shift=pivot*(1-cp)-sole*sp;
   const ankle=[dx*cy+dz*sy+shift*cx,y-actor.y+sole*cp-pivot*sp+lift,-dx*sy+dz*cy+shift*sz];
@@ -1709,15 +1713,15 @@ function walkFoot(actor,side) {
   const toe=[ankle[0]+.237*cp*cx,ankle[1]+.237*sp,ankle[2]+.237*cp*sz];
   return {ankle,toe,lift,loose:smooth(0,1,stepOff)};
 }
-function exitActor(actor,sequence) {
-  const {time,steps,gate}=sequence,releaseAge=time-sequence.recovery;
+function exitActor(actor,sequence,time=sequence.time) {
+  const {steps,gate}=sequence,releaseAge=time-sequence.recovery;
   const walking=Math.max(0,releaseAge-walkStart);
   let i=0;
   while(i+1<steps.length&&walking>=steps[i+1].time)i++;
   const prev=steps[Math.max(0,i-1)],a=steps[i],b=steps[i+1]||a,next=steps[i+2]||b;
   const u=clamp((walking-a.time)/(b.time-a.time||1),0,1);
-  const progress=i+u;
-  const move=mix(u,smooth(0,1,u),a.stage==='walk'&&b.stage==='walk'?.12:.68);
+  const progress=Math.min(steps.length-1,i+u);
+  const move=mix(u,smooth(0,1,u),a.stage==='walk'&&b.stage==='walk'?.018:.38);
   const centre=between(between(prev.point,a.point,.5),between(a.point,b.point,.5),move);
   // Weight stays on the lower leg until the first boot has settled on the step.
   if(b.stage==='step')centre[1]=a.point[1];
@@ -7197,24 +7201,65 @@ function exitPose(actor) {
     const brace=blendPose(poses.fall,poses.support,smooth(-1.36,-.65,age));
     return {...blendPose(brace,poses.upright,smooth(-.79,0,age)),angle:0};
   }
-  const [hipSway,bob,chestSway,twist,walkCycle,lean]=matchedWalk(actor,phase);
+  const [hipSway,oldBob,chestSway,twist,walkCycle,lean]=matchedWalk(actor,phase);
+  const p=phase*Math.PI*2;
+  const stride=amount*smooth(0,.22,phase)*(1-actor.atStage);
+  const bob=mix(oldBob,-.014*Math.cos(2*p-.48),stride);
+  const rollWeight=.032*Math.sin(p+.08)*stride;
   const reach=smooth(.19,.74,age)*(1-smooth(2.07,2.69,age));
   const weight=smooth(.18,.67,age)*(1-smooth(1.11,1.51,age))-smooth(1.13,1.61,age)*(1-smooth(1.96,2.35,age));
   const pose=blendPose(blendPose(poses.upright,poses.unclip,reach),poses.carry,smooth(2.47,2.93,age));
   const tired=actor.distance<activeHill.k?smooth(2.66,3.54,age)*(1-smooth(5.1,6.6,age)):0;
   const breath=.009*Math.sin(age*3.1)*(1-reach)-.029*Math.sin(Math.PI*clamp(age/.48,0,1));
   pose.hip[1]+=bob;
-  pose.hip[2]=hipSway+.077*weight;
+  pose.hip[1]=mix(pose.hip[1],.849+bob,stride);
+  pose.hip[0]=mix(pose.hip[0],.007+.009*Math.sin(p*2-.45),stride);
+  pose.hip[2]=mix(hipSway,rollWeight,stride)+.093*weight;
   pose.shoulder[1]+=bob+breath-.024*tired;
   pose.shoulder[0]+=lean;
   pose.head[0]+=.074*tired+lean;
   pose.head[1]+=bob+breath-.068*tired;
   pose.shoulder[2]=chestSway-.023*actor.gaitAmount+.026*weight;
   pose.head[2]=pose.shoulder[2]-.052*weight;
+  pose.shoulder[0]=mix(pose.shoulder[0],.096+.012*Math.sin(2*p-.8)+.018*Math.sin(age*1.13),stride);
+  pose.head[0]=mix(pose.head[0],.138+.009*Math.sin(2*p-1.18)+.017*Math.sin(age*1.13-.19),stride);
+  pose.shoulder[1]=mix(pose.shoulder[1],1.406+.82*bob+.006*Math.sin(age*2.35),stride);
+  pose.head[1]=mix(pose.head[1],1.62+.58*bob+.006*Math.sin(age*2.35-.3),stride);
+  pose.shoulder[2]+=stride*(.017*Math.sin(p-.36)-.011);
+  pose.head[2]+=stride*.012*Math.sin(p-.63);
   return {...pose,angle:0,walkCycle,
-    headTurn:mix(actor.lookTurn*amount-.34*weight+.14*actor.gateNear,-.64,actor.finishGreeting||0),
+    headTurn:stride*(.095*Math.sin(age*1.22)+.04*Math.sin(p-.65))+mix(actor.lookTurn*amount-.34*weight+.14*actor.gateNear,-.64,actor.finishGreeting||0),
     smile:actor.finishGreeting||0,
-    torsoTurn:twist+.34*actor.lookTurn*amount-.18*weight};
+    torsoTurn:mix(twist,.143*Math.cos(p-.34),stride)+.34*actor.lookTurn*amount-.18*weight};
+}
+// Sample the known footstep path on both sides of heel strike. Only filter
+// the body: planted boots stay in world space, even at a low render rate.
+function smoothWalkBody(actor,pose,feet) {
+  const weight=actor.gaitAmount*(1-actor.atStage)*smooth(walkStart,walkStart+.65,actor.releaseAge);
+  if(!weight)return;
+  const hip=pose.hip.slice(),shoulder=pose.shoulder.slice(),head=pose.head.slice();
+  for(const dt of [-.10,-.05,.05,.10]) {
+    const sample=exitActor(actor,actor.walkPath,actor.exitAge+dt);
+    const body=exitPose(sample);
+    const legs=[-1,1].map(side=>({side,ankle:walkFoot(sample,side).ankle}));
+    const root=reachablePelvis(body,legs);
+    const outer=Math.abs(dt)>.075;
+    for(let i=0;i<3;i++){
+      const delta=root[i]-body.hip[i];
+      hip[i]+=(root[i]-pose.hip[i])*(outer?.10:.235);
+      shoulder[i]+=(body.shoulder[i]+delta-pose.shoulder[i])*(outer?.012:.215);
+      head[i]+=(body.head[i]+delta-pose.head[i])*(outer?.064:.24);
+    }
+  }
+  // Soften the reach limit before either leg reaches full extension.
+  for(const {side,ankle} of feet) {
+    const root=hipJoint(hip,side);
+    const cap=ankle[1]+Math.sqrt(Math.max(.01,(legReach-.004)**2-(root[0]-ankle[0])**2-(root[2]-ankle[2])**2));
+    hip[1]-=Math.log1p(Math.exp(65*(hip[1]-cap)))/65;
+  }
+  pose.hip=between(pose.hip,hip,weight);
+  pose.shoulder=between(pose.shoulder,shoulder,weight);
+  pose.head=between(pose.head,head,weight);
 }
 function exitArm(actor,pose,side) {
   const age=actor.releaseAge,turn=pose.torsoTurn||0,shoulder=pose.shoulder;
@@ -7226,9 +7271,14 @@ function exitArm(actor,pose,side) {
   target=between(target,[-.11,.118,side*.314],reach);
   target=between(target,[.35,1.15,side*.305],smooth(2.05,2.62,age));
   target=between(target,[.36,1.14,left?.055:.165],smooth(2.58,2.88,age));
+  const phase=actor.gait/walkCycleDistance*Math.PI*2;
+  const w=actor.gaitAmount*(1-actor.atStage);
+  const swing=Math.cos(phase-.39);
   const carry=left?[.068+.212*pose.walkCycle,.973+.04*pose.walkCycle**2,-.304]:
     [.113-.036*pose.walkCycle,1.012+.019*pose.walkCycle,.364-.045*actor.gateNear];
-  target=between(target,carry,smooth(2.89,3.38,age));
+  const relaxed=left?[.077+(.242+.026*Math.sin(age*1.32))*swing, .907+.052*swing*swing+.027*swing,-.256-.021*Math.cos(phase-.72)]:
+    [.135-.06*Math.cos(phase-.6),.982+.016*Math.sin(2*phase-.84),.349-.045*actor.gateNear+.013*Math.sin(phase-.62)];
+  target=between(target,between(carry,relaxed,w),smooth(2.81,3.55,age));
   const wave=left&&actor.crowdRecord&&actor.landing!=='Upadek'?smooth(3.43,4.14,age)*(1-smooth(5.65,6.42,age)):0;
   if(wave)target=between(target,[.16,1.87,-.47+.112*Math.sin(8*age)],wave);
   if(age<0)target=[pose.hand[0],pose.hand[1],side*pose.hand[2]];
@@ -7252,7 +7302,7 @@ function carriedSki(actor,arms,side) {
   const anchor=binding[0]+.04;
   const centre=between([anchor,.03,side*.27],grip,lift);
   centre[2]+=side*.031*pair;
-  const rock=.038*Math.sin(2*Math.PI*actor.gait/walkCycleDistance-.46)*actor.gaitAmount;
+  const rock=(.053*Math.sin(2*Math.PI*actor.gait/walkCycleDistance-.96)+.018*Math.sin(age*1.28))*actor.gaitAmount;
   const carry=mix(1.37,.57+rock,smooth(3.19,3.94,age));
   const pitch=Math.min(mix(mix(carry,.13,actor.gateNear),1.46,actor.atStage),
     Math.asin(clamp((centre[1]-.063)/.943,0,1)));
@@ -7483,6 +7533,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     const pelvis=reachablePelvis(pose,walkingFeet),delta=subtract(pelvis,pose.hip);
     pose.hip=pelvis;
     for(const joint of [pose.shoulder,pose.head])for(let i=0;i<3;i++)joint[i]+=delta[i];
+    smoothWalkBody(actor,pose,walkingFeet);
     exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
   }
   for(const side of [-1,1]) {

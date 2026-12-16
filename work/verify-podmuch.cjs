@@ -23,6 +23,22 @@ const context = vm.createContext({document,window:{addEventListener:(name,callba
   requestAnimationFrame(){},HTMLButtonElement:class {},devicePixelRatio:1,performance,setTimeout,clearTimeout,console});
 vm.runInContext(script,context);
 assert(vm.runInContext(`
+  (() => {
+    const actor={state:'result',x:runoutEnd-2.25,y:terrain(runoutEnd),z:0,yaw:0,tick:15};
+    const walk=exitSequence(actor,true);
+    const steps=walk.steps.filter(step=>step.stage==='walk').slice(5,16);
+    const cadence=60*(steps.length-1)/(steps.at(-1).time-steps[0].time);
+    if(!(cadence>117&&cadence<125))return false;
+    const heights=[];
+    for(let i=0;i<120;i++){
+      const rig={};
+      skier(exitActor(actor,walk,walkStart+steps[0].time+i/60),rig);
+      heights.push(rig.joints.torso[0][1]);
+    }
+    return heights.slice(4).every((height,i)=>Math.abs(height-heights[i])<.032);
+  })()
+`,context),'Rytm marszu i płynne przenoszenie ciężaru w czasie czterech klatek przy 60 FPS');
+assert(vm.runInContext(`
   waxResistance({wax:1},'snow')<0 && waxResistance({wax:1},'clear')>0 &&
   waxResistance({wax:-1},'snow')>0 && waxResistance({wax:-1},'clear')<0 &&
   waxResistance(undefined,'snow')===0 &&
