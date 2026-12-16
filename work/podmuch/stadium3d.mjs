@@ -90,7 +90,7 @@ export function makeVideoBoard(scene,renderer) {
   panel.rotation.y=lower.rotation.y=-Math.PI/2;
   scene.add(panel,lower);
   let previous='',last=-Infinity,source=null,first=0;
-  let nextCut=Infinity,shot='',held=false,lastResize=-Infinity;
+  let nextCut=Infinity,shot='',held=false,lastResize=-Infinity,recordSince=null;
   const offset=new Vector3(),viewProjection=new Matrix4(),frustum=new Frustum(),boardBounds=new Box3();
   return {
     prepare(compile){
@@ -103,7 +103,7 @@ export function makeVideoBoard(scene,renderer) {
       }
     },
     update(camera,actor,hill,time,quality,draw){
-      const {x,y,width,name,result,clip}=hill.screen;
+      const {x,y,width,name,result,clip,place,record}=hill.screen;
       const height=width*9/16;
       panel.position.set(x,y,0);
       lower.position.set(x-.04,y-height*.4,0);
@@ -121,7 +121,7 @@ export function makeVideoBoard(scene,renderer) {
       frustum.setFromProjectionMatrix(viewProjection,camera.coordinateSystem,camera.reversedDepth);
       if(!frustum.intersectsBox(boardBounds))return;
       if(source!==clip?.source||clip?.age<first){
-        source=clip?.source;first=clip?.age??0;last=-Infinity;
+        source=clip?.source;first=clip?.age??0;last=-Infinity;recordSince=null;
       }
       const clock=clip?clip.age-first:time;
       const fps=(clip?[12,18,24]:[6,10,15])[quality];
@@ -169,19 +169,30 @@ export function makeVideoBoard(scene,renderer) {
         shot=sample?.shot??'';
         last=clock;
       }
-      const current=(clip?'R':'L')+shot+'|'+name+'|'+result;
+      if(!record)recordSince=null;
+      else if(recordSince===null||time<recordSince)recordSince=time;
+      const showRecord=recordSince!==null&&(time-recordSince)%5.6>=3.2;
+      const score=showRecord?'Rekord skoczni':result;
+      const position=Number.isInteger(place)&&place>0?`${place}. miejsce`:'';
+      const current=JSON.stringify([shot,name,score,position]);
       if(current!==previous) {
         ctx.fillStyle='#063c48';ctx.fillRect(0,0,1024,120);
         ctx.fillStyle='#19d5b1';ctx.fillRect(0,0,12,120);
         ctx.textAlign='left';
-        if(clip){
-          ctx.fillStyle='#be2440';ctx.fillRect(22,10,206,100);
-          ctx.font='bold 32px sans-serif';ctx.fillStyle='#fff';ctx.fillText('POWTÓRKA',32,50,187);
-          ctx.font='bold 39px sans-serif';ctx.fillText(shot,32,93,187);
+        const nameX=shot?218:34;
+        if(shot){
+          ctx.font='bold 41px sans-serif';ctx.fillStyle='#92f8db';
+          ctx.fillText(shot,34,81,161);
         }
         ctx.font='bold 56px sans-serif';ctx.fillStyle='#fff';
-        ctx.fillText(name,clip?248:34,81,clip?306:510);
-        ctx.textAlign='right';ctx.fillStyle='#92f8db';ctx.fillText(result,997,81,416);
+        ctx.fillText(name,nameX,81,(position?550:570)-nameX);
+        if(position){
+          ctx.font='bold 42px sans-serif';ctx.fillStyle='#fff';
+          ctx.fillText(position,559,81,169);
+        }
+        ctx.font=`bold ${position?44:56}px sans-serif`;
+        ctx.textAlign='right';ctx.fillStyle=showRecord?'#ffe08c':'#92f8db';
+        ctx.fillText(score,997,81,position?248:416);
         label.needsUpdate=true;
       }
       previous=current;

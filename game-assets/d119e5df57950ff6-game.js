@@ -553,6 +553,11 @@ function paintGateStandings(field,spectating=false) {
 }
 function paintResultStandings(rows,active,round) {
   const own=rows.find(row=>row.bib===active);
+  const place=own?.place>0?own.place:null;
+  if(s.boardPlace!==place) {
+    s.boardPlace=place;
+    texturesChanged=true;
+  }
   $('result-place-tile').hidden=!(own?.place>0);
   $('result-place').textContent=own?.place>0?`${own.place}.`:'';
   $('result-standings').hidden=!rows.length;
@@ -1469,6 +1474,7 @@ function finish() {
   if(!official||onlineJump)s.gatePoints=0;
   s.points=totalJumpPoints(s.distancePoints,points,s.windPoints,s.gatePoints);
   const isBest=isHillRecord(s);
+  s.boardRecord=isBest||s.crowdRecord||isCareerHillRecord(s);
   if(isBest) {
     best=s.distance;
     remember('podmuch-record-'+activeHill.id,best);
@@ -2614,7 +2620,14 @@ function continueOrderedRound(stamp=null) {
 }
 function scoreCpuJump() {
   const {row}=cpuShow;
-  if(!competition.jumps.has(row.bib)) archiveOpponent(row);
+  if(!competition.jumps.has(row.bib)) {
+    const field=localRoundField(row.bib);
+    if(field) {
+      const total=tenth(field.previous+row.points);
+      cpuShow.boardPlace=1+field.rivals.filter(rival=>rival.points>total).length;
+    }
+    archiveOpponent(row);
+  }
   competition.jumps.set(row.bib,row);
 }
 function skipCpuJump(toPlayer=false) {
@@ -8418,7 +8431,8 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
-    const screen={clip:boardReplay(actor),build:boardSkier,x:boardX*hillScale-.12,y:(boardY+2.72)*hillHeight+3.26*hillWidth,width:11.6*hillWidth,
+    const screen={clip:boardReplay(actor),build:boardSkier,place:actor.boardPlace??cpuShow?.boardPlace,
+      record:actor.boardRecord||actor.crowdRecord,x:boardX*hillScale-.12,y:(boardY+2.72)*hillHeight+3.26*hillWidth,width:11.6*hillWidth,
       name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
         num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
         num(actor.distance)+' m':activeHill.name};
