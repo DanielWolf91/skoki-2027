@@ -4,6 +4,7 @@
 - Przy tworzeniu gier przeglądarkowych i zmianach w grafice, fizyce, efektach, sterowaniu lub wydajności używaj skilla `gry-przegladarkowe` z `.agents/skills/gry-przegladarkowe/SKILL.md`.
 - Przy projektowaniu, wymianie i optymalizacji tekstur HD, map PBR i atlasów używaj skilla `tekstury-wysokiej-rozdzielczosci` z `.agents/skills/tekstury-wysokiej-rozdzielczosci/SKILL.md`.
 - Przy modelach ludzi i sportowców 3D, rigach, animacji postaci, LOD i renderowaniu tłumu używaj skilla `human-sports-character-3d` z `.agents/skills/human-sports-character-3d/SKILL.md`.
+- Przy pracy nad naturalnością ruchu postaci 3D, przejściami między pozami, kontaktem z podłożem i sprzętem oraz płynnością animacji używaj też skilla `realistyczne-animacje-3d` z `.agents/skills/realistyczne-animacje-3d/SKILL.md`.
 - W zadaniach dotyczących techniki skoku, fizyki, skoczni, punktacji lub zasad zawodów używaj skilla `skoki-narciarskie` z `.agents/skills/skoki-narciarskie/SKILL.md`.
 - Przy projektowaniu lub wdrażaniu kariery skoczka, jej UX, progresji zawodnika, trenerów, sprzętu i sezonów używaj skilla `kariera-skoczka` z `.agents/skills/kariera-skoczka/SKILL.md`.
 - Po każdej ukończonej zmianie w grze zapisz ją w commicie i wyślij do tego repozytorium, zgodnie ze wskazówkami użytkownika dla danego zadania.
