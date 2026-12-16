@@ -795,14 +795,17 @@ assert.equal(el('watch-replay').hidden,false);
 assert(vm.runInContext("recordFaces.length>12&&Math.abs(distanceAtX(xAtDistance(best))-best)<.001",context));
 assert(vm.runInContext(`(() => {
   const end=s.outStart,duration=end-s.flightStart,original=s.tick,clip=boardReplay(s);
-  if(!clip||clip.sample(0).state!=='flight'||clip.sample(0).tick!==s.flightStart)return false;
-  const contact=clip.sample(duration+.21);
-  if(contact.state!=='outrun'||contact.tick!==end||clip.sample(duration+.5).state!=='flight')return false;
-  for(let t=0;t<duration*3;t+=1/24){
+  const first=clip?.sample(0);
+  if(first?.shot!=='Próg'||first.subject.state!=='flight'||first.subject.tick!==s.flightStart)return false;
+  const shots=[],held=[];
+  for(let t=0;t<duration*3;t+=1/60){
     const frame=clip.sample(t);
-    if(frame.tick<s.flightStart||frame.tick>end)return false;
+    if(frame.subject.tick<s.flightStart||frame.subject.tick>end||!Number.isFinite(frame.view.focal))return false;
+    if(shots.at(-1)!==frame.shot)shots.push(frame.shot);
+    if(frame.contactHold)held.push(frame.subject);
   }
-  return s.tick===original&&!replay&&afterJump.time===0;
+  return shots.slice(0,4).join('/')==='Próg/Profil/Lądowanie/Próg'&&held.length>1&&
+    held.every(frame=>frame.state==='outrun'&&frame.tick===end)&&s.tick===original&&!replay&&afterJump.time===0;
 })()`,context),'Telebim zapętla sam skok od progu do kontaktu bez przewijania gry');
 assert(vm.runInContext(`(() => {
   const walk=exitSequence(s,true,true);

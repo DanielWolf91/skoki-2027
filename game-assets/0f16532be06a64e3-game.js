@@ -2921,18 +2921,35 @@ function boardReplay(actor) {
   const start=actor.flightStart,end=actor.outStart;
   if(!(end>start)||!source||(!cpuShow&&!frames?.length))return null;
   const length=end-start,age=Math.max(0,actor.tick-end);
-  const sample=elapsed=>{
-    const offset=elapsed%(length+.46);
-    const time=offset>=length?end:start+offset;
-    if(cpuShow)return cpuActor(time);
-    const frame=replayFrame(time,frames,!!onlineLive);
-    // In sparse network streams the contact may fall between two packets.
-    if(time>=end&&frame.state==='flight'){
-      const contact=frames.find(f=>f.state==='outrun');
-      if(contact)return {...contact,tick:end};
+  const takeoffLength=Math.min(.63,length*.34);
+  const landingLength=Math.min(.81,length*.34);
+  const takeoffTime=takeoffLength/.72,landingTime=landingLength/.68;
+  const profileTime=length-takeoffLength-landingLength;
+  const playTime=takeoffTime+profileTime+landingTime;
+  function sample(elapsed,aspect=16/9) {
+    const offset=Math.max(0,elapsed)%(playTime+.55);
+    let time,shot,nextCut;
+    if(offset<takeoffTime) {
+      time=start+offset*.72;
+      shot='Próg';
+      nextCut=takeoffTime;
+    } else if(offset<takeoffTime+profileTime) {
+      time=start+takeoffLength+offset-takeoffTime;
+      shot='Profil';
+      nextCut=takeoffTime+profileTime;
+    } else {
+      time=offset>=playTime?end:end-landingLength+(offset-takeoffTime-profileTime)*.68;
+      shot='Lądowanie';
+      nextCut=offset<playTime?playTime:playTime+.55;
     }
-    return frame;
-  };
+    let subject=cpuShow?cpuActor(time):replayFrame(time,frames,!!onlineLive);
+    // When contact falls between packets, use the first grounded pose.
+    if(time>=end&&subject.state==='flight') {
+      const contact=frames?.find(frame=>frame.state==='outrun'&&frame.tick>=end);
+      if(contact)subject={...contact,tick:end};
+    }
+    return {subject,shot,view:tvCamera(subject,shot,aspect),contactHold:offset>=playTime,nextCut:elapsed-offset+nextCut};
+  }
   return {source,age,sample};
 }
 const screenSkis=[];
@@ -7759,8 +7776,8 @@ function cameraInMotion() {
 function gateCameraBlend(actor) {
   return 1-smooth(0,1.22,actor.tick);
 }
-function tvCamera(actor,shot) {
-  if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie');
+function tvCamera(actor,shot,aspect=width/height) {
+  if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
   const {x,y,z}=actor;
   const towerX=baseStart*.5*hillScale;
   if(shot==='Trener'||shot==='Reakcja') {
@@ -7782,14 +7799,14 @@ function tvCamera(actor,shot) {
   const eyeZ=z+(start?-1.38:side?-Math.min(13,landingWidth(x)*.78):-5.6);
   const eyeY=start?Math.max(ramp(eyeX)+1.23,y-.98):Math.max(terrain(eyeX)+1.38,y+(side?1.2:1.75));
   return {plannedEye:[eyeX,eyeY,eyeZ],plannedAim:[x+(side?.62:.08),y+(start?.63:side?.23:.89),z],
-    focal:Math.min(zoom,Math.max(.43,width/height*(side?1.12:.9)))};
+    focal:Math.min(zoom,Math.max(.43,aspect*(side?1.12:.9)))};
 }
-function recordReplayView(actor,landing) {
+function recordReplayView(actor,landing,aspect=width/height) {
   const {x,y,z}=actor;
   const plannedEye=landing?[x+5.35,y+2.35,z-6.2]:[x+.65,y+2.2,z-8.4];
   const plannedAim=landing?[x-.55,y+.58,z]:[x+.46,y+.56,z];
   plannedEye[1]=Math.max(plannedEye[1],snowfield(plannedEye[0],plannedEye[2])+1.2);
-  return {plannedEye,plannedAim,focal:clamp(width/height*(landing?.89:.80),.35,landing?1.0:.93)};
+  return {plannedEye,plannedAim,focal:clamp(aspect*(landing?.89:.80),.35,landing?1.0:.93)};
 }
 function viewGoal(actor=s,settings=cameraSettings) {
   if(actor.outfitPreview) {

@@ -90,6 +90,7 @@ export function makeVideoBoard(scene,renderer) {
   panel.rotation.y=lower.rotation.y=-Math.PI/2;
   scene.add(panel,lower);
   let previous='',last=-Infinity,source=null,first=0;
+  let nextCut=Infinity,shot='',held=false,lastResize=-Infinity;
   const offset=new Vector3(),viewProjection=new Matrix4(),frustum=new Frustum(),boardBounds=new Box3();
   return {
     prepare(compile){
@@ -122,45 +123,71 @@ export function makeVideoBoard(scene,renderer) {
       if(source!==clip?.source||clip?.age<first){
         source=clip?.source;first=clip?.age??0;last=-Infinity;
       }
-      const current=(clip?'R':'L')+name+'|'+result;
+      const clock=clip?clip.age-first:time;
+      const fps=(clip?[12,18,24]:[6,10,15])[quality];
+      const cut=clock>=nextCut;
+      if(clock<last||cut||clock-last>=1/fps-1e-5) {
+        const sample=clip?.sample(clock,feed.aspect);
+        const subject=sample?.subject??actor;
+        // Hold the existing texture at touchdown. A cut always gets a fresh frame.
+        if(!sample?.contactHold||!held||cut||clock<last||last===-Infinity) {
+          // Estimate physical pixels from the board height, even at oblique angles.
+          // Hysteresis and a cooldown avoid GPU reallocations during camera pans.
+          const pixels=width*camera.projectionMatrix.elements[5]*(renderer.domElement?.height??720)
+            /(2*Math.max(depth,.01));
+          const size=pixels>(target.width===640?420:500)?640:
+            pixels>(target.width===320?310:250)?512:320;
+          if(size!==target.width&&(time<lastResize||time-lastResize>=.75)){
+            target.setSize(size,size*9/16);
+            lastResize=time;
+          }
+          if(sample){
+            const {plannedEye,plannedAim,focal}=sample.view;
+            feed.position.fromArray(plannedEye);
+            feed.lookAt(...plannedAim);
+            feed.fov=360/Math.PI*Math.atan(.5/focal);
+            // Centre the TV action above the lower third.
+            feed.setViewOffset(1600,900,0,90,1600,900);
+          } else {
+            feed.position.set(actor.x+3.45,actor.y+1.85,actor.z-4.9);
+            feed.lookAt(actor.x+.20,actor.y+(actor.state==='flight'?.34:.78),actor.z);
+            feed.fov=35;
+            feed.clearViewOffset();
+          }
+          const oldTarget=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
+          try {
+            renderer.shadowMap.needsUpdate=false;
+            renderer.setRenderTarget(target);
+            draw(feed,clip?subject:null);
+          } finally {
+            renderer.setRenderTarget(oldTarget);
+            renderer.shadowMap.needsUpdate=shadow;
+          }
+        }
+        nextCut=sample?.nextCut??Infinity;
+        held=!!sample?.contactHold;
+        shot=sample?.shot??'';
+        last=clock;
+      }
+      const current=(clip?'R':'L')+shot+'|'+name+'|'+result;
       if(current!==previous) {
         ctx.fillStyle='#063c48';ctx.fillRect(0,0,1024,120);
         ctx.fillStyle='#19d5b1';ctx.fillRect(0,0,12,120);
         ctx.textAlign='left';
         if(clip){
-          ctx.fillStyle='#be2440';ctx.fillRect(22,21,206,78);
-          ctx.font='bold 32px sans-serif';ctx.fillStyle='#fff';ctx.fillText('POWTÓRKA',32,72,187);
+          ctx.fillStyle='#be2440';ctx.fillRect(22,10,206,100);
+          ctx.font='bold 32px sans-serif';ctx.fillStyle='#fff';ctx.fillText('POWTÓRKA',32,50,187);
+          ctx.font='bold 39px sans-serif';ctx.fillText(shot,32,93,187);
         }
         ctx.font='bold 56px sans-serif';ctx.fillStyle='#fff';
         ctx.fillText(name,clip?248:34,81,clip?306:510);
         ctx.textAlign='right';ctx.fillStyle='#92f8db';ctx.fillText(result,997,81,416);
         label.needsUpdate=true;
       }
-      const clock=clip?clip.age-first:time;
-      const fps=(clip?[12,18,24]:[6,10,15])[quality];
-      if(clock<last||clock-last>=1/fps-1e-5||current!==previous) {
-        const subject=clip?clip.sample(clock):actor;
-        const {x:ax,y:ay,z:az}=subject;
-        // Ease the framing into touchdown without a camera jump at the state change.
-        const approach=Math.min(1,Math.max(0,1-(actor.outStart-subject.tick)/.52));
-        const height=clip ? .34+.44*approach*approach*(3-2*approach) : actor.state==='flight'?.34:.78;
-        feed.position.set(ax+(clip?1.65:3.45),ay+(clip?1.55:1.85),az-(clip?5.7:4.9));
-        feed.lookAt(ax+.20,ay+height,az);
-        const oldTarget=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
-        try {
-          renderer.shadowMap.needsUpdate=false;
-          renderer.setRenderTarget(target);
-          draw(feed,clip?subject:null);
-        } finally {
-          renderer.setRenderTarget(oldTarget);
-          renderer.shadowMap.needsUpdate=shadow;
-        }
-        last=clock;
-      }
       previous=current;
       panel.visible=lower.visible=true;
     },
-    dispose(){target.dispose();label.dispose();panel.material.dispose();lower.material.dispose();}
+    dispose(){target.dispose();label.dispose();panel.geometry.dispose();lower.geometry.dispose();panel.material.dispose();lower.material.dispose();}
   };
 }
 
