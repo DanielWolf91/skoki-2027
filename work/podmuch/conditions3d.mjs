@@ -8,16 +8,16 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const ease=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 
 const times={
-  dawn:{sun:[.85,.22,-.46],horizon:[.81,.39,.23],zenith:[.045,.15,.34],low:[.19,.24,.38],
+  dawn:{sun:[1,.078,-.25],horizon:[.81,.39,.23],zenith:[.045,.15,.34],low:[.19,.24,.38],
     cloud:[.96,.52,.34],glare:[1,.40,.15],fog:0xbcb0b4,ambient:0xb6c7ee,ground:0x75829e,
     direct:0xffbd85,key:2.34,hemi:1.22,fill:.42,exposure:1.08,disc:3.4,night:0},
   day:{sun:[-.48,.82,-.33],horizon:[.36,.58,.83],zenith:[.030,.18,.46],low:[.21,.32,.45],
     cloud:[.96,1.02,1.08],glare:[.64,.43,.25],fog:0xa7c6db,ambient:0xc7e1ff,ground:0x7b8fa4,
     direct:0xffefd9,key:2.96,hemi:1.54,fill:.35,exposure:1.02,disc:5.0,night:0},
-  sunset:{sun:[.82,.15,.55],horizon:[.90,.31,.18],zenith:[.060,.105,.30],low:[.22,.20,.30],
+  sunset:{sun:[1,.073,.28],horizon:[.90,.31,.18],zenith:[.060,.105,.30],low:[.22,.20,.30],
     cloud:[1,.48,.33],glare:[1,.31,.13],fog:0xc4a6ae,ambient:0xa6b7e0,ground:0x79758b,
     direct:0xffa76d,key:2.65,hemi:1.12,fill:.44,exposure:1.13,disc:4.1,night:0},
-  night:{sun:[.69,.48,.50],horizon:[.023,.051,.105],zenith:[.003,.010,.041],low:[.011,.021,.046],
+  night:{sun:[1,.076,-.19],horizon:[.023,.051,.105],zenith:[.003,.010,.041],low:[.011,.021,.046],
     cloud:[.026,.047,.090],glare:[.052,.087,.17],fog:0x273a58,ambient:0xb3c8eb,ground:0x526682,
     direct:0xb4cbff,key:.48,hemi:.66,fill:.30,exposure:1.14,disc:1.38,night:1}
 };
@@ -120,9 +120,9 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   }
   banks.forEach(aimBeam);
   scene.fog=new FogExp2(0xa7c6db,.00113);
-  function apply(selection,key,hemi,fill,time,settings,view,actor) {
+  function apply(selection,key,hemi,fill,time,settings,view,actor,hillId) {
     for(const {beam} of banks)beam.material.uniforms.clock.value=time;
-    const id=selection.day+'-'+selection.weather;
+    const id=selection.day+'-'+selection.weather+'-'+hillId;
     if(id===selected&&!current.night)return;
     const changed=id!==selected;
     selected=id;
@@ -144,7 +144,12 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       }
     }
     if(!changed)return;
-    sun.fromArray(current.sun).normalize();
+    // Stable local bearing for each venue, including custom hills and replays.
+    let seed=0;
+    for(const letter of String(hillId))seed=(Math.imul(seed,31)+letter.charCodeAt(0))>>>0;
+    const bearing=((seed%997)/996-.5)*.24;
+    sun.fromArray(current.sun).normalize().applyAxisAngle(up,bearing);
+    renderer.shadowMap.needsUpdate=true;
     const {cover,haze,diffuse}=currentWeather;
     for(const target of [sky,reflectedSky]) {
       const u=target.material.uniforms;
@@ -175,7 +180,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
 
       beam.material.uniforms.mist.value=haze;
-      beam.material.uniforms.strength.value=.041+haze*.25;
+      beam.material.uniforms.strength.value=.056+haze*.28;
     }
     environment(selection.day,cover);
   }

@@ -13,7 +13,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 const gtao={
   name:'SkiGTAO',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},
-    size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false}},
+    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -26,6 +26,7 @@ const gtao={
     uniform mat4 inverseProjection;
     uniform vec2 size;
     uniform float focalPixels;
+    uniform vec3 sunScreen;
     uniform bool packDepth;
     const float halfPi=1.570796327;
 
@@ -93,6 +94,25 @@ const gtao={
           float brightness=max(color.r,max(color.g,color.b));
           float diffuse=1.-smoothstep(.65,2.4,brightness);
           color*=1.-.44*diffuse*occlusion(p,normalize(area));
+        }
+      }
+      // Reuse scene depth to stop shafts at the skyline and keep near objects clear.
+      if(sunScreen.z>0.&&-p.z>10.) {
+        vec2 offset=(coords-sunScreen.xy)*size/focalPixels;
+        float distanceFromSun=length(offset);
+        if(distanceFromSun<.64) {
+          float openSky=0.;
+          for(int i=0;i<6;i++) {
+            vec2 uv=mix(coords,sunScreen.xy,(float(i)+.5)/6.);
+            openSky+=step(.9999999,texture2D(tDepth,uv).r);
+          }
+          float source=step(.9999999,texture2D(tDepth,sunScreen.xy).r);
+          float angle=atan(offset.x,max(.001,-offset.y));
+          float fan=.6+.23*cos(angle*17.)+.17*sin(angle*29.);
+          float haze=openSky/6.*fan*smoothstep(10.,85.,-p.z)*smoothstep(.0,.08,-offset.y);
+          float flare=.065*exp(-distanceFromSun*7.);
+          color+=vec3(1.,.61,.26)*source*sunScreen.z*(haze*.18+flare)
+            *(1.-smoothstep(.14,.64,distanceFromSun));
         }
       }
       gl_FragColor=vec4(color,packDepth?-p.z:1.);
@@ -259,6 +279,16 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       temporal.lastTime=-Infinity;
     }
     if(contact.enabled) {
+      const source=contact.uniforms.sunScreen.value;
+      source.set(0,0,0);
+      if(frame.sun&&frame.weather==='clear'&&(frame.day==='dawn'||frame.day==='sunset')) {
+        source.copy(frame.sun).transformDirection(camera.matrixWorldInverse);
+        if(source.z<-.1) {
+          source.applyMatrix4(camera.projectionMatrix);
+          const edge=Math.max(Math.abs(source.x),Math.abs(source.y));
+          source.set(.5+.5*source.x,.5+.5*source.y,Math.min(1,Math.max(0,(1-edge)*8)));
+        } else source.z=0;
+      }
       contact.uniforms.packDepth.value=temporal.enabled;
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.focalPixels.value=view.focal*h/height;

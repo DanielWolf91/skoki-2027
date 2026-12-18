@@ -72,7 +72,7 @@ const snowSettings={
   powder:{layer:'powder',relief:.59,base:.84,variation:.42,rough:.36,gloss:.20,tracks:0,scale:[.44,.47]},
   groomed:{layer:'packed',relief:.42,base:.84,variation:.36,rough:.29,gloss:.27,tracks:.82,scale:[.48,.72]},
   packed:{layer:'packed',relief:.43,base:.66,variation:.35,rough:.30,gloss:.43,tracks:.26,scale:[.36,.51]},
-  ice:{layer:'ice',relief:.16,base:.27,variation:.19,rough:.24,gloss:1.16,tracks:0,scale:[.48,4.4]}
+  ice:{layer:'ice',relief:.16,base:.27,variation:.19,rough:.24,gloss:1.32,tracks:0,scale:[.48,4.4]}
 };
 
 // A prepared landing slope stays firm beneath the fresh layer.
@@ -194,7 +194,7 @@ export function makeSnowMaterial(style,detail,shadows) {
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
       ${style==='groomed'?'roughnessFactor=clamp(roughnessFactor-.11*(1.-snowSurface.x)+.08*freshCover,.28,.99);':''}
-      ${style==='ice'?'roughnessFactor=mix(mix(.44,roughnessFactor*.72,polish),.81,dust);':''}
+      ${style==='ice'?'roughnessFactor=mix(mix(.44,roughnessFactor*.60,polish),.81,dust);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};
       slopes.y+=cos(ridges)*groom*.135;

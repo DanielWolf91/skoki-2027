@@ -9055,7 +9055,9 @@ function viewGoal(actor=s,settings=cameraSettings) {
     ];
     plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-1.42*approach-.36*proximity,
       -.65+.12*drift*follow];
-    focal=.94-.035*approach-.045*proximity;
+    // Leave room under the desktop header for the skyline until push-off.
+    const gateWide=width>650&&view===0?gate*(1-smooth(580,940,height)):0;
+    focal=.94-.035*approach-.045*proximity-.18*gateWide;
   }
   if(!fixedView(view)) {plannedEye[2]+=subject[2];plannedAim[2]+=subject[2];}
   const origin=fixedView(view)?plannedAim:subject, rad=radians(angle), c=Math.cos(rad), z=Math.sin(rad);
@@ -9494,7 +9496,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const centerGoalX=cut||openingFilm?.5:cameraPreview?cameraPreview.x/width:outfitArea?(outfitArea.left+outfitArea.freeWidth*.5)/width:
     outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
     actor.state==='waiting'&&width<650&&width<height&&!$('gate-standings').hidden?.28:
-    .50+(width>650&&!fixedView(view)?.07*gateCameraBlend(actor):0);
+    .50+(width>650&&!fixedView(view)?(view===0?.01+.06*smooth(580,940,height):.07)*gateCameraBlend(actor):0);
   const fullPressFrame=cut?.name==='press'&&phoneResultActive&&afterJump?.folded;
   const centerGoalY=(openingFilm||fullPressFrame) ? .45 : cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
     outfitPreview?(sidePreview?.47:.245):actor.ceremony?(ceremony.photo?.48:height<500&&width>height?.34:.38):
@@ -9568,7 +9570,7 @@ function render(elapsed,blend=1,visualTime=0) {
     const checkScene=lastSceneCheck!==sceneCheck;
     try {
       if(gpu.isContextLost?.())throw Error('Utracony kontekst WebGL');
-      gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{view,screen,awardFlags,finishZone,fireworks,checkScene,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});
+      gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{hillId:activeHill.id,view,screen,awardFlags,finishZone,fireworks,checkScene,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,cheer:crowdReaction(actor),contact,shadow});
       lastSceneCheck=sceneCheck;
       return;
     } catch(error) {

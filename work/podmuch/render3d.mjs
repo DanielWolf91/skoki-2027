@@ -254,6 +254,7 @@ function finishMaterial(material,outfit) {
   const name=material.name;
   const channel=material.userData.channel;
   if(['suit','legs','gloves','boots','helmet','trim'].includes(channel)) {
+    if(channel==='helmet')material.envMapIntensity=.94;
     material.color=outfit[channel==='trim'?'suit':channel];
     return;
   }
@@ -262,11 +263,11 @@ function finishMaterial(material,outfit) {
     name==='Carbon Pro · szyba'?'lens':name.startsWith('Twarz')?'skin':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
-    material.envMapIntensity=.78;
+    material.envMapIntensity=.94;
     material.clearcoat=.24;
     material.clearcoatRoughness=.32;
   } else if(kind==='lens') {
-    material.envMapIntensity=1.16;
+    material.envMapIntensity=1.39;
     material.roughness=.12;
     material.clearcoat=.54;
     material.clearcoatRoughness=.085;
@@ -554,6 +555,15 @@ function makeSky(reflections=false) {
         vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
       }
+      float lunarSurface(vec2 uv) {
+        float z=sqrt(max(0.,1.-dot(uv,uv)));
+        float maria=smoothstep(.35,.68,noise(uv*3.1+4.)+.24*noise(uv*8.));
+        vec2 cell=fract(uv*5.)-.5;
+        float radius=.09+.22*hash(floor(uv*5.));
+        float r=length(cell);
+        float crater=smoothstep(radius-.085,radius,r)-smoothstep(radius,radius+.065,r);
+        return (.56+.44*z)*(1.06-.60*maria+.27*crater+.13*noise(uv*17.));
+      }
       void main() {
         vec3 d=normalize(ray);
         float mid=pow(max(d.y,0.0),.52);
@@ -570,9 +580,29 @@ function makeSky(reflections=false) {
         vec3 hdr=(exp2(texture2D(panorama,vec2(longitude,latitude)).rgb*10.0)-1.0)/16.0;
         sky=mix(sky,min(hdr,vec3(3.0)),skyBlend*smoothstep(-.04,.17,d.y));
         float light=max(dot(d,sun),0.0);
-        sky+=glare*pow(light,mix(20.0,46.0,night))*(1.0-cover*.73);
-        vec3 discTint=mix(vec3(1.0,.70,.47),vec3(.67,.79,1.0),night);
-        sky+=discTint*disc*smoothstep(.9986+night*.0007,.99966+night*.00020,light);
+        float separation=length(d-sun);
+        float visibility=(1.-coverage*.88)*(1.-smoothstep(.26,1.,cover));
+        float lowSun=(1.-night)*(1.-smoothstep(.17,.55,sun.y));
+        float radius=mix(.013+.004*lowSun,.021,night);
+        float edge=max(.0006,fwidth(separation)*.64);
+        float disk=1.-smoothstep(radius-edge,radius+edge,separation);
+        vec3 tint=mix(vec3(1.,.88,.65),vec3(.78,.88,1.),night);
+        float halo=exp(-separation*18.)+.31*exp(-separation*6.);
+        sky+=glare*halo*visibility*(.68+lowSun*.58+night*1.35);
+        if(night>.5&&disk>0.) {
+          vec3 east=normalize(cross(sun,vec3(0.,1.,0.)));
+          vec2 uv=vec2(dot(d,east),dot(d,cross(east,sun)))/radius;
+          tint*=lunarSurface(uv)*1.10;
+        }
+        sky+=tint*disc*disk*visibility;
+        // Cloud gaps spread the low sun into fans, anchored in world space.
+        if(lowSun>0.&&separation<.65&&d.y<sun.y&&stadium<.5) {
+          float across=dot(d,normalize(cross(sun,vec3(0.,1.,0.))));
+          float angle=atan(across,max(.001,sun.y-d.y));
+          float rays=smoothstep(.28,.8,noise(vec2(angle*8.,4.7)));
+          float fade=smoothstep(.012,.065,separation)*(1.-smoothstep(.1,.62,separation));
+          sky+=glare*.32*rays*visibility*fade*smoothstep(0.,.04,sun.y-d.y);
+        }
         vec2 stars=vec2(atan(d.z,d.x)*95.0,d.y*181.0);
         float q=hash(floor(stars));
         vec2 delta=fract(stars)-vec2(.24+q*.45,.39+q*.28);
@@ -1184,7 +1214,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     if(pressure){
       settings={...settings,renderScale:Math.min(settings.renderScale,pressure===1?.83:.69)};
     }
-    skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor);
+    skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor,hill.hillId);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);
@@ -1344,7 +1374,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
         const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
         postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,{
-          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather
+          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather,sun:skyConditions.sun
         });
         return;
       } catch(error) {
