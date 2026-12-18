@@ -595,6 +595,126 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 @keyframes venue-in{from{opacity:0;transform:translate(-50%,10px)}}
 @media(max-height:500px),(max-width:560px){#venue-intro>div,#venue-intro>b{padding:9px 12px}#venue-intro{bottom:22vh}}
 @media(prefers-reduced-motion:reduce){#venue-intro{animation:none}}
+/* === Menu główne: Wariant 1 (Jasna klasyka · pasek + karta z zakładkami) === */
+.game:has(#intro:not([hidden])) #game-footer{display:none}
+#menu-career-reset{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#intro.menu-shell{position:absolute;inset:0;left:0;top:0;right:0;bottom:0;width:auto;max-height:none;padding:0;margin:0;transform:none;translate:none;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;overflow:visible;pointer-events:none;z-index:3}
+#intro .menu-topbar,#intro .menu-card{pointer-events:auto}
+#venue-intro.preview:not([hidden])~.game #intro.menu-shell{opacity:0;pointer-events:none}
+#venue-intro.preview:not([hidden])~.game #intro.menu-shell :is(.menu-topbar,.menu-card){pointer-events:none}
+#venue-intro.preview.leaving:not([hidden])~.game #intro.menu-shell{opacity:1;pointer-events:none;transition:opacity .25s}
+#venue-intro.preview.leaving:not([hidden])~.game #intro.menu-shell :is(.menu-topbar,.menu-card){pointer-events:auto}
+#intro .menu-topbar{position:absolute;inset:0 0 auto;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(8px,env(safe-area-inset-top)) max(12px,clamp(12px,2.5vw,28px),env(safe-area-inset-right)) 8px max(12px,clamp(12px,2.5vw,28px),env(safe-area-inset-left));background:rgba(11,76,84,.92);border-bottom:1px solid rgba(101,223,196,.42);backdrop-filter:blur(8px);color:#f4fffd}
+#intro .menu-brand{display:flex;align-items:center;gap:9px;min-width:0}
+#intro .menu-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#65dfc4;color:#08333b;font-weight:900;font-size:.9rem;font-style:normal;flex:none}
+#intro .menu-title{font-size:1.06rem;font-weight:900;font-style:italic;letter-spacing:-.05em;white-space:nowrap}
+#intro #menu-hill-pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.12);color:#d6f7ee;font-size:.75rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:24ch}
+#intro .menu-pills{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;justify-content:flex-end;min-width:0}
+#intro .menu-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:0;padding:5px 10px;border-radius:9px;border:1px solid rgba(184,244,229,.30);background:rgba(8,51,59,.78);color:#eefcf8;font-size:.76rem;font-weight:700;white-space:nowrap}
+#intro .menu-pill:hover{background:rgba(18,92,99,.94);border-color:#65dfc4}
+#intro .menu-pill:focus-visible{outline:2px solid #65dfc4;outline-offset:2px}
+#intro .menu-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:13ch}
+#intro .menu-ico{width:15px;height:15px;flex:none;color:#9cf2df}
+#intro .menu-pill .flag{width:19px;height:12px;flex:none}
+#intro #menu-records{grid-column:auto;min-height:36px}
+#intro .menu-card{position:absolute;left:max(14px,clamp(14px,3.2vw,40px),env(safe-area-inset-left));top:auto;bottom:max(22px,env(safe-area-inset-bottom));width:min(444px,calc(100% - 28px));max-height:calc(100dvh - 84px);display:flex;flex-direction:column;padding:0;margin:0;transform:none;translate:none;border-radius:16px;border:1px solid #b6d5cf;background:rgba(238,250,247,.95);color:#133b42;box-shadow:0 18px 50px rgba(5,25,36,.42);backdrop-filter:blur(10px);overflow:hidden;color-scheme:light}
+#intro .menu-card p{color:#275259}
+#intro .menu-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0b4c54;padding:6px 6px 0;gap:4px;flex:none}
+#intro .menu-tab{min-height:40px;padding:6px 6px;border:0;border-radius:9px 9px 0 0;background:transparent;color:#b8e4dd;font-size:.79rem;font-weight:750;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+#intro .menu-tab:hover{background:rgba(255,255,255,.09);color:#ffffff}
+#intro .menu-tab:focus-visible{outline:2px solid #65dfc4;outline-offset:-2px}
+#intro .menu-tab[aria-selected="true"]{background:#eefaf7;color:#0b4c54}
+#intro .menu-tab-badge{padding:1px 6px;border-radius:999px;font-size:.7rem;font-weight:800;background:#65dfc4;color:#073339}
+#intro .menu-tab-badge[data-alert="true"]{background:#ffbe6b;color:#3a1d00}
+#intro .menu-pane{padding:12px 14px 14px;display:grid;gap:10px;overflow:auto;overscroll-behavior:contain;min-height:0}
+#intro .mode-setup{margin:0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#intro .mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#intro .mode-grid label{min-height:40px;padding:5px 8px;border-radius:8px;border:1px solid #bedbd5;background:#ffffff;color:#153c42;font-size:.79rem;font-weight:750;line-height:1.18}
+#intro .mode-grid label:hover{background:#e1f4ef}
+#intro .mode-grid label:has(:checked){background:#0b4c54;border-color:#0b4c54;color:#f4fffd;box-shadow:inset 0 -2px 0 #65dfc4}
+#intro .mode-grid label:has(:focus-visible){outline:2px solid #0b4c54;outline-offset:2px}
+#intro .mode-grid .hot-seat-mode{grid-column:1/-1}
+#intro .menu-context-box{padding:9px 11px;border-radius:10px;border:1px solid #bedbd5;border-left:4px solid #0b4c54;background:#e1f4ef;display:grid;gap:7px}
+#intro .menu-hill-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:8px;margin:0;padding:0;border:0;border-radius:0;background:none}
+#intro .menu-hill-info{min-width:0;flex:1}
+#intro .menu-hill-info strong{display:block;font-size:.88rem;line-height:1.22;color:#133b42;overflow-wrap:anywhere}
+#intro .menu-hill-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:2px;font-size:.75rem;color:#2d5960;font-variant-numeric:tabular-nums}
+#intro .menu-hill-meta span{color:#2d5960;font-size:.75rem;font-weight:650}
+#intro #menu-hill-record:not(:empty)::before{content:"·";margin-right:8px;opacity:.75}
+#intro #menu-location{padding:1px 6px;border-radius:999px;background:#d0eae4;color:#0b4c54;font-size:.7rem;font-weight:750;white-space:nowrap}
+#intro .menu-sec-btn,#intro #menu-hill{min-height:36px;padding:5px 10px;border-radius:8px;border:1px solid #b5d5ce;background:#ffffff;color:#133b42;font-size:.76rem;font-weight:750;white-space:nowrap;flex:none;margin:0}
+#intro .menu-sec-btn:hover,#intro #menu-hill:hover{background:#d4ede8}
+#intro .menu-sec-btn:focus-visible,#intro #menu-hill:focus-visible{outline:2px solid #0b4c54;outline-offset:2px}
+#intro .cup-settings{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:0}
+#intro .cup-settings label{display:grid;gap:3px;flex:1;min-width:118px;font-size:.74rem;font-weight:700;color:#275259}
+#intro .cup-settings select,#intro #start-gate{width:100%;min-height:34px;padding:5px 8px;border-radius:7px;border:1px solid #aac9c2;background:#ffffff;color:#133b42;font:inherit;font-size:.78rem;font-weight:650}
+#intro #mode-details{margin:0;font-size:.74rem;line-height:1.3;color:#315b63}
+#intro .menu-series-wrap{display:grid;gap:6px}
+#intro .menu-series-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;background:#dceee9;border:1px solid #c2ddd7;font-size:.75rem;color:#19454c}
+#intro #menu-series-toggle{min-height:28px;padding:3px 9px;font-size:.74rem}
+#intro .menu-series-drawer{padding:8px 10px;border-radius:8px;background:#ffffff;border:1px solid #bfd9d3;display:grid;gap:7px;font-size:.76rem;color:#133b42}
+#intro #start-gate-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-weight:700}
+#intro #start-gate{width:auto;min-width:130px;min-height:34px}
+#intro #trial-choice{display:flex;align-items:center;gap:6px;margin:0;font-weight:650;cursor:pointer}
+#intro #trial-choice input{accent-color:#0b4c54}
+#intro .menu-primary-btn,#intro #start,#intro #menu-career,#intro #menu-online{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;border:0;background:#0b4c54;color:#f4fffd;font-size:.88rem;font-weight:800;text-align:left;margin:0}
+#intro #menu-career,#intro #menu-online{justify-content:center;text-align:center}
+#intro :is(.menu-primary-btn,#start,#menu-career,#menu-online):hover{background:#0e616a}
+#intro :is(.menu-primary-btn,#start,#menu-career,#menu-online):focus-visible{outline:2px solid #0b4c54;outline-offset:2px}
+#intro :is(.menu-primary-btn,#start,#menu-career,#menu-online):disabled{opacity:.72;cursor:wait}
+#intro .menu-start-kbd{padding:2px 7px;border-radius:6px;border:0;background:rgba(184,244,229,.22);color:#b8f4e5;font-size:.74rem;font-weight:750;white-space:nowrap}
+.game[data-touch-controls] #intro .menu-start-kbd{display:none}
+@media(pointer:coarse){#intro .menu-start-kbd{display:none}}
+#intro #menu-career-card[data-alert="true"]{border-left-color:#d88014;background:#fff4df}
+#intro .menu-career-head,#intro .menu-online-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#intro .menu-career-head strong{font-size:.9rem;color:#133b42}
+#intro #menu-career-sub,#intro .menu-online-desc{margin:0;font-size:.77rem;line-height:1.38;color:#275259}
+#intro .menu-career-side,#intro .menu-online-side{display:grid;gap:8px;align-content:start}
+#intro .menu-career-next{padding:8px 10px;border-radius:9px;background:#ffffff;border:1px solid #bfd9d3;font-size:.77rem;color:#133b42;line-height:1.35}
+#intro .menu-online-profile{display:flex;align-items:center;gap:7px;font-size:.86rem;min-width:0}
+#intro #menu-online-athlete{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:960px){#intro #menu-hill-pill{display:none}#intro .menu-pill{padding:5px 8px}}
+@media(max-width:650px){
+  #intro .menu-topbar{flex-direction:column;align-items:stretch;gap:6px;padding:max(7px,env(safe-area-inset-top)) 10px 7px}
+  #intro .menu-brand #menu-hill-pill{display:inline-flex;margin-left:auto;max-width:54%;font-size:.7rem;padding:2px 8px}
+  #intro .menu-pills{display:grid;grid-template-columns:minmax(0,1.85fr) repeat(4,minmax(0,1fr));gap:4px}
+  #intro .menu-pill{min-height:36px;padding:4px 7px;justify-content:center;gap:4px;font-size:.74rem}
+  #intro #menu-records{min-height:36px}
+  #intro #menu-athlete{justify-content:flex-start}
+  #intro .menu-pill .pill-hide-xs{display:none}
+  #intro .menu-card{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));width:auto;max-height:calc(100dvh - 102px - env(safe-area-inset-top))}
+  #intro .menu-pane{padding:9px 11px 11px;gap:7px}
+  #intro .mode-setup{gap:7px}
+  #intro .mode-grid label{min-height:38px;font-size:.76rem;padding:4px 6px}
+  #intro .menu-context-box{padding:8px 10px;gap:6px}
+  #intro .menu-primary-btn,#intro #start,#intro #menu-career,#intro #menu-online{min-height:44px;padding:9px 12px;font-size:.84rem}
+  #intro .menu-start-kbd{display:none}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #intro .menu-topbar{flex-direction:row;align-items:center;padding:5px max(12px,env(safe-area-inset-right)) 5px max(12px,env(safe-area-inset-left))}
+  #intro .menu-brand #menu-hill-pill{display:none}
+  #intro .menu-pills{display:flex;gap:5px}
+  #intro .menu-pill,#intro #menu-records{min-height:30px;padding:3px 8px;font-size:.72rem}
+  #intro .menu-card{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-height:calc(100dvh - 50px)}
+  #intro .menu-tabs{padding:4px 6px 0}
+  #intro .menu-tab{min-height:32px;font-size:.75rem;padding:4px 6px}
+  #intro .menu-pane{padding:8px 12px 9px;gap:8px}
+  #intro .mode-setup{grid-template-columns:1.05fr 1fr;gap:6px 10px;align-items:start}
+  #intro .mode-grid{grid-column:1;grid-row:1}
+  #intro .menu-series-wrap{grid-column:1;grid-row:2}
+  #intro .menu-context-box{grid-column:2;grid-row:1}
+  #intro #start{grid-column:2;grid-row:2;align-self:end}
+  #intro #menu-pane-career:not([hidden]),#intro #menu-pane-online:not([hidden]){grid-template-columns:1.05fr 1fr;gap:8px 10px;align-items:center}
+  #intro .mode-grid label{min-height:33px;font-size:.74rem;padding:3px 6px}
+  #intro .menu-primary-btn,#intro #start,#intro #menu-career,#intro #menu-online{min-height:39px;padding:7px 11px;font-size:.8rem}
+  #intro .menu-sec-btn,#intro #menu-hill{min-height:32px;padding:4px 8px;font-size:.73rem}
+}
+@media(max-width:740px) and (max-height:500px) and (orientation:landscape){
+  #intro .menu-pill .pill-hide-xs{display:none}
+  #intro .menu-pill,#intro #menu-records{padding:3px 7px}
+}
+@media(prefers-reduced-motion:reduce){#venue-intro.preview.leaving:not([hidden])~.game #intro.menu-shell{transition:none}}
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
 </head>
@@ -641,41 +761,93 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
       <table class="gate-table" aria-label="Wyniki aktualnej serii"><thead><tr><th scope="col">M.</th><th scope="col">Zawodnik</th><th scope="col">Pkt</th></tr></thead><tbody id="gate-standings-all-rows"></tbody></table>
     </details>
   </aside>
-  <section class="card menu-card" id="intro" aria-label="Ustawienia skoku">
-    <div class="menu-heading"><h1>SKOKI 2027</h1><p id="menu-location"></p></div>
-    <button id="menu-career" type="button" hidden>Kariera</button>
-    <button id="menu-online" type="button">Multiplayer</button>
-    <fieldset class="mode-setup menu-section" id="game-mode"><legend>Szybka gra</legend>
-      <div class="menu-hill-summary"><strong id="menu-hill-name">Wielka Krokiew</strong><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span><button id="menu-hill" type="button">Zmień skocznię</button></div>
-      <div class="mode-grid">
-        <label><input type="radio" name="game-mode" value="training" checked>Trening</label>
-        <label><input type="radio" name="game-mode" value="contest">Konkurs</label>
-        <label><input type="radio" name="game-mode" value="cup">Puchar Świata</label>
-        <label><input type="radio" name="game-mode" value="tour">Turniej Czterech Skoczni</label>
-        <label class="hot-seat-mode"><input type="radio" name="game-mode" value="hotseat">Turniej hot seat · na jednym urządzeniu</label>
+  <section class="card menu-shell" id="intro" aria-label="Menu główne">
+    <header class="menu-topbar" id="menu-topbar">
+      <div class="menu-brand">
+        <span class="menu-mark" aria-hidden="true">◢</span>
+        <span class="menu-title">SKOKI 2027</span>
+        <span class="menu-hill-pill tabular" id="menu-hill-pill">Wielka Krokiew · HS140</span>
       </div>
-      <div id="hot-seat-settings" class="cup-settings" hidden>
-        <label for="hot-seat-course">Format<select id="hot-seat-course"><option value="single">Jedna skocznia</option><option value="tour">Cztery skocznie</option><option value="custom">Własna kolejność</option></select></label>
-        <button id="hot-seat-hills" type="button" hidden>Wybierz skocznie</button>
-        <button id="hot-seat-players" type="button">Gracze</button>
+      <nav class="menu-pills" aria-label="Ustawienia i narzędzia">
+        <button class="menu-pill" id="menu-athlete" type="button" title="Skoczkowie" aria-label="Skoczkowie"><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span class="menu-pill-text" id="menu-athlete-name">Zawodnik</span></button>
+        <button class="menu-pill" id="menu-weather" type="button" title="Pogoda i pora dnia" aria-label="Pogoda i pora dnia"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="pill-hide-xs menu-pill-text" id="menu-conditions">Losowa</span></button>
+        <button class="menu-pill" id="menu-camera" type="button" title="Kamera i grafika" aria-label="Kamera i grafika"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="pill-hide-xs menu-pill-text" id="menu-camera-name">Transmisja</span></button>
+        <button class="menu-pill" id="menu-controls" type="button" title="Sterowanie" aria-label="Sterowanie"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg><span class="pill-hide-xs">Sterowanie</span><span id="menu-input" hidden></span></button>
+        <button class="menu-pill" id="menu-records" type="button" title="Rekordy skoczni" aria-label="Rekordy skoczni"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span class="pill-hide-xs">Rekordy</span></button>
+      </nav>
+    </header>
+    <div class="menu-card" id="menu-card">
+      <div class="menu-tabs" role="tablist" aria-label="Tryby gry">
+        <button class="menu-tab" id="menu-tab-quick" type="button" role="tab" aria-selected="true" aria-controls="menu-pane-quick">Szybka gra</button>
+        <button class="menu-tab" id="menu-tab-career" type="button" role="tab" aria-selected="false" aria-controls="menu-pane-career"><span>Kariera</span><span class="menu-tab-badge" id="menu-career-tab-badge">Nowa</span></button>
+        <button class="menu-tab" id="menu-tab-online" type="button" role="tab" aria-selected="false" aria-controls="menu-pane-online">Multiplayer</button>
       </div>
-      <div id="cup-settings" class="cup-settings" hidden>
-        <label for="cup-difficulty">Poziom trudności<select id="cup-difficulty"><option value="easy">Łatwy</option><option value="medium" selected>Średni</option><option value="hard">Trudny</option></select></label>
-        <button id="cup-players" type="button">Gracze lokalni</button>
-        <button id="cup-calendar" type="button">Kalendarz</button>
+      <div class="menu-pane" id="menu-pane-quick" role="tabpanel" aria-labelledby="menu-tab-quick">
+        <fieldset class="mode-setup" id="game-mode"><legend class="sr-only">Szybka gra</legend>
+          <div class="mode-grid">
+            <label><input type="radio" name="game-mode" value="training" checked>Trening</label>
+            <label><input type="radio" name="game-mode" value="contest">Konkurs</label>
+            <label><input type="radio" name="game-mode" value="cup">Puchar Świata</label>
+            <label><input type="radio" name="game-mode" value="tour">Turniej 4 Skoczni</label>
+            <label class="hot-seat-mode"><input type="radio" name="game-mode" value="hotseat">Turniej hot seat · na jednym urządzeniu</label>
+          </div>
+          <div class="menu-context-box">
+            <div class="menu-hill-summary">
+              <div class="menu-hill-info">
+                <strong id="menu-hill-name">Wielka Krokiew</strong>
+                <div class="menu-hill-meta"><span id="menu-hill-size">K125 / HS140</span><span id="menu-hill-record"></span><span id="menu-location" hidden></span></div>
+              </div>
+              <button class="menu-sec-btn" id="menu-hill" type="button">Zmień skocznię</button>
+            </div>
+            <div id="hot-seat-settings" class="cup-settings" hidden>
+              <label for="hot-seat-course">Format<select id="hot-seat-course"><option value="single">Jedna skocznia</option><option value="tour">Cztery skocznie</option><option value="custom">Własna kolejność</option></select></label>
+              <button class="menu-sec-btn" id="hot-seat-hills" type="button" hidden>Wybierz skocznie</button>
+              <button class="menu-sec-btn" id="hot-seat-players" type="button">Gracze</button>
+            </div>
+            <div id="cup-settings" class="cup-settings" hidden>
+              <label for="cup-difficulty">Trudność<select id="cup-difficulty"><option value="easy">Łatwy</option><option value="medium" selected>Średni</option><option value="hard">Trudny</option></select></label>
+              <button class="menu-sec-btn" id="cup-players" type="button">Gracze lokalni</button>
+              <button class="menu-sec-btn" id="cup-calendar" type="button">Kalendarz</button>
+            </div>
+            <p id="mode-details" hidden></p>
+          </div>
+          <div class="menu-series-wrap" id="menu-series-wrap">
+            <div class="menu-series-bar">
+              <span><strong>Opcje serii:</strong> <span id="menu-series-summary">Belka: Auto</span></span>
+              <button class="menu-sec-btn" id="menu-series-toggle" type="button" aria-expanded="false" aria-controls="menu-series-drawer">Zmień</button>
+            </div>
+            <div class="menu-series-drawer" id="menu-series-drawer" hidden>
+              <label id="start-gate-choice" for="start-gate">Belka startowa<select id="start-gate"></select></label>
+              <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label>
+            </div>
+          </div>
+          <button class="primary menu-primary-btn" id="start" type="button"><span id="start-label">Rozpocznij trening · Wielka Krokiew</span><kbd class="menu-start-kbd">Spacja</kbd></button>
+        </fieldset>
       </div>
-      <label id="start-gate-choice" for="start-gate">Belka startowa<select id="start-gate"></select></label>
-      <label id="trial-choice" hidden><input id="trial-jump" type="checkbox"> Skok treningowy przed każdym konkursem</label><p id="mode-details" hidden></p>
-    </fieldset>
-    <section class="menu-section" aria-labelledby="menu-settings-title"><h2 id="menu-settings-title">Ustawienia</h2><div class="menu-options">
-      <button id="menu-athlete" type="button"><small>Skoczkowie</small><b><span id="menu-athlete-flag" class="flag" aria-hidden="true"></span><span id="menu-athlete-name">Zawodnik</span></b></button>
-      <button id="menu-weather"><small>Pogoda i pora dnia</small><b id="menu-conditions"></b></button>
-      <button id="menu-controls"><small>Sterowanie</small><b id="menu-input"></b></button>
-      <button id="menu-camera"><small>Kamera i grafika</small><b id="menu-camera-name"></b></button>
-      <button class="menu-short" id="menu-records" type="button">Rekordy skoczni</button>
-      <button class="menu-short" id="menu-career-reset" type="button" hidden>Reset kariery</button>
-    </div></section>
-    <div class="menu-footer"><button class="primary" id="start">Przejdź na belkę <kbd>Spacja</kbd></button></div>
+      <div class="menu-pane" id="menu-pane-career" role="tabpanel" aria-labelledby="menu-tab-career" hidden>
+        <div class="menu-context-box" id="menu-career-card">
+          <div class="menu-career-head"><strong id="menu-career-title">Droga na szczyt</strong><span class="menu-tab-badge" id="menu-career-card-badge">Nowa</span></div>
+          <p id="menu-career-sub">Od młodzika i klubowych zawodów po MŚ, Igrzyska i Planicę.</p>
+        </div>
+        <div class="menu-career-side">
+          <div class="menu-career-next" id="menu-career-next">10 konkursów FIS Cup · 15 Pucharu Kontynentalnego · treningi, sprzęt i kadra.</div>
+          <button class="menu-primary-btn" id="menu-career" type="button" hidden>Kariera</button>
+          <button id="menu-career-reset" type="button" hidden>Reset kariery</button>
+        </div>
+      </div>
+      <div class="menu-pane" id="menu-pane-online" role="tabpanel" aria-labelledby="menu-tab-online" hidden>
+        <div class="menu-context-box">
+          <div class="menu-online-head">
+            <strong class="menu-online-profile"><span id="menu-online-flag" class="flag" aria-hidden="true"></span><span id="menu-online-athlete">Zawodnik</span></strong>
+            <button class="menu-sec-btn" id="menu-online-edit" type="button">Zmień skoczka</button>
+          </div>
+          <p class="menu-online-desc">Pokoje 4-cyfrowe ze znajomymi — pojedynczy konkurs lub minipuchar na 2–4 skoczniach.</p>
+        </div>
+        <div class="menu-online-side">
+          <button class="menu-primary-btn" id="menu-online" type="button">Otwórz pokoje multiplayer</button>
+        </div>
+      </div>
+    </div>
   </section>
   <div class="jump-results">
     <button id="result-handle" type="button" aria-controls="result" aria-expanded="true" aria-label="Zwiń wyniki">⌄</button>
@@ -1213,17 +1385,86 @@ function totalJumpPoints(distance,style,wind,gate=0) {
 function hillRecord(hill) {
   return Number(stored('podmuch-record-'+hill.id,hill.id===zakopane.id?stored('podmuch-v1-best',0):0))||0;
 }
+const menuTabs=['quick','career','online'];
+let activeMenuTab='quick';
+const careerChapterNames=['Młodzik','Junior','FIS Cup','Puchar Kontynentalny','Puchar Świata','Sezon mistrzowski'];
+const careerClubNames={podhale:'KS Podhale',beskidy:'KS Beskidy'};
+function selectMenuTab(tab) {
+  if(!menuTabs.includes(tab)) return;
+  activeMenuTab=tab;
+  for(const name of menuTabs) {
+    $('menu-tab-'+name).setAttribute('aria-selected',String(name===tab));
+    $('menu-pane-'+name).hidden=name!==tab;
+  }
+}
+function refreshCareerSummary() {
+  let saved=null;
+  try {
+    const raw=localStorage.getItem('podmuch-career-v1');
+    if(raw) saved=JSON.parse(raw);
+  } catch {}
+  const tabBadge=$('menu-career-tab-badge'),cardBadge=$('menu-career-card-badge'),card=$('menu-career-card');
+  if(!saved||typeof saved!=='object') {
+    tabBadge.textContent='Nowa';
+    cardBadge.textContent='Nowa';
+    tabBadge.dataset.alert='false';
+    cardBadge.dataset.alert='false';
+    card.dataset.alert='false';
+    $('menu-career-title').textContent='Droga na szczyt';
+    $('menu-career-sub').textContent='Od młodzika i klubowych zawodów po MŚ, Igrzyska i Planicę.';
+    $('menu-career-next').textContent='10 konkursów FIS Cup · 15 Pucharu Kontynentalnego · treningi, sprzęt i kadra.';
+    return;
+  }
+  const pending=Boolean(saved.pending);
+  const season=Number(saved.season)||1;
+  const chapterName=careerChapterNames[saved.chapter]||'Kariera';
+  const clubName=careerClubNames[saved.club]||'';
+  const skierName=saved.profile?.name||athlete.name;
+  const budget=Number.isFinite(saved.budget)?Math.round(saved.budget):null;
+  const readiness=Number.isFinite(saved.readiness)?Math.round(saved.readiness):null;
+  const badge=pending?'Seria!':`S${season}`;
+  const alert=pending?'true':'false';
+  tabBadge.textContent=badge;
+  cardBadge.textContent=badge;
+  tabBadge.dataset.alert=alert;
+  cardBadge.dataset.alert=alert;
+  card.dataset.alert=alert;
+  $('menu-career-title').textContent=clubName?`${skierName} · ${clubName}`:skierName;
+  const parts=[`${chapterName} · Sezon ${season}`];
+  if(budget!==null) parts.push(`${budget} zł`);
+  if(readiness!==null) parts.push(`Gotowość ${readiness}%`);
+  $('menu-career-sub').textContent=parts.join(' · ');
+  $('menu-career-next').textContent=pending?
+    'Masz niedokończony konkurs — wznów serię w Centrum kariery.':
+    'Otwórz Centrum kariery: treningi, sprzęt, kalendarz startów i kadra.';
+}
+function updateSeriesSummary() {
+  const recommended=modeChoice==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate;
+  const parts=[];
+  if(Object.hasOwn(startGates,modeChoice)) {
+    const gate=startGates[modeChoice];
+    parts.push(`Belka: ${gate==null?`Auto (${recommended})`:gate}`);
+  }
+  if(modeChoice!=='training') parts.push(trialChoice?'Z próbnym':'Bez próbnego');
+  $('menu-series-summary').textContent=parts.join(' · ')||'Domyślne';
+  $('menu-series-wrap').hidden=parts.length===0;
+}
 function refreshMenu() {
   $('hill-name').textContent=activeHill.name;
   $('hill-details').textContent=`K${activeHill.k} / HS${activeHill.hs}`;
   updateModeMenu();
   $('menu-athlete-name').textContent=athlete.name;
   $('menu-athlete-flag').dataset.flag=athlete.country;
-  $('menu-input').textContent=window.matchMedia?.('(any-pointer: coarse)').matches?'Dotyk i przechył':controls.mouse?'Klawiatura i mysz':'Klawiatura';
+  $('menu-online-athlete').textContent=athlete.name;
+  $('menu-online-flag').dataset.flag=athlete.country;
+  const inputLabel=window.matchMedia?.('(any-pointer: coarse)').matches?'Dotyk i przechył':controls.mouse?'Klawiatura i mysz':'Klawiatura';
+  $('menu-input').textContent=inputLabel;
+  $('menu-controls').title=`Sterowanie: ${inputLabel}`;
   $('mouse-hint').hidden=!controls.mouse;
   $('menu-camera-name').textContent=cameraNames[cameraSettings.view];
   best=hillRecord(activeHill);
   $('best').textContent=best?`${num(best)} m`:'—';
+  refreshCareerSummary();
 }
 
 const windView={x:1,z:0};
@@ -1502,6 +1743,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('start-signal').hidden=true;
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
+  refreshCareerSummary();
   $('result').hidden=true;
   $('result-place-tile').hidden=true;
   $('result-details').open=false;
@@ -4870,8 +5112,12 @@ function rerollConditions() {
 function updateConditions() {
   const active=replay?recording.conditions:conditions;
   $('conditions').title=`${dayNames[active.day]} · ${weatherNames[active.weather]}`;
-  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?
+  const full=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?
     'Losowa pogoda i pora':`${weatherNames[conditionMode.weather]||'Losowa pogoda'} · ${dayNames[conditionMode.day]||'Losowa pora'}`;
+  $('menu-weather').title=`Pogoda i pora dnia: ${full}`;
+  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?'Losowa':
+    conditionMode.weather!=='mixed'&&conditionMode.day!=='mixed'?`${weatherNames[conditionMode.weather]} · ${dayNames[conditionMode.day]}`:
+    weatherNames[conditionMode.weather]??dayNames[conditionMode.day]??'Losowa';
   $('snow-screen').hidden=active.weather!=='snow';
   if(stage) {
     stage.dataset.day=active.day;
@@ -9575,7 +9821,13 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();
     if(!e.repeat) {
       if(replay) toggleReplay();
-      else action('telemark',e.timeStamp);
+      else if(!$('intro').hidden&&activeMenuTab==='career') {
+        const button=$('menu-career');
+        if(!button.hidden&&!button.disabled) button.click();
+      } else if(!$('intro').hidden&&activeMenuTab==='online') {
+        const button=$('menu-online');
+        if(!button.hidden&&!button.disabled) button.click();
+      } else action('telemark',e.timeStamp);
     }
   }
   if(e.code==='KeyR'&&!e.repeat) resetAttempt();
@@ -9858,10 +10110,17 @@ function updateModeMenu() {
   $('menu-hill-name').textContent=(opener?'Pierwszy start · ':'')+hill.name;
   $('menu-hill-size').textContent=`K${hill.k} / HS${hill.hs}${opener?.date?' · '+opener.date:''}`;
   $('menu-hill-record').textContent=record?`Rekord ${num(record)} m`:'Brak rekordu';
+  $('menu-hill-pill').textContent=`${hill.name} · HS${hill.hs}`;
   $('menu-hill').hidden=!!opener;
   $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour'&&modeChoice!=='hotseat';
   $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:
     localHills?localHills.length===1?'Jedna skocznia':`Skocznie · ${localHills.length}`:'4 skocznie';
+  $('start-label').textContent=modeChoice==='training'?`Rozpocznij trening · ${activeHill.name}`:
+    modeChoice==='contest'?`Start konkursu · ${activeHill.name} (HS${activeHill.hs})`:
+    modeChoice==='cup'?'Rozpocznij Puchar Świata':
+    modeChoice==='tour'?'Start Turnieju 4 Skoczni':
+    `Start Hot Seat · ${hotSeatProfiles().length} graczy`;
+  updateSeriesSummary();
 }
 $('start-gate').addEventListener('change',e=>{
   const gate=e.target.value==='auto'?null:Number(e.target.value);
@@ -9872,6 +10131,7 @@ $('start-gate').addEventListener('change',e=>{
   s.x=startGateX(s.gate);
   s.y=ramp(s.x);
   cameraReset=true;
+  updateSeriesSummary();
 });
 $('game-mode').addEventListener('change',e=>{
   if(Object.hasOwn(modeNames,e.target.value)) modeChoice=e.target.value;
@@ -9883,7 +10143,26 @@ $('game-mode').addEventListener('change',e=>{
   }
   updateModeMenu();
 });
-$('trial-jump').addEventListener('change',e=>{trialChoice=e.target.checked;});
+$('trial-jump').addEventListener('change',e=>{trialChoice=e.target.checked;updateSeriesSummary();});
+$('menu-series-toggle').addEventListener('click',()=>{
+  const drawer=$('menu-series-drawer');
+  const open=drawer.hidden;
+  drawer.hidden=!open;
+  $('menu-series-toggle').setAttribute('aria-expanded',String(open));
+  $('menu-series-toggle').textContent=open?'Ukryj':'Zmień';
+});
+for(const tab of menuTabs) {
+  const button=$('menu-tab-'+tab);
+  button.addEventListener('click',()=>selectMenuTab(tab));
+  button.addEventListener('keydown',event=>{
+    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
+    event.preventDefault();
+    const next=menuTabs[(menuTabs.indexOf(tab)+(event.key==='ArrowRight'?1:-1)+menuTabs.length)%menuTabs.length];
+    selectMenuTab(next);
+    $('menu-tab-'+next).focus();
+  });
+}
+$('menu-online-edit').addEventListener('click',()=>athletePanel());
 $('cup-calendar').addEventListener('click',()=>{
   showPanel('Puchar Świata 2026/27','<ol id="cup-calendar-list"></ol>');
   for(const {hill,date} of cupCalendar) {
@@ -10637,6 +10916,7 @@ $('panel').addEventListener('close',()=>{
   if($('panel').open) return;
   const opener=panelOpener;
   panelOpener=null;
+  refreshCareerSummary();
   if(draftOutfit) {draftOutfit=null;facePreview=false;cameraReset=true;}
   if(returnFromAthleteEditor) {
     const returnToSetup=returnFromAthleteEditor;
@@ -10872,9 +11152,10 @@ function mountCareer() {
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
     preloadVenue,findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
     simulateContest:simulateCareerContest,button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
-    focusMenu:target=>{if(s.state==='ready'&&!$('panel').open) (target&&!target.hidden?target:careerButton).focus();}
+    focusMenu:target=>{refreshCareerSummary();if(s.state==='ready'&&!$('panel').open){selectMenuTab('career');(target&&!target.hidden&&target!==$('menu-career-reset')?target:careerButton).focus();}}
   });
   careerButton.hidden=false;
+  refreshCareerSummary();
 }
 function mountMultiplayer() {
   roomGame=window.PodmuchMultiplayer?.setup({
@@ -10900,6 +11181,7 @@ if(window.SkokiBoot) {
   mountMultiplayer();
 }
 $('online-live-close').addEventListener('click',()=>roomGame?.stopLiveView());
+try {if(window.location?.search&&new URLSearchParams(window.location.search).has('pokoj')) selectMenuTab('online');} catch {}
 init();resize();requestAnimationFrame(frame);
 if(window.SkokiBoot)window.SkokiBoot.started=true;
 </script>

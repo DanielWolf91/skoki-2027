@@ -407,17 +407,86 @@ function totalJumpPoints(distance,style,wind,gate=0) {
 function hillRecord(hill) {
   return Number(stored('podmuch-record-'+hill.id,hill.id===zakopane.id?stored('podmuch-v1-best',0):0))||0;
 }
+const menuTabs=['quick','career','online'];
+let activeMenuTab='quick';
+const careerChapterNames=['Młodzik','Junior','FIS Cup','Puchar Kontynentalny','Puchar Świata','Sezon mistrzowski'];
+const careerClubNames={podhale:'KS Podhale',beskidy:'KS Beskidy'};
+function selectMenuTab(tab) {
+  if(!menuTabs.includes(tab)) return;
+  activeMenuTab=tab;
+  for(const name of menuTabs) {
+    $('menu-tab-'+name).setAttribute('aria-selected',String(name===tab));
+    $('menu-pane-'+name).hidden=name!==tab;
+  }
+}
+function refreshCareerSummary() {
+  let saved=null;
+  try {
+    const raw=localStorage.getItem('podmuch-career-v1');
+    if(raw) saved=JSON.parse(raw);
+  } catch {}
+  const tabBadge=$('menu-career-tab-badge'),cardBadge=$('menu-career-card-badge'),card=$('menu-career-card');
+  if(!saved||typeof saved!=='object') {
+    tabBadge.textContent='Nowa';
+    cardBadge.textContent='Nowa';
+    tabBadge.dataset.alert='false';
+    cardBadge.dataset.alert='false';
+    card.dataset.alert='false';
+    $('menu-career-title').textContent='Droga na szczyt';
+    $('menu-career-sub').textContent='Od młodzika i klubowych zawodów po MŚ, Igrzyska i Planicę.';
+    $('menu-career-next').textContent='10 konkursów FIS Cup · 15 Pucharu Kontynentalnego · treningi, sprzęt i kadra.';
+    return;
+  }
+  const pending=Boolean(saved.pending);
+  const season=Number(saved.season)||1;
+  const chapterName=careerChapterNames[saved.chapter]||'Kariera';
+  const clubName=careerClubNames[saved.club]||'';
+  const skierName=saved.profile?.name||athlete.name;
+  const budget=Number.isFinite(saved.budget)?Math.round(saved.budget):null;
+  const readiness=Number.isFinite(saved.readiness)?Math.round(saved.readiness):null;
+  const badge=pending?'Seria!':`S${season}`;
+  const alert=pending?'true':'false';
+  tabBadge.textContent=badge;
+  cardBadge.textContent=badge;
+  tabBadge.dataset.alert=alert;
+  cardBadge.dataset.alert=alert;
+  card.dataset.alert=alert;
+  $('menu-career-title').textContent=clubName?`${skierName} · ${clubName}`:skierName;
+  const parts=[`${chapterName} · Sezon ${season}`];
+  if(budget!==null) parts.push(`${budget} zł`);
+  if(readiness!==null) parts.push(`Gotowość ${readiness}%`);
+  $('menu-career-sub').textContent=parts.join(' · ');
+  $('menu-career-next').textContent=pending?
+    'Masz niedokończony konkurs — wznów serię w Centrum kariery.':
+    'Otwórz Centrum kariery: treningi, sprzęt, kalendarz startów i kadra.';
+}
+function updateSeriesSummary() {
+  const recommended=modeChoice==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate;
+  const parts=[];
+  if(Object.hasOwn(startGates,modeChoice)) {
+    const gate=startGates[modeChoice];
+    parts.push(`Belka: ${gate==null?`Auto (${recommended})`:gate}`);
+  }
+  if(modeChoice!=='training') parts.push(trialChoice?'Z próbnym':'Bez próbnego');
+  $('menu-series-summary').textContent=parts.join(' · ')||'Domyślne';
+  $('menu-series-wrap').hidden=parts.length===0;
+}
 function refreshMenu() {
   $('hill-name').textContent=activeHill.name;
   $('hill-details').textContent=`K${activeHill.k} / HS${activeHill.hs}`;
   updateModeMenu();
   $('menu-athlete-name').textContent=athlete.name;
   $('menu-athlete-flag').dataset.flag=athlete.country;
-  $('menu-input').textContent=window.matchMedia?.('(any-pointer: coarse)').matches?'Dotyk i przechył':controls.mouse?'Klawiatura i mysz':'Klawiatura';
+  $('menu-online-athlete').textContent=athlete.name;
+  $('menu-online-flag').dataset.flag=athlete.country;
+  const inputLabel=window.matchMedia?.('(any-pointer: coarse)').matches?'Dotyk i przechył':controls.mouse?'Klawiatura i mysz':'Klawiatura';
+  $('menu-input').textContent=inputLabel;
+  $('menu-controls').title=`Sterowanie: ${inputLabel}`;
   $('mouse-hint').hidden=!controls.mouse;
   $('menu-camera-name').textContent=cameraNames[cameraSettings.view];
   best=hillRecord(activeHill);
   $('best').textContent=best?`${num(best)} m`:'—';
+  refreshCareerSummary();
 }
 
 const windView={x:1,z:0};
@@ -696,6 +765,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('start-signal').hidden=true;
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
+  refreshCareerSummary();
   $('result').hidden=true;
   $('result-place-tile').hidden=true;
   $('result-details').open=false;
@@ -4064,8 +4134,12 @@ function rerollConditions() {
 function updateConditions() {
   const active=replay?recording.conditions:conditions;
   $('conditions').title=`${dayNames[active.day]} · ${weatherNames[active.weather]}`;
-  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?
+  const full=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?
     'Losowa pogoda i pora':`${weatherNames[conditionMode.weather]||'Losowa pogoda'} · ${dayNames[conditionMode.day]||'Losowa pora'}`;
+  $('menu-weather').title=`Pogoda i pora dnia: ${full}`;
+  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?'Losowa':
+    conditionMode.weather!=='mixed'&&conditionMode.day!=='mixed'?`${weatherNames[conditionMode.weather]} · ${dayNames[conditionMode.day]}`:
+    weatherNames[conditionMode.weather]??dayNames[conditionMode.day]??'Losowa';
   $('snow-screen').hidden=active.weather!=='snow';
   if(stage) {
     stage.dataset.day=active.day;
@@ -8769,7 +8843,13 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();
     if(!e.repeat) {
       if(replay) toggleReplay();
-      else action('telemark',e.timeStamp);
+      else if(!$('intro').hidden&&activeMenuTab==='career') {
+        const button=$('menu-career');
+        if(!button.hidden&&!button.disabled) button.click();
+      } else if(!$('intro').hidden&&activeMenuTab==='online') {
+        const button=$('menu-online');
+        if(!button.hidden&&!button.disabled) button.click();
+      } else action('telemark',e.timeStamp);
     }
   }
   if(e.code==='KeyR'&&!e.repeat) resetAttempt();
@@ -9052,10 +9132,17 @@ function updateModeMenu() {
   $('menu-hill-name').textContent=(opener?'Pierwszy start · ':'')+hill.name;
   $('menu-hill-size').textContent=`K${hill.k} / HS${hill.hs}${opener?.date?' · '+opener.date:''}`;
   $('menu-hill-record').textContent=record?`Rekord ${num(record)} m`:'Brak rekordu';
+  $('menu-hill-pill').textContent=`${hill.name} · HS${hill.hs}`;
   $('menu-hill').hidden=!!opener;
   $('menu-location').hidden=modeChoice!=='cup'&&modeChoice!=='tour'&&modeChoice!=='hotseat';
   $('menu-location').textContent=modeChoice==='cup'?`${cupCalendar.length} konkursów`:
     localHills?localHills.length===1?'Jedna skocznia':`Skocznie · ${localHills.length}`:'4 skocznie';
+  $('start-label').textContent=modeChoice==='training'?`Rozpocznij trening · ${activeHill.name}`:
+    modeChoice==='contest'?`Start konkursu · ${activeHill.name} (HS${activeHill.hs})`:
+    modeChoice==='cup'?'Rozpocznij Puchar Świata':
+    modeChoice==='tour'?'Start Turnieju 4 Skoczni':
+    `Start Hot Seat · ${hotSeatProfiles().length} graczy`;
+  updateSeriesSummary();
 }
 $('start-gate').addEventListener('change',e=>{
   const gate=e.target.value==='auto'?null:Number(e.target.value);
@@ -9066,6 +9153,7 @@ $('start-gate').addEventListener('change',e=>{
   s.x=startGateX(s.gate);
   s.y=ramp(s.x);
   cameraReset=true;
+  updateSeriesSummary();
 });
 $('game-mode').addEventListener('change',e=>{
   if(Object.hasOwn(modeNames,e.target.value)) modeChoice=e.target.value;
@@ -9077,7 +9165,26 @@ $('game-mode').addEventListener('change',e=>{
   }
   updateModeMenu();
 });
-$('trial-jump').addEventListener('change',e=>{trialChoice=e.target.checked;});
+$('trial-jump').addEventListener('change',e=>{trialChoice=e.target.checked;updateSeriesSummary();});
+$('menu-series-toggle').addEventListener('click',()=>{
+  const drawer=$('menu-series-drawer');
+  const open=drawer.hidden;
+  drawer.hidden=!open;
+  $('menu-series-toggle').setAttribute('aria-expanded',String(open));
+  $('menu-series-toggle').textContent=open?'Ukryj':'Zmień';
+});
+for(const tab of menuTabs) {
+  const button=$('menu-tab-'+tab);
+  button.addEventListener('click',()=>selectMenuTab(tab));
+  button.addEventListener('keydown',event=>{
+    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
+    event.preventDefault();
+    const next=menuTabs[(menuTabs.indexOf(tab)+(event.key==='ArrowRight'?1:-1)+menuTabs.length)%menuTabs.length];
+    selectMenuTab(next);
+    $('menu-tab-'+next).focus();
+  });
+}
+$('menu-online-edit').addEventListener('click',()=>athletePanel());
 $('cup-calendar').addEventListener('click',()=>{
   showPanel('Puchar Świata 2026/27','<ol id="cup-calendar-list"></ol>');
   for(const {hill,date} of cupCalendar) {
@@ -9831,6 +9938,7 @@ $('panel').addEventListener('close',()=>{
   if($('panel').open) return;
   const opener=panelOpener;
   panelOpener=null;
+  refreshCareerSummary();
   if(draftOutfit) {draftOutfit=null;facePreview=false;cameraReset=true;}
   if(returnFromAthleteEditor) {
     const returnToSetup=returnFromAthleteEditor;
@@ -10066,9 +10174,10 @@ function mountCareer() {
     openPanel:showPanel,closePanel:()=>$('panel').close(),readProfile:()=>athlete,
     preloadVenue,findHill:id=>starterHills.find(hill=>hill.id===id),startAttempt:startCareerAttempt,playReview:startCareerReview,editProfile:athletePanel,
     simulateContest:simulateCareerContest,button:careerButton,resetButton:$('menu-career-reset'),panel:$('panel'),body:$('panel-body'),
-    focusMenu:target=>{if(s.state==='ready'&&!$('panel').open) (target&&!target.hidden?target:careerButton).focus();}
+    focusMenu:target=>{refreshCareerSummary();if(s.state==='ready'&&!$('panel').open){selectMenuTab('career');(target&&!target.hidden&&target!==$('menu-career-reset')?target:careerButton).focus();}}
   });
   careerButton.hidden=false;
+  refreshCareerSummary();
 }
 function mountMultiplayer() {
   roomGame=window.PodmuchMultiplayer?.setup({
@@ -10094,5 +10203,6 @@ if(window.SkokiBoot) {
   mountMultiplayer();
 }
 $('online-live-close').addEventListener('click',()=>roomGame?.stopLiveView());
+try {if(window.location?.search&&new URLSearchParams(window.location.search).has('pokoj')) selectMenuTab('online');} catch {}
 init();resize();requestAnimationFrame(frame);
 if(window.SkokiBoot)window.SkokiBoot.started=true;
