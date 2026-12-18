@@ -1593,3 +1593,60 @@ assert(vm.runInContext(`(() => {
   }
   return replayWindModel(room,summary,[])===variableWindAt;
 })()`,context),'Rozpoznawanie obu modeli wiatru po zapisie na serwerze v1');
+assert(vm.runInContext(`(() => {
+  prepareHill(zakopane);
+  init(0);
+  const el=id=>document.getElementById(id);
+  const labels={};
+  let pillDuringTour='';
+  for(const mode of ['training','contest','cup','tour','hotseat']) {
+    el('game-mode').events.change({target:{value:mode}});
+    labels[mode]=el('start-label').textContent;
+    if(mode==='tour') pillDuringTour=el('menu-hill-pill').textContent;
+  }
+  el('game-mode').events.change({target:{value:'training'}});
+  const summaryDefault=el('menu-series-summary').textContent;
+  el('menu-series-drawer').hidden=true;
+  el('menu-series-toggle').events.click();
+  const drawerOpened=el('menu-series-drawer').hidden===false&&
+    el('menu-series-toggle').attrs['aria-expanded']==='true'&&
+    el('menu-series-toggle').textContent==='Ukryj';
+  el('menu-series-toggle').events.click();
+  const drawerClosed=el('menu-series-drawer').hidden===true&&
+    el('menu-series-toggle').attrs['aria-expanded']==='false'&&
+    el('menu-series-toggle').textContent==='Zmień';
+  selectMenuTab('career');
+  const careerActive=el('menu-tab-career').attrs['aria-selected']==='true'&&
+    el('menu-tab-quick').attrs['aria-selected']==='false'&&
+    el('menu-pane-career').hidden===false&&el('menu-pane-quick').hidden===true;
+  selectMenuTab('online');
+  const onlineActive=el('menu-tab-online').attrs['aria-selected']==='true'&&
+    el('menu-pane-online').hidden===false&&el('menu-pane-career').hidden===true;
+  selectMenuTab('quick');
+  const quickActive=el('menu-tab-quick').attrs['aria-selected']==='true'&&
+    el('menu-pane-quick').hidden===false;
+  return labels.training==='Rozpocznij trening · Wielka Krokiew'&&
+    labels.contest==='Start konkursu · Wielka Krokiew (HS140)'&&
+    labels.cup==='Rozpocznij Puchar Świata'&&
+    labels.tour==='Start Turnieju 4 Skoczni'&&
+    /^Start Hot Seat · \\d+ graczy$/.test(labels.hotseat)&&
+    pillDuringTour==='Oberstdorf · HS137'&&
+    summaryDefault==='Belka: Auto (8)'&&
+    drawerOpened&&drawerClosed&&careerActive&&onlineActive&&quickActive;
+})()`,context),'Zakładki menu Wariantu 1, szuflada opcji serii i dynamiczne etykiety startu');
+storage.delete('podmuch-career-v1');
+vm.runInContext('refreshCareerSummary()',context);
+assert.equal(el('menu-career-tab-badge').textContent,'Nowa');
+assert.equal(el('menu-career-tab-badge').dataset.alert,'false');
+storage.set('podmuch-career-v1',JSON.stringify({season:2,chapter:2,club:'podhale',budget:1240,readiness:88,pending:null}));
+vm.runInContext('refreshCareerSummary()',context);
+assert.equal(el('menu-career-tab-badge').textContent,'S2');
+assert.equal(el('menu-career-tab-badge').dataset.alert,'false');
+storage.set('podmuch-career-v1',JSON.stringify({season:2,chapter:2,club:'podhale',budget:1240,readiness:88,pending:{round:1}}));
+vm.runInContext('refreshCareerSummary()',context);
+assert.equal(el('menu-career-tab-badge').textContent,'Seria!');
+assert.equal(el('menu-career-tab-badge').dataset.alert,'true');
+assert.equal(el('menu-career-card').dataset.alert,'true');
+storage.delete('podmuch-career-v1');
+vm.runInContext('refreshCareerSummary()',context);
+
