@@ -1542,7 +1542,18 @@ assert(vm.runInContext(`(() => {
   frame(1000400);
   $('color-bindings').events.input({target:{value:'#fb5a15'}});
   frame(1000500);
-  return idle&&updated&&settled&&lastDraw===1000500&&draftOutfit.bindings==='#fb5a15';
+  const manual=lastDraw===1000500&&draftOutfit.bindings==='#fb5a15';
+  const saved=localStorage.getItem('podmuch-athlete-v1');
+  const suit=draftOutfit.suit;
+  $('outfit-randomize').events.click();
+  frame(1000600);
+  const picked=draftOutfit.suit;
+  const randomized=lastDraw===1000600&&picked!==suit&&draftOutfit.customSkiPaint&&
+    draftOutfit.technique.tuckHeight===-8&&athleteColors.every(([id])=>
+      /^#[0-9a-f]{6}$/.test(draftOutfit[id])&&$('color-'+id).value===draftOutfit[id]);
+  $('outfit-randomize').events.click();
+  return idle&&updated&&settled&&manual&&randomized&&draftOutfit.suit!==picked&&
+    localStorage.getItem('podmuch-athlete-v1')===saved;
 })()`,context),'Podgląd kreatora odświeża się po edycji i odpoczywa między zmianami');
 assert(vm.runInContext(`(() => {
   $('panel').close();

@@ -67,6 +67,19 @@ const defaultAthlete={name:'Zawodnik',country:'POL',suit:'#365b69',legs:'#1e2e39
   boots:'#353e48',goggles:'#bad9f7',bindings:'#283940',gloves:'#192333',model:'classic'};
 const athleteColors=[['suit','Kombinezon'],['legs','Spodnie'],['helmet','Kask'],['skis','Narty'],
   ['boots','Buty'],['goggles','Szyba gogli'],['bindings','Wiązania'],['gloves','Rękawice']];
+// Each combination has a shared base, accent, and neutral for small equipment.
+const athletePalettes=[
+  ['#ac263f','#28182c','#fff0e4','#fa9d3e','#ffc592'],
+  ['#244fa3','#152541','#e9f4ff','#e9c334','#a1daff'],
+  ['#11716b','#163539','#e5fbef','#75dfaf','#a1eadb'],
+  ['#cf4824','#382321','#fff1d2','#eead40','#f3c08e'],
+  ['#653b94','#2b1d49','#f1e4fd','#c7f450','#c8bcff'],
+  ['#f1bc32','#263143','#f8fbff','#427be3','#a0dfff'],
+  ['#347741','#183626','#f4f4dc','#efcf56','#b2e0a6'],
+  ['#ae3f78','#331c38','#fff0f8','#f087aa','#fbc6ec'],
+  ['#c5dae0','#22404c','#edfffc','#ed684b','#96dbe4'],
+  ['#29364f','#151f33','#dfedff','#15c7cf','#8fe9fc']
+];
 const athletePoseControls={
   inrun:[['tuckHeight','Wysokość bioder',-8,8,'cm'],['tuckTorso','Kąt tułowia',-8,8,'°'],['tuckHands','Odstęp dłoni od bioder',-5,5,'cm']],
   flight:[['flightTorso','Kąt tułowia nad nartami',-8,8,'°'],['flightV','Rozwarcie nart V',-10,10,'°'],['flightArms','Odstęp ramion od tułowia',-5,5,'cm']]
@@ -9631,7 +9644,10 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     <section id="athlete-view-equipment" hidden>
       <div class="athlete-palette">${athleteColors.map(([id,label])=>`<label for="color-${id}">${label}<input id="color-${id}" type="color"></label>`).join('')}</div>
       ${careerProfile?`<label class="athlete-paint-choice"><input id="athlete-own-skis" type="checkbox">Używaj własnego koloru nart w karierze</label>`:''}
-      <button type="button" id="outfit-reset">Domyślne kolory</button>
+      <div class="athlete-palette-actions">
+        <button type="button" id="outfit-randomize">Losuj kolory</button>
+        <button type="button" id="outfit-reset">Domyślne kolory</button>
+      </div>
     </section>
     ${['inrun','flight'].map(phase=>`<section id="athlete-view-${phase}" hidden>
       <div class="athlete-presets" aria-label="Gotowe ustawienia">${athletePosePresets[phase].map(([label],i)=>
@@ -9761,6 +9777,15 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     draftOutfit[id]=event.target.value;
     if(id==='skis'&&careerProfile) $('athlete-own-skis').checked=true;
     if(id==='skis') draftOutfit.customSkiPaint=true;
+    athletePreview.dirty=true;
+  });
+  $('outfit-randomize').addEventListener('click',()=>{
+    const choices=athletePalettes.filter(([suit])=>suit!==draftOutfit.suit.toLowerCase());
+    const [suit,legs,helmet,accent,goggles]=choices[Math.floor(Math.random()*choices.length)];
+    const colors={suit,legs,helmet,goggles,skis:accent,boots:legs,bindings:accent,gloves:legs};
+    for(const [id] of athleteColors) $('color-'+id).value=draftOutfit[id]=colors[id];
+    if(careerProfile) $('athlete-own-skis').checked=true;
+    draftOutfit.customSkiPaint=true;
     athletePreview.dirty=true;
   });
   $('outfit-reset').addEventListener('click',()=>{
