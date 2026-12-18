@@ -9219,7 +9219,7 @@ function traceSkiPaths(frame) {
   }
   return paths;
 }
-function drawTraceSegment(last,sample,fell,into,stableStart) {
+function drawTraceSegment(last,sample,fell,into,stableStart,softness) {
   const at=(path,edge,lift=0)=>{
     const x=path.x-path.dz*edge,z=path.z+path.dx*edge;
     return [x,terrain(x)+.022+lift,z];
@@ -9251,8 +9251,9 @@ function drawTraceSegment(last,sample,fell,into,stableStart) {
     const edge=side<0?0:1;
     const bank=(frame,offset)=>{
       const load=smooth(.08,.84,frame.brake??0);
-      const width=.028+load*(.083+.016*Math.sin(frame.x*7+side));
-      return [point(frame,offset),point(frame,offset+side*width*.42,.007+load*.031),
+      const width=.021+softness*.023+load*(.057+softness*.036+.014*Math.sin(frame.x*7+side));
+      const crest=.003+softness*.011+load*(.016+softness*.023);
+      return [point(frame,offset),point(frame,offset+side*width*.42,crest),
         point(frame,offset+side*width,-.008)];
     };
     const from=bank(last,a[edge][edge]),to=bank(sample,b[edge][edge]);
@@ -9265,6 +9266,9 @@ function drawSkiTraces(actor,into) {
   if(actor.outStart===undefined||!recording) return;
   const frames=recording.frames;
   const fell=actor.landing==='Upadek';
+  const weather=recording.conditions;
+  const softness=weather?.weather==='clear'?.18:weather?.weather==='snow'?
+    .56+.44*(weather.snowfall??1):.56;
   let last=actor;
   for(let i=frames.length-1;i>=0;i--) {
     const sample=frames[i];
@@ -9273,12 +9277,12 @@ function drawSkiTraces(actor,into) {
     if(last.x<=sample.x||(last.x-sample.x<.38&&sample.tick>actor.outStart+step)) continue;
     if(last===actor) {
       // Only the leading segment follows the live (or interpolated replay) pose.
-      drawTraceSegment(last,sample,fell,into,false);
+      drawTraceSegment(last,sample,fell,into,false,softness);
     } else {
       let segment=recordedTraceSegments.get(last);
       if(segment?.sample!==sample||segment.fell!==fell){
         const faces=[];
-        drawTraceSegment(last,sample,fell,faces,true);
+        drawTraceSegment(last,sample,fell,faces,true,softness);
         segment={sample,fell,faces};
         recordedTraceSegments.set(last,segment);
       }

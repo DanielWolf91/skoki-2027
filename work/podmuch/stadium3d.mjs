@@ -294,16 +294,17 @@ export function makeTrackMap() {
   const ctx=canvas.getContext('2d');
   const texture=new CanvasTexture(canvas);
   texture.anisotropy=4;
-  let previous,omitted,lastSnow;
-  return {texture,update(hill,snowing) {
+  let previous,omitted,lastSnow,lastScale;
+  return {texture,update(hill,freshSnow) {
     const {snowRuns:runs,excludeRun,scale}=hill;
-    if(previous===runs.at(-1)&&omitted===excludeRun&&lastSnow===snowing)return;
-    previous=runs.at(-1);omitted=excludeRun;lastSnow=snowing;
+    const snowCover=Math.round(freshSnow*8)/8;
+    if(previous===runs.at(-1)&&omitted===excludeRun&&lastSnow===snowCover&&lastScale===scale)return;
+    previous=runs.at(-1);omitted=excludeRun;lastSnow=snowCover;lastScale=scale;
     ctx.fillStyle='black';ctx.fillRect(0,0,2048,512);
     const sx=2048/(240*scale);
     for(let i=0;i<runs.length;i++) {
       if(runs[i]===excludeRun)continue;
-      const weight=.71*Math.pow(snowing?.69:.898,runs.length-1-i);
+      const weight=.71*Math.pow(.898-.27*snowCover,runs.length-1-i);
       for(const path of runs[i]) {
         if(path.length<2)continue;
         ctx.beginPath();

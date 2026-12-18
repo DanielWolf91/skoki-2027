@@ -323,13 +323,13 @@ function spray(terrain) {
   const uniforms={
     focal:{value:800},tint:{value:new Color(0xebf3ff)},blade:{value:blades},
     eventTime:{value:0},mode:{value:0},strength:{value:0},speed:{value:0},
-    lateral:{value:0},fan:{value:0},telemark:{value:false},wind:{value:new Vector3()},
+    lateral:{value:0},fan:{value:0},softSnow:{value:0},freshSnow:{value:0},telemark:{value:false},wind:{value:new Vector3()},
     floorStart:{value:0},floorStep:{value:1},heights:{value:floor}
   };
   const material=new ShaderMaterial({uniforms,transparent:true,depthWrite:false,
     vertexShader:`
       attribute vec3 shape;
-      uniform float focal,eventTime,strength,speed,lateral,fan,floorStart,floorStep;
+      uniform float focal,eventTime,strength,speed,lateral,fan,floorStart,floorStep,softSnow,freshSnow;
       uniform float heights[25];
       uniform int mode;
       uniform bool telemark;
@@ -350,6 +350,7 @@ function spray(terrain) {
         float delay=landing?.014+position.x*.083+(telemark&&foot==0?.032:0.0):
           position.x*(fall?.26:.077);
         float life=landing?.16+.18*shape.z:(fall?.59:.23)+.32*shape.y;
+        if(!launch)life*=1.0+.32*freshSnow;
         float t=braking?mod(eventTime*.81+position.x*1.7,life):eventTime-delay;
         if(t<=0.0||t>=life){
           gl_Position=vec4(2.0,2.0,2.0,1.0);
@@ -386,6 +387,11 @@ function spray(terrain) {
           xz+=t*vec2(-vx-3.7,vz*.47);
           intensity=.34;
         }
+        if(!launch){
+          lift*=.76+.24*softSnow+.37*freshSnow;
+          diameter*=.78+.22*softSnow+.28*freshSnow;
+          intensity*=.62+.38*softSnow+.37*freshSnow;
+        }
         xz+=wind.xz*t*t*(.46+.6*shape.z);
         float height=max(0.0,t*lift-4.9*t*t);
         if(!landing){
@@ -415,7 +421,11 @@ function spray(terrain) {
     if(!object.visible)return;
     const landing=!braking&&!launch&&!fall;
     const budget=settings.quality===2?capacity:settings.quality===1?210:90;
-    const particles=launch?.23:landing?.53:1;
+    const {soft,fresh}=settings.snow;
+    const density=.62+.17*soft+.21*fresh;
+    const particles=launch?.23:landing?.53*density:density;
+    uniforms.softSnow.value=soft;
+    uniforms.freshSnow.value=fresh;
     geometry.setDrawRange(0,Math.ceil(budget*particles*(settings.renderScale??1)*.5)*2);
     uniforms.eventTime.value=launch?launchAge:braking?actor.tick:age;
     uniforms.mode.value=launch?0:braking?2:fall?3:1;

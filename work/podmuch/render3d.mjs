@@ -18,7 +18,7 @@ import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
 import {makeConditions,makeParticles} from './conditions3d.mjs';
-import {streamTiles,makeBoardPrints,makeVenueMaterial,makeVenueTiles,makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,surfaceLayers} from './surfaces3d.mjs';
+import {streamTiles,makeBoardPrints,makeVenueMaterial,makeVenueTiles,makeMountainMaterial,makeSceneryMaterial,makeSnowMaterial,makeSurfaceTiles,reliefFunction,snowSurface,surfaceLayers} from './surfaces3d.mjs';
 
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const lightDirection=new Vector3(-.48,.82,-.33).normalize();
@@ -1078,7 +1078,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const history=makeTrackMap();
-  const shadows={trackSnow:{value:0},tracks:{value:history.texture},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const shadows={trackSnow:{value:0},tracks:{value:history.texture},surface:{value:new Vector2()},sun:{value:new Vector3(0,1,0)},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
@@ -1189,7 +1189,10 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);
     } else if(portraitLight.parent) scene.remove(portraitLight);
-    history.update(hill,selection.weather==='snow');
+    const snow=snowSurface(selection);
+    history.update(hill,snow.fresh);
+    shadows.surface.value.set(snow.soft,snow.fresh);
+    shadows.sun.value.copy(skyConditions.sun);
     shadows.scene.value.set(hill.scale,skyConditions.darkness);
     materials[4].emissiveIntensity=skyConditions.darkness?.78:.025;
     const {eye,aim,up,focal,centerX,centerY}=view;
@@ -1282,7 +1285,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
+    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall,snow},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);
