@@ -5213,7 +5213,12 @@ const face=(list,color,into=mesh,material=0,normals=null,finish=0,texcoords=null
 function box(x,y,z,dx,dy,dz,colors,into=mesh,finish=paletteFinish.get(colors)??0) {
   const a=point(x,y,z), b=point(x+dx,y,z), c=point(x+dx,y,z+dz), d=point(x,y,z+dz);
   const e=point(x,y+dy,z), f=point(x+dx,y+dy,z), g=point(x+dx,y+dy,z+dz), h=point(x,y+dy,z+dz);
-  const panel=(points,tone)=>face(points,colors[tone],into,0,null,finish);
+  const panel=(points,tone)=>{
+    // Local dimensions keep formwork and runoff aligned with the top of each pour.
+    const wall=finish===finishes.cast&&tone!==0;
+    const span=tone===1?dx:dz;
+    face(points,colors[tone],into,0,null,finish,wall?[[0,dy],[span,dy],[span,0],[0,0]]:null);
+  };
   panel([e,f,g,h],0);panel([a,b,f,e],1);panel([b,c,g,f],2);panel([c,d,h,g],1);panel([d,a,e,h],2);
 }
 function strip(a,b,z0,z1,f,color,material=0,finish=0) {
@@ -5287,7 +5292,8 @@ function paddedBoard(start,end,at,index,reverse,height) {
     }
   }
   for(const cap of [left,right]) face(cap,'#33465a',mesh,0,null,finishes.cover);
-  const snow=(u,side)=>at(u,side*(.064+.009*Math.sin(u*2.9)),height+.022+.012*Math.sin(u*5.2));
+  const snow=(u,side)=>at(u,side*(.074+.014*Math.sin(u*2.9+side)),
+    height+.036+.017*Math.sin(u*5.2)+.007*Math.cos(u*8.3+side));
   const l=snow(start,-1),r=snow(start,1),p=snow(end,-1),q=snow(end,1);
   face([l,r,q,p],'#edf5ff',mesh,1);
   face([left[7],right[7],p,l],'#d6e5f1',mesh,1);
@@ -5381,7 +5387,7 @@ strip(-.2,0,-2.28,2.28,q=>ramp(q)+.037,'#bd4939');
 strip(-.065,0,-2.28,2.28,q=>ramp(q)+takeoffStripeTop,'#fff1bc');
 {
   const faceX=-.062,half=2.29,foot=terrain(0)-.17,top=ramp(faceX);
-  const concrete=['#c2cdd5','#aeb9c4','#85949f'];
+  const concrete=['#c4c9ca','#a9afb2','#979da1'];
   box(faceX-.49,foot,-half,.49,top-foot,2*half,concrete,mesh,finishes.cast);
   // Individual formwork bays with recessed joints, anchor holes and edge columns.
   for(let i=0;i<4;i++) {

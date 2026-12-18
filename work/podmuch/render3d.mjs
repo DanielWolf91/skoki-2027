@@ -1110,7 +1110,8 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const history=makeTrackMap();
   const shadows={trackSnow:{value:0},tracks:{value:history.texture},surface:{value:new Vector2()},sun:{value:new Vector3(0,1,0)},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
-  materials.push(makeVenueMaterial(venueTiles.sample,boardPrints));
+  const venueWeather={value:new Vector2()};
+  materials.push(makeVenueMaterial(venueTiles.sample,boardPrints,venueWeather));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
     side:DoubleSide,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:1.55}));
   const lighting=venueLighting(materials,shadows.scene);
@@ -1220,6 +1221,8 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       if(!portraitLight.parent) scene.add(portraitLight);
     } else if(portraitLight.parent) scene.remove(portraitLight);
     const snow=snowSurface(selection);
+    const damp=selection.weather==='fog'?.8:snow.fresh*.62;
+    venueWeather.value.set(damp,snow.fresh);
     history.update(hill,snow.fresh);
     shadows.surface.value.set(snow.soft,snow.fresh);
     shadows.sun.value.copy(skyConditions.sun);

@@ -271,13 +271,14 @@ export function makeBoardPrints(insert,sello,anisotropy) {
   return atlas;
 }
 
-export function makeVenueMaterial(tiles,prints) {
+export function makeVenueMaterial(tiles,prints,weather) {
   const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,envMapIntensity:.74});
   material.customProgramCacheKey=()=>'venue-panels';
   const varyings='varying vec3 venuePosition,venueFace; varying vec2 panelUV; varying float finishId;\n';
   material.onBeforeCompile=shader=>{
     shader.uniforms.venueTiles=tiles;
     shader.uniforms.boardPrints={value:prints};
+    shader.uniforms.venueWeather=weather;
     shader.vertexShader='attribute float surfaceKind;\n'+varyings+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
       venuePosition=position;
@@ -287,6 +288,7 @@ export function makeVenueMaterial(tiles,prints) {
     shader.fragmentShader=varyings+tileNormalFunction+reliefFunction+`
       uniform highp sampler2DArray venueTiles;
       uniform sampler2D boardPrints;
+      uniform vec2 venueWeather;
     `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 p=venuePosition;
       bool metal=finishId<.5;
@@ -298,6 +300,33 @@ export function makeVenueMaterial(tiles,prints) {
       float finishRough=metal?.36:rubber?.83:padded?.49:.91;
       float finishMetal=metal?.47:0.0;
       float wrinkle=0.0;
+      float damp=venueWeather.x;
+      float detailFade=1.-smoothstep(15.,58.,length(vViewPosition));
+      if(finishId>1.5&&finishId<2.5&&venueFace.y<.5) {
+        vec2 wall=panelUV;
+        vec2 spacing=vec2(2.2,1.14);
+        vec2 local=fract(wall/spacing)*spacing;
+        vec2 border=min(local,spacing-local);
+        vec2 pixel=max(fwidth(wall),vec2(.0001));
+        vec2 joint=1.-smoothstep(vec2(.003),vec2(.009)+pixel,border);
+        float seam=max(joint.x,joint.y)*(1.-smoothstep(.015,.095,max(pixel.x,pixel.y)));
+        // Small front panels already have individual physical anchors and gaps.
+        float anchor=0.;
+        if(venueFace.x<.5||abs(p.x)>.1) {
+          float hole=length(border-vec2(.17,.28));
+          anchor=(1.-smoothstep(.019,.032+max(pixel.x,pixel.y),hole))
+            *(1.-smoothstep(.018,.075,max(pixel.x,pixel.y)));
+        }
+        float pour=sin(dot(floor(wall/spacing),vec2(4.17,7.23)));
+        float run=texture(venueTiles,vec3(coords*vec2(1.38,.064),2.)).a;
+        float drip=sin(coords.x*37.+sin(coords.x*12.))+sin(coords.x*63.);
+        float streak=smoothstep(.43,.64,run+.055*drip)*exp(-local.y*2.6);
+        float runoff=exp(-abs(local.y-.54)*5.)*smoothstep(.42,.68,run+.04*drip);
+        float stain=(.17+.16*damp)*streak+.14*runoff+.065*exp(-wall.y*3.);
+        diffuseColor.rgb*=1.+detailFade*(.045*pour-stain-.26*seam-.62*anchor)-.10*damp;
+        wrinkle-=detailFade*(.005*seam+.013*anchor);
+        finishRough=.86-.21*damp-.09*streak;
+      }
       if(finishId>3.5) {
         vec2 st=panelUV;
         float row=finishId-4.0;
@@ -308,13 +337,25 @@ export function makeVenueMaterial(tiles,prints) {
         float aa=max(fwidth(stripe),.0005);
         float slash=smoothstep(.435-aa,.435+aa,stripe)*(1.0-smoothstep(.458-aa,.458+aa,stripe));
         diffuseColor.rgb=mix(diffuseColor.rgb,printColor,max(ink,slash*.8));
-        float seam=min(st.x,1.0-st.x);
-        float crease=exp(-seam*38.0);
-        float fold=sin(st.x*61.0+st.y*3.1+sin(st.y*7.0))*sin(st.y*3.14159);
-        float visible=1.0-smoothstep(.008,.045,fwidth(st.x));
-        wrinkle=visible*(.0028*fold-.006*crease);
-        diffuseColor.rgb*=1.0-.26*crease+.035*visible*fold;
-        finishRough-=.08*ink;
+        // Soft vinyl rolls towards the welded perimeter. Leave the logo area taut.
+        vec2 edge=min(st,1.-st)*vec2(3.55,1.);
+        float rim=min(edge.x,edge.y);
+        float roll=1.-smoothstep(0.,.115,rim);
+        float along=edge.x<edge.y?st.y:st.x*3.55;
+        float pixel=max(.0001,fwidth(along));
+        float resolved=1.-smoothstep(.006,.026,pixel);
+        float seam=1.-smoothstep(.002,.006+pixel,abs(rim-.04));
+        float thread=smoothstep(-.42,.08,cos(along*265.))*resolved;
+        float phase=st.x*74.+sin(p.x*3.7+p.z*2.3)+st.y*6.;
+        float folds=sin(phase)*.62+sin(phase*1.73+.8)*.38;
+        float gather=exp(-edge.y*5.5)*(1.-smoothstep(.02,.09,pixel));
+        float dirt=smoothstep(.77,1.,st.y)*(.32+.68*scan.a);
+        float frost=venueWeather.y*(1.-smoothstep(.0,.038+.06*scan.a,st.y));
+        wrinkle=detailFade*(-.032*roll-.003*seam*resolved+.009*folds*gather);
+        diffuseColor.rgb*=1.-detailFade*(.29*roll+.28*seam*resolved-.19*thread*seam
+          +.13*dirt-.16*folds*gather-.08*exp(-abs(rim-.08)*34.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.88,.97),frost);
+        finishRough=mix(.47-.064*ink-.095*damp+.08*dirt,.91,frost);
       }
       diffuseColor.rgb*=1.0+(scan.a-.5)*(rubber?.42:padded?.18:metal?.31:.64);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
