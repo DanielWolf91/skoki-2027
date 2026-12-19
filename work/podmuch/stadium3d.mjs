@@ -124,17 +124,20 @@ export function makeVideoBoard(scene,renderer) {
         source=clip?.source;first=clip?.age??0;last=-Infinity;
       }
       const clock=clip?clip.age-first:time;
+      const pixels=width*camera.projectionMatrix.elements[5]*(renderer.domElement?.height??720)
+        /(2*Math.max(depth,.01));
       const fps=(clip?[12,18,24]:[6,10,15])[quality];
+      // A small live screen cannot resolve the full update rate.
+      // Replays, cuts and large screens retain their normal cadence.
+      const interval=!clip&&pixels<56?2/fps:1/fps;
       const cut=clock>=nextCut;
-      if(clock<last||cut||clock-last>=1/fps-1e-5) {
+      if(clock<last||cut||clock-last>=interval-1e-5) {
         const sample=clip?.sample(clock,feed.aspect);
         const subject=sample?.subject??actor;
         // Hold the existing texture at touchdown. A cut always gets a fresh frame.
         if(!sample?.contactHold||!held||cut||clock<last||last===-Infinity) {
           // Estimate physical pixels from the board height, even at oblique angles.
           // Hysteresis and a cooldown avoid GPU reallocations during camera pans.
-          const pixels=width*camera.projectionMatrix.elements[5]*(renderer.domElement?.height??720)
-            /(2*Math.max(depth,.01));
           const size=pixels>(target.width===640?420:500)?640:
             pixels>(target.width===320?310:250)?512:320;
           if(size!==target.width&&(time<lastResize||time-lastResize>=.75)){

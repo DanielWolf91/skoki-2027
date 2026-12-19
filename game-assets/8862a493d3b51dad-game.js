@@ -10244,14 +10244,23 @@ function resultsPanelOpen() {
 }
 let firstScene=Boolean(window.SkokiBoot);
 function storePodiumPhoto(){
-  const capture=ceremony.capture;
+  const {capture,playerPlace}=ceremony;
   ceremony.capture=null;
   try {
     const source=gpu?.layer||canvas,photo=document.createElement('canvas');
     const ratio=Math.min(1,720/Math.max(source.width,source.height));
     photo.width=Math.round(source.width*ratio);photo.height=Math.round(source.height*ratio);
     photo.getContext('2d').drawImage(source,0,0,photo.width,photo.height);
-    capture(photo.toDataURL('image/jpeg',.84),ceremony.playerPlace);
+    if(!photo.toBlob||typeof FileReader==='undefined'){
+      capture(photo.toDataURL('image/jpeg',.84),playerPlace);
+      return;
+    }
+    photo.toBlob(blob=>{
+      if(!blob)return;
+      const reader=new FileReader();
+      reader.onload=()=>capture(reader.result,playerPlace);
+      reader.readAsDataURL(blob);
+    },'image/jpeg',.84);
   }catch(error){console.warn('Nie udało się zapisać zdjęcia z podium',error);}
 }
 function frame(time) {
@@ -10374,7 +10383,8 @@ function frame(time) {
   const weather=replay?recording.conditions:conditions;
   if(weather.weather==='snow') {
     const clock=replay?.actor.tick??time/1000;
-    if(!menuPanorama()||snowClock===null||clock-snowClock>=1/24)drawSnow(clock,shownActor,weather);
+    const snowInterval=menuPanorama()?1/24:gpu?.usesRig?1/30:0;
+    if(snowClock===null||clock<snowClock||clock-snowClock>=snowInterval)drawSnow(clock,shownActor,weather);
   } else snowClock=null;
   if(frameSamples&&previousTime) {
     if(frameSamples.length===1800) frameSamples.splice(0,300);

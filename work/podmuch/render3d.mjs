@@ -703,11 +703,12 @@ function instanceSector(mesh,shapes,padding) {
   return view=>{
     const sector=mesh.boundingSphere;
     if(!view.intersectsSphere(sector))return; // Three skips the entire sector.
-    let count=0,changed=false;
+    const fullyVisible=view.planes.every(plane=>plane.distanceToPoint(sector.center)>=sector.radius);
+    let count=0,firstChanged=Infinity;
     for(let i=0;i<bounds.length;i++){
-      if(!view.intersectsSphere(bounds[i]))continue;
+      if(!fullyVisible&&!view.intersectsSphere(bounds[i]))continue;
       if(slots[count]!==i){
-        changed=true;
+        firstChanged=Math.min(firstChanged,count);
         slots[count]=i;
         for(let j=0;j<16;j++)transforms.array[count*16+j]=full[i*16+j];
         if(colors)for(let j=0;j<3;j++)colors.array[count*3+j]=tints[i*3+j];
@@ -715,9 +716,15 @@ function instanceSector(mesh,shapes,padding) {
       count++;
     }
     mesh.count=count;
-    if(changed){
+    if(firstChanged<count){
+      // A feed and the main camera may both change the subset before an upload.
+      // Keep all dirty ranges until Three has sent them.
+      transforms.addUpdateRange(firstChanged*16,(count-firstChanged)*16);
       transforms.needsUpdate=true;
-      if(colors)colors.needsUpdate=true;
+      if(colors){
+        colors.addUpdateRange(firstChanged*3,(count-firstChanged)*3);
+        colors.needsUpdate=true;
+      }
     }
   };
 }
@@ -1096,7 +1103,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     environment=next;
   });
   const particles=makeParticles(scene,terrain,lamps);
-  let crowd,world=[],staticCasters=[];
+  let crowd,world=[],detailChunks=[],staticCasters=[];
   const stadiumDepthMaterial=new MeshStandardMaterial({side:DoubleSide});
   const setCullingWorld=stadiumCulling(scene);
   const forest=makeForest(scene);
@@ -1122,6 +1129,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     renderer.shadowMap.needsUpdate=true;
     for(const {chunk} of world) {scene.remove(chunk);if(chunk.isInstancedMesh)chunk.dispose();chunk.geometry.dispose();}
     world=[];
+    detailChunks=[];
     for(const mesh of staticCasters){mesh.removeFromParent();mesh.geometry.dispose();}
     const shadowSectors=new Map();
     crowd?.dispose();
@@ -1154,6 +1162,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
     setCullingWorld(world,forest,crowd.supporters);
     skyConditions.setLamps(nextLamps);
+    detailChunks=world.filter(entry=>entry.detail);
     particles.setLamps(nextLamps);
   }
   setWorld(faces,lamps);
@@ -1185,6 +1194,37 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   }
   const gl=renderer.getContext();
   const scenePixel=new Uint8Array(4);
+  const sceneSamples=new Uint8Array(8);
+  let sampleBuffer=null,sampleFence=null,checkedFirstFrame=false;
+  function clearSceneProbe() {
+    if(sampleFence)gl.deleteSync(sampleFence);
+    sampleFence=null;
+  }
+  function probeSceneAsync() {
+    if(sampleFence)return;
+    const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+    if(!width||!height)return;
+    sampleBuffer??=gl.createBuffer();
+    if(!sampleBuffer)return;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,sampleBuffer);
+    try {
+      gl.bufferData(gl.PIXEL_PACK_BUFFER,sceneSamples.byteLength,gl.STREAM_READ);
+      gl.readPixels(Math.floor(width*.5),Math.floor(height*.27),1,1,gl.RGBA,gl.UNSIGNED_BYTE,0);
+      gl.readPixels(Math.floor(width*.5),Math.floor(height*.72),1,1,gl.RGBA,gl.UNSIGNED_BYTE,4);
+      sampleFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    } finally {gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);}
+  }
+  function emptySceneProbe() {
+    if(!sampleFence)return false;
+    const state=gl.clientWaitSync(sampleFence,0,0);
+    if(state===gl.TIMEOUT_EXPIRED)return false;
+    clearSceneProbe();
+    if(state===gl.WAIT_FAILED)return false;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,sampleBuffer);
+    try {gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,sceneSamples);}
+    finally {gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);}
+    return !sceneSamples.some((value,index)=>index%4!==3&&value!==0);
+  }
   function hasScenePixels() {
     const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
     if(!width||!height||gl.isContextLost())return false;
@@ -1200,13 +1240,16 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     if(currentQuality!==settings.quality||collectGpuTime!==measuringGpu)budget.reset();
     measuringGpu=collectGpuTime;
     output.setEnabled(!!settings.webgpu);
+    const previousSceneEmpty=emptySceneProbe();
     budget.begin(collectGpuTime);
     try {
       drawScene(view,kitFaces,actor,rig,settings,selection,time,hill);
     } finally {
       budget.end();
     }
-    if(hill.checkScene&&!hasScenePixels()) {
+    const firstCheck=hill.checkScene&&!checkedFirstFrame;
+    if(firstCheck)checkedFirstFrame=true;
+    if((firstCheck||previousSceneEmpty)&&!hasScenePixels()) {
       // The buffer can be empty without a context-loss event or a thrown draw error.
       renderer.setRenderTarget(null);
       renderer.autoClear=true;
@@ -1216,6 +1259,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       postEffects?.dispose();
       postEffects=null;
     }
+    if(hill.checkScene&&!firstCheck)probeSceneAsync();
     output.draw(renderWidth,renderHeight);
   }
   function drawScene(view,kitFaces,actor,rig,settings,selection,time,hill) {
@@ -1241,8 +1285,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     camera.position.fromArray(eye);camera.up.fromArray(up);
     // Spend fewer vertices on distant details as the projected image shrinks.
     const detailScale=Math.min(1,renderRatio,settings.renderScale??1)*(settings.quality===2?1:settings.quality===1?.74:.46);
-    for(const {chunk,detail} of world) {
-      if(!detail) continue;
+    for(const {chunk,detail} of detailChunks) {
       const bound=chunk.geometry.boundingSphere;
       const reach=detail*detailScale+bound.radius;
       const limit=chunk.visible?reach+6:reach;
@@ -1419,6 +1462,8 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     lighting.dispose();
     particles.dispose();
     budget.reset();
+    clearSceneProbe();
+    if(sampleBuffer)gl.deleteBuffer(sampleBuffer);
     output.dispose();
     postEffects?.dispose();
     scene.traverse(o=>{if(o.isMesh&&o.geometry!==skyGeometry) o.geometry.dispose();});

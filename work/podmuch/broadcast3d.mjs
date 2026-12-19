@@ -207,12 +207,19 @@ class SelectiveBloom extends ShaderPass {
     const focal=mask.height*.5*camera.projectionMatrix.elements[5];
     output.set(point.x*.5+.5,point.y*.5+.5,depth,Math.max(.85,focal*radius/depth));
   }
-  render(renderer,writeBuffer,readBuffer) {
-    const {emission,glow,mask,projected,sources}=this;
-    sources.forEach(({position,radius},i)=>this.project(position,radius,projected[i]));
-    const lens=projected.at(-1);
-    if(this.visor) this.project(this.visor,.095,lens);
+  hasVisibleSource() {
+    this.sources.forEach(({position,radius},i)=>this.project(position,radius,this.projected[i]));
+    const lens=this.projected.at(-1);
+    if(this.visor)this.project(this.visor,.095,lens);
     else lens.set(0,0,0,0);
+    return this.projected.some(({x,y,w})=>{
+      if(!w)return false;
+      const dx=w/this.mask.width,dy=w/this.mask.height;
+      return x>=-dx&&x<=1+dx&&y>=-dy&&y<=1+dy;
+    });
+  }
+  render(renderer,writeBuffer,readBuffer) {
+    const {emission,glow,mask}=this;
     emission.uniforms.tDepth.value=this.sceneTarget.depthTexture;
     emission.uniforms.tScene.value=this.sceneTarget.texture;
     emission.render(renderer,mask,null);
@@ -293,9 +300,9 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.focalPixels.value=view.focal*h/height;
     }
-    bloom.enabled=!!night;
-    bloom.sceneTarget=composer.readBuffer;
     bloom.visor=visor;
+    bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();
+    bloom.sceneTarget=composer.readBuffer;
     bloom.glow.strength=quality===2?.49:.38;
     try {
       composer.render();
