@@ -2156,8 +2156,9 @@ function normalLandingSpeed(actor) {
   return (actor.landingImpact??0)*Math.cos(actor.touchdownAngle??0);
 }
 function resolveLanding(lead,style,impact,pitchError,overHS=0,drift=0) {
+  if(lead===null||lead<=0)return {outcome:'Upadek',quality:0,reason:lead===null?'missing':'late'};
   // A parallel landing needs less time to set the skis than a telemark.
-  const parallel=style==='both',quality=lead===null?0:landingQuality(lead+landingSetupTime(style));
+  const parallel=style==='both',quality=landingQuality(lead+landingSetupTime(style));
   // overHS is a fraction of hill size. On the flatter runout there is
   // less room to finish the stride and arrest sideways motion.
   const load=smooth(0,.085,overHS)*(.32+.10*smooth(6,11,impact)+.10*smooth(.25,1.8,Math.abs(drift)));
@@ -2166,11 +2167,37 @@ function resolveLanding(lead,style,impact,pitchError,overHS=0,drift=0) {
   const fall=impact>impactLimit||pitchError>(parallel&&braced?22:20);
   const tilted=pitchError>(parallel?15:11);
   if(fall||!braced||impact>mix(10,parallel?15:14,quality)||tilted) {
-    const reason=lead===null?'missing':!braced?(lead+landingSetupTime(style)>telemarkEarly?'early':'late'):
+    const reason=!braced?(lead+landingSetupTime(style)>telemarkEarly?'early':'late'):
       tilted?'pitch':'impact';
     return {outcome:fall?'Upadek':'Podparcie',quality:0,reason};
   }
   return {outcome:parallel?'Lądowanie obunóż':'Telemark',quality};
+}
+const fallProfiles={
+  forward:{friction:8.1,slide:.72,turn:.24,spread:1.04,release:[.17,.32]},
+  backward:{friction:7.3,slide:.78,turn:.35,spread:.83,release:[.25,.43]},
+  sideways:{friction:6.7,slide:.75,turn:1.14,spread:1.58,release:[.12,.36]}
+};
+function classifyFall(pitch,drift,reason) {
+  if(Math.abs(drift)>.72)return 'sideways';
+  if(pitch>9)return 'backward';
+  if(pitch< -8||reason==='missing')return 'forward';
+  return Math.abs(drift)>.28?'sideways':'forward';
+}
+function fallSlide(actor,age) {
+  const profile=fallProfiles[actor.fallKind]??fallProfiles.forward;
+  const x0=actor.touchdownX??actor.x,z0=actor.touchdownZ??actor.z;
+  const drift=actor.touchdownVZ??actor.vz??0,side=actor.fallSide??(Math.sign(drift)||1);
+  const gradient=slope(terrain,x0);
+  const downhill=Math.max(0,-9.81*gradient/(1+gradient*gradient));
+  const decel=Math.max(3,profile.friction-downhill);
+  const initial=Math.max(0,(actor.touchdownVx??actor.touchdownSpeed??actor.v??0)*profile.slide);
+  const duration=Math.min(Math.max(0,age),initial/decel);
+  const x=Math.min(runoutEnd-2.25,x0+initial*duration-.5*decel*duration**2);
+  const z=clamp(z0+(drift*.36+side*profile.spread)*(1-Math.exp(-duration*1.6)),
+    -landingWidth(x)+1,landingWidth(x)-1);
+  return {x,z,y:terrain(x),v:x>=runoutEnd-2.25?0:Math.max(0,initial-decel*duration),
+    yaw:(actor.touchdownYaw??0)+side*profile.turn*smooth(.05,1.05,age)};
 }
 function addTakeoffImpulse(delta) {
   const impulse=delta*Math.sqrt(hillScale)*flightSpeedScale;
@@ -2352,6 +2379,11 @@ function simulate(stepSize) {
       if(Number.isFinite(s.windTarget?.leader)) s.audiencePoints=totalJumpPoints(s.distancePoints,
         judgeJump(s).points,windCompensation(activeHill,(s.flightWind||0)/Math.max(.01,age)),s.gatePoints);
       s.touchdownVZ=s.vz;
+      if(fall){
+        s.touchdownVx=s.vx;
+        s.fallSide=Math.sign(s.vz)|| (Math.floor(s.distance)%2?1:-1);
+        s.fallKind=classifyFall(s.pitch-balance.center,s.vz,s.landingReason);
+      }
       if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
       setPhase('outrun');
@@ -2363,17 +2395,18 @@ function simulate(stepSize) {
   } else if(s.state==='outrun') {
     const age=s.tick-s.outStart;
     const stop=runoutEnd-2.25,remaining=Math.max(0,stop-s.x);
-    if(s.landing==='Upadek') s.v=Math.max(0,s.v-13*dt);
-    else {
+    if(s.landing==='Upadek') {
+      Object.assign(s,fallSlide(s,age));
+    } else {
       const gradient=slope(terrain,s.x);
       const coast=-9.81*gradient/(1+gradient*gradient)-.35-.0016*s.v*s.v;
       s.v=Math.min(Math.max(4,s.v+coast*dt),Math.sqrt(2*6.8*remaining));
+      s.x=Math.min(stop,s.x+s.v*dt);
+      s.y=terrain(s.x);
+      if(s.x>=stop-.025) {s.x=stop;s.v=0;}
+      if(s.runout) steerRunout(dt,age,remaining);
+      else s.z+=s.touchdownVZ*Math.exp(-age*5)*dt;
     }
-    s.x=Math.min(stop,s.x+s.v*dt);
-    s.y=terrain(s.x);
-    if(s.x>=stop-.025) {s.x=stop;s.v=0;}
-    if(s.runout) steerRunout(dt,age,remaining);
-    else s.z+=s.touchdownVZ*Math.exp(-age*5)*dt;
     if(age>.95&&s.v===0) finish();
   }
   if(recording) recordFrame();
@@ -2561,7 +2594,7 @@ function finish() {
       s.takeoffLead>perfectTakeoffWindow?'Wybicie za wcześnie.':`${currentJumper().name} · wybicie w punkt.`)+
     (s.takeoffPower===.5?' Połowa siły. Wciśnij LPM i PPM razem.':'');
   if(s.landing==='Podparcie'||s.landing==='Upadek') {
-    const reaction={missing:'Brak reakcji przed kontaktem.',early:'Za wczesne lądowanie.',
+    const reaction={missing:'Brak reakcji przed kontaktem. Naciśnij przycisk lądowania przed dotknięciem śniegu.',early:'Za wczesne lądowanie.',
       late:'Za późne lądowanie.',pitch:'Za duże odchylenie tułowia.',impact:'Zbyt mocny kontakt ze śniegiem.'};
     $('feedback').textContent+=' '+reaction[s.landingReason];
   }
@@ -2775,7 +2808,7 @@ function walkFoot(actor,side) {
   const shift=pivot*(1-cp)-sole*sp;
   const ankle=[dx*cy+dz*sy+shift*cx,y-actor.y+sole*cp-pivot*sp+lift,-dx*sy+dz*cy+shift*sz];
   const release=releaseTimes[side<0?0:1];
-  const stepOff=clamp((actor.releaseAge-release)/releaseDuration,0,1);
+  const stepOff=actor.fallKind?1:clamp((actor.releaseAge-release)/releaseDuration,0,1);
   ankle[1]+=.083*Math.sin(stepOff*Math.PI);
   const toe=[ankle[0]+.237*cp*cx,ankle[1]+.237*sp,ankle[2]+.237*cp*sz];
   return {ankle,toe,lift,loose:smooth(0,1,stepOff)};
@@ -3942,7 +3975,7 @@ function podiumActor(row,index) {
 function recordFrame(tick=s.tick) {
   const last=recording.frames.at(-1);
   const precise=s.state==='flight'||s.state==='inrun'&&s.x>=-8||
-    s.state==='outrun'&&tick-s.outStart<.12;
+    s.state==='outrun'&&tick-s.outStart<(s.landing==='Upadek'?.48:.12);
   if(last?.state===s.state&&!precise&&tick-last.tick<2*step-1e-8) return;
   const {previous,...frame}=s;
   frame.tick=tick;
@@ -4344,7 +4377,19 @@ function addOnlineLiveFrames(frames,arrived=performance.now()) {
   for(const frame of frames) {
     if(frame.tick<=last) continue;
     const actor={...frame,appearance,windTarget,windSide:frame.windSide??0,wind:frame.wind??0,landingTime:frame.landingTime??null};
-    if(actor.state==='outrun') actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
+    if(actor.state==='outrun') {
+      actor.touchdownPose=preparedLandingPose({...actor,tick:actor.outStart,landingTime:actor.outStart-.3});
+      if(actor.landing==='Upadek'){
+        const first=live.flightFrames.findLast(item=>item.state==='outrun')??actor;
+        const previous=live.flightFrames.findLast(item=>item.state==='flight')??actor;
+        actor.touchdownX=first.touchdownX??first.x;actor.touchdownZ=first.touchdownZ??first.z;
+        actor.touchdownYaw=first.touchdownYaw??first.yaw;actor.touchdownSpeed=first.touchdownSpeed??first.v;
+        actor.touchdownVx=previous.vx;actor.touchdownVZ=previous.vz;
+        actor.fallSide=Math.sign(previous.vz)||(Math.floor(actor.distance)%2?1:-1);
+        actor.fallKind=classifyFall(previous.pitch-flightBalance(previous).center,previous.vz,
+          previous.landingTime==null?'missing':'impact');
+      }
+    }
     // Keep the lip and contact even after the rolling network buffer drops older packets.
     if(actor.state==='flight'||(actor.state==='outrun'&&live.flightFrames.at(-1)?.state==='flight')){
       live.flightFrames.push(actor);
@@ -4459,7 +4504,11 @@ function startOnlineReplay(room,profile,result,{summary,frames}) {
     lipTime:summary.flightStart,takeoffAngle:summary.takeoffAngle,landing:result.landing,distance:result.distance,
     landingImpact:summary.landingImpact,landingQuality:summary.landingQuality,touchdownAngle:summary.touchdownAngle,
     touchdownX:contact.x,touchdownZ:contact.z,touchdownYaw:contact.yaw,touchdownSpeed:contact.v,touchdownVZ:lastFlight.vz,
-    runout:summary.runout};
+    runout:summary.runout,...(result.landing==='Upadek'?{
+      touchdownVx:lastFlight.vx,fallSide:Math.sign(lastFlight.vz)||(Math.floor(result.distance)%2?1:-1),
+      fallKind:classifyFall(lastFlight.pitch-flightBalance(lastFlight).center,lastFlight.vz,
+        lastFlight.landingTime==null?'missing':'impact')
+    }:{})};
   const touchdownPose=airPose({...skiState,...lastFlight,...contact,tick:summary.outStart,landCountdown:0,takeoffSpeed:summary.takeoffSpeed});
   s={...s,...summary,...skiState,state:'result',takeoffSpeed:summary.takeoffSpeed};
   recording={athlete:normalizeAthlete(profile),conditions:{day:'day',weather:'clear'},
@@ -7948,6 +7997,14 @@ function blendPose(from,to,amount) {
   }
   return pose;
 }
+const fallPoses={
+  forward:{hip:[-.32,.26,0],shoulder:[.24,.23,0],head:[.47,.34,0],knee:[-.56,.26,.26],
+    elbow:[.47,.18,.31],hand:[.65,.10,.41],spread:.07,stride:.13,roll:0},
+  backward:{hip:[.06,.22,0],shoulder:[-.44,.32,0],head:[-.66,.49,0],knee:[.33,.44,.28],
+    elbow:[-.13,.27,.39],hand:[.11,.16,.50],spread:.13,stride:.14,roll:0},
+  sideways:{hip:[-.26,.24,0],shoulder:[.28,.30,0],head:[.49,.45,0],knee:[-.47,.35,.32],
+    elbow:[.38,.29,.26],hand:[.58,.22,.35],spread:.17,stride:.17,roll:0}
+};
 const extensionDelay={knee:0,hip:.012,shoulder:.030,head:.034,elbow:.043,hand:.054};
 function takeoffPose(actor,base,lipAge) {
   // Unweight the skis on the last metres of the table. The player's impulse
@@ -8204,9 +8261,18 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     const fall=actor.landing==='Upadek',telemark=actor.landing==='Telemark';
     const shock=landingShock(actor);
     const support=actor.landing==='Podparcie';
-    const target=fall?poses.fall:support?poses.support:telemark?poses.telemark:poses.absorb;
+    const target=fall?(fallPoses[actor.fallKind]??poses.fall):support?poses.support:telemark?poses.telemark:poses.absorb;
     const absorbTime=telemark?mix(.34,.26,shock):fall?.31:mix(.19,.10,shock);
     const contact=blendPose(actor.touchdownPose,target,smooth(0,absorbTime,age));
+    if(fall&&actor.fallKind) {
+      const tumble=smooth(.03,.50,age);
+      const side=actor.fallSide??1;
+      const tilt=actor.fallKind==='sideways'?.90:actor.fallKind==='backward'?.18:.23;
+      const roll=side*(tilt*tumble+.16*Math.sin(age*12)*smooth(.04,.15,age)*(1-smooth(.22,.80,age)));
+      // Keep the body close to the slope and settle after the initial impact.
+      return {...contact,roll,angle:mix(actor.touchdownPose?.angle??actor.touchdownAngle??0,
+        Math.atan(slope(terrain,actor.x)),smooth(0,.3,age))};
+    }
     const standing=fall?contact:blendPose(contact,poses.upright,smooth(telemark?.65:support?.29:.22,telemark?1.62:support?1.03:.86,age));
     const settle=actor.runout&&age>1.1?smooth(1.1,1.7,age):0;
     const drift=settle*smooth(1,7,actor.v)*Math.sin(age*2.4+(actor.runout?.turn||0));
@@ -8389,17 +8455,22 @@ function athleteKnee(hip,ankle,guide) {
 function exitPose(actor) {
   const age=actor.releaseAge,phase=actor.gait/walkCycleDistance,amount=actor.gaitAmount;
   if(age<0) {
-    const brace=blendPose(poses.fall,poses.support,smooth(-1.36,-.65,age));
-    return {...blendPose(brace,poses.upright,smooth(-.79,0,age)),angle:0};
+    const down=fallPoses[actor.fallKind]??poses.fall;
+    const brace=blendPose(down,poses.support,smooth(-1.36,-.65,age));
+    const stand=smooth(-.79,0,age);
+    const roll=actor.fallKind==='sideways'?.90:actor.fallKind==='backward'?.18:.23;
+    return {...blendPose(brace,poses.upright,stand),angle:actor.fallKind?
+      Math.atan(slope(terrain,actor.x))*(1-stand):0,
+      roll:actor.fallKind?(actor.fallSide??1)*roll*(1-smooth(-1.36,-.60,age)):0};
   }
   const [hipSway,oldBob,chestSway,twist,walkCycle,lean]=matchedWalk(actor,phase);
   const p=phase*Math.PI*2;
   const stride=amount*smooth(0,.22,phase)*(1-actor.atStage);
   const bob=mix(oldBob,-.014*Math.cos(2*p-.48),stride);
   const rollWeight=.032*Math.sin(p+.08)*stride;
-  const reach=smooth(.19,.74,age)*(1-smooth(2.07,2.69,age));
-  const weight=smooth(.18,.67,age)*(1-smooth(1.11,1.51,age))-smooth(1.13,1.61,age)*(1-smooth(1.96,2.35,age));
-  const pose=blendPose(blendPose(poses.upright,poses.unclip,reach),poses.carry,smooth(2.47,2.93,age));
+  const reach=actor.fallKind?0:smooth(.19,.74,age)*(1-smooth(2.07,2.69,age));
+  const weight=actor.fallKind?0:smooth(.18,.67,age)*(1-smooth(1.11,1.51,age))-smooth(1.13,1.61,age)*(1-smooth(1.96,2.35,age));
+  const pose=blendPose(blendPose(poses.upright,poses.unclip,reach),poses.carry,actor.fallKind?0:smooth(2.47,2.93,age));
   const tired=actor.distance<activeHill.k?smooth(2.66,3.54,age)*(1-smooth(5.1,6.6,age)):0;
   const breath=.009*Math.sin(age*3.1)*(1-reach)-.029*Math.sin(Math.PI*clamp(age/.48,0,1));
   pose.hip[1]+=bob;
@@ -8653,6 +8724,30 @@ function skiMesh(cache,index,sections,paint,accent,sponsor) {
   },(list,color,material=0,uv=null)=>face(list,color,faces,material,null,0,uv),paint,true,sponsor,accent);
   return cache[index]={sections,paint,accent,mark:sponsor?.mark,color:sponsor?.color,vertices,faces};
 }
+function looseFallSki(actor,side) {
+  const profile=fallProfiles[actor.fallKind];
+  if(!profile||actor.landing!=='Upadek')return null;
+  const age=actor.tick-actor.outStart,direction=actor.fallSide??1;
+  const release=profile.release[side===direction?0:1];
+  if(age<release)return null;
+  const source=fallSlide(actor,release);
+  const speed=(actor.touchdownVx??actor.touchdownSpeed??0)*.64;
+  const friction=8.9+(side===direction?0:1.75);
+  const time=age-release,elapsed=Math.min(time,speed/friction);
+  const x=Math.min(runoutEnd-1.6,source.x+.03+speed*elapsed-.5*friction*elapsed**2);
+  const z=clamp(source.z+side*(.29+profile.spread*(1-Math.exp(-elapsed*2.35))),
+    -landingWidth(x)+.65,landingWidth(x)-.65);
+  const lift=.30*Math.sin(Math.PI*clamp(time/.34,0,1));
+  const yaw=source.yaw+side*(.22+.73*smooth(0,.84,time));
+  const spin=side*.80*Math.sin(Math.PI*clamp(time/.53,0,1));
+  const cos=Math.cos(yaw),sin=Math.sin(yaw),up=Math.cos(spin),edge=Math.sin(spin);
+  const blend=smooth(release,release+.19,age);
+  return {blend,point:(u,v,w)=>{
+    const across=w*up-v*edge;
+    const px=x+(u-binding[0])*cos-across*sin;
+    return [px,terrain(px)+lift+v*up+w*edge+.022,z+(u-binding[0])*sin+across*cos];
+  }};
+}
 function skier(actor=s,rig=null,skiTips=null,cache=null) {
   const geometry=[];
   const outfit=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
@@ -8743,7 +8838,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     pose.hip=pelvis;
     for(const joint of [pose.shoulder,pose.head])for(let i=0;i<3;i++)joint[i]+=delta[i];
     smoothWalkBody(actor,pose,walkingFeet);
-    exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
+    if(!actor.fallKind)exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
   }
   const onInrun=!actor.outfitPreview&&!actor.ceremony&&!actor.stageDeck&&
     (actor.state==='ready'||actor.state==='waiting'||actor.state==='inrun');
@@ -8763,7 +8858,8 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     const pitch=radians(motion*(balance*.62+gust*.38+exposed*.37*Math.sin(age*3.2+side*.8)));
     const edge=radians(motion*(side*5.6+correction*.93))+(pose.edge||0)*(pose.balanceSide||side);
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),ce=Math.cos(edge),se=Math.sin(edge);
-    const carried=exitArms&&carriedSki(actor,exitArms,side);
+    const detached=looseFallSki(actor,side);
+    const carried=!detached&&exitArms&&carriedSki(actor,exitArms,side);
     const ground=[0,0,0];
     const conform=actor.outfitPreview&&actor.previewPhase!=='flight'||
       (actor.exitAge===undefined&&(actor.state==='outrun'||actor.state==='result')&&actor.landing!=='Upadek');
@@ -8807,18 +8903,30 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
       const [tipX,,tipZ]=world(skiPoint(binding[0]+.53,.020,0));
       rig.skiContacts.push({x,y,z,angle:Math.atan2(tipZ-z,tipX-x)});
     }
+    const skiWorld=(x,y,z)=>detached?between(world(skiPoint(x,y,z)),detached.point(x,y,z),detached.blend):
+      world(skiPoint(x,y,z));
     if(skiTips) {
-      skiTips.push(world(skiPoint(sections[0].x,.020,0)),world(skiPoint(sections.at(-1).x,.020,0)));
+      skiTips.push(skiWorld(sections[0].x,.020,0),skiWorld(sections.at(-1).x,.020,0));
     }
     if(!hideEquipment&&cache&&rig) {
       // Share section corners across adjacent faces, preserving all bevels, UVs and decals.
       const body=skiMesh(cache,side<0?0:1,sections,paint,outfit.skiAccent,outfit.sponsor);
       for(const {x,y,z,point} of body.vertices) {
-        rotate(skiPoint(x,y,z,point),point);
-        point[0]+=actor.x;point[1]+=modelY;point[2]+=sidePosition;
+        if(detached) {
+          const position=skiWorld(x,y,z);
+          point[0]=position[0];point[1]=position[1];point[2]=position[2];
+        } else {
+          rotate(skiPoint(x,y,z,point),point);
+          point[0]+=actor.x;point[1]+=modelY;point[2]+=sidePosition;
+        }
       }
       geometry.push(...body.faces);
-    } else if(!hideEquipment)drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
+    } else if(!hideEquipment) {
+      if(detached)drawSkiBody(sections,skiWorld,(pts,c,m,uv)=>face(pts,c,geometry,m,null,0,uv),
+        paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
+      else drawSkiBody(sections,skiPoint,localFace,paint,Boolean(rig),outfit.sponsor,outfit.skiAccent);
+    }
+    if(detached)hideEquipment=true;
     const heelLift=motion*(.060+.014*Math.sin(age*4.2+side*.7));
     const heelAngle=Math.atan2(heelLift,skiToe-binding[0]+.066);
     const heelCos=Math.cos(heelAngle),heelSin=Math.sin(heelAngle);
@@ -11287,7 +11395,7 @@ function frame(time) {
     foldAfterRelease(afterJump);
     releaseTimes.forEach((at,index)=>{
       const cue=afterJump.recovery+at;
-      if(before<cue&&afterJump.time>=cue)bindingClick(index);
+      if(!s.fallKind&&before<cue&&afterJump.time>=cue)bindingClick(index);
     });
   }
   if(cpuShow) {

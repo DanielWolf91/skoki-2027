@@ -94,11 +94,12 @@ assert.equal(neutral.timing,1);
 assert(neutral.height>3&&neutral.height<8,'Skoczek powinien lecieć kilka metrów nad terenem');
 assert(head.distance>neutral.distance && neutral.distance>tail.distance);
 assert(missed.distance<neutral.distance-10);
+assert.equal(missed.landing,'Upadek');
 assert.equal(unstable.landing,'Upadek');
 assert(passive.distance>115&&neutral.distance>passive.distance+3&&neutral.distance<passive.distance+15,
   'Poprawne wybicie powinno dawać stabilny lot z przewagą precyzyjnej korekty.');
 assert(scenarios.every(run=>run.finalSpeed===0&&run.finalX<232));
-assert(scenarios.slice(0,4).every(run=>Math.abs(run.finalX-229.75)<.001));
+assert(scenarios.slice(0,3).every(run=>Math.abs(run.finalX-229.75)<.001));
 assert(unstable.finalX<150);
 assert(storage.size===1);
 assert(vm.runInContext(`(() => {
@@ -158,7 +159,7 @@ const landingResults=vm.runInContext(`(() => {
   };
   return [jump(true,.30),jump(true,.09),jump(true,.65),jump(true,1.10),jump(true,.04),jump(false)];
 })()`,context);
-assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Telemark','Telemark','Podparcie','Podparcie','Podparcie']);
+assert.deepEqual(Array.from(landingResults,r=>r.outcome),['Telemark','Telemark','Telemark','Podparcie','Podparcie','Upadek']);
 assert(landingResults.slice(1).every(r=>r.style<landingResults[0].style));
 assert(landingResults.slice(0,3).every(r=>r.style>=51));
 assert.match(landingResults[3].feedback,/Za wczesne lądowanie/);
@@ -191,6 +192,27 @@ assert(vm.runInContext(`
     &&resolveLanding(.20,'both',9,13).outcome==='Lądowanie obunóż'
     &&resolveLanding(.28,'telemark',18,4).outcome==='Upadek'
 `,context),'Amortyzacja i siła kontaktu powinny wpływać na wynik lądowania');
+assert(vm.runInContext(`(() => {
+  const x=85,base={x,y:terrain(x),z:0,yaw:0,v:24,tick:4,state:'outrun',outStart:4,
+    touchdownX:x,touchdownZ:0,touchdownYaw:0,touchdownVx:24,touchdownSpeed:25,
+    touchdownAngle:Math.atan(slope(terrain,x)),touchdownPose:{...poses.approach,angle:0},
+    landing:'Upadek',fallSide:1};
+  if(resolveLanding(null,'telemark',3,0).outcome!=='Upadek'||resolveLanding(-.01,'both',3,0).outcome!=='Upadek')return false;
+  const kinds=[classifyFall(-10,0,'pitch'),classifyFall(12,0,'pitch'),classifyFall(0,-1,'missing')];
+  if(new Set(kinds).size!==3)return false;
+  return kinds.every(fallKind=>{
+    const actor={...base,fallKind};
+    const slide=fallSlide(actor,1.2),stop=fallSlide(actor,12);
+    if(!(slide.x>x+9&&slide.y<actor.y&&stop.x>=slide.x&&stop.v===0))return false;
+    const early={...actor,tick:4+(fallProfiles[fallKind].release[0]+fallProfiles[fallKind].release[1])/2};
+    const later={...actor,...slide,tick:5.2};
+    if(!looseFallSki(early,1)||looseFallSki(early,-1))return false;
+    const a=looseFallSki(later,-1).point(0,.02,0),b=looseFallSki(later,1).point(0,.02,0);
+    const rig={};skier(later,rig);
+    return Math.hypot(...subtract(a,b))>.8&&[a,b].every(point=>point[1]>=terrain(point[0]))&&
+      Object.values(rig.joints).flat(2).every(Number.isFinite);
+  });
+})()`,context),'Upadki bez komendy lub po kontakcie, zjazd i osobne kinematyki nart');
 const longLandings=vm.runInContext(`(() => {
   const jump=(lead)=>{
     run(2.4,true,true,undefined,undefined,lead);
@@ -589,6 +611,7 @@ function continuity(mode) {
     if(mode==='fall'&&s.state==='flight') s.pitch=34;
     else steerFlight();
     if((mode==='telemark'||mode==='both')&&s.state==='flight'&&s.landCountdown<=.30&&s.landingTime===null) action(mode);
+    if(mode==='support'&&s.state==='flight'&&s.landCountdown<=.04&&s.landingTime===null) action('telemark');
     simulate(step);
     const next=values(s);
     if(!next.pose.every(Number.isFinite)) throw new Error('Invalid joint');
@@ -1138,7 +1161,10 @@ const variants=vm.runInContext(`
   function brakeVariant(plow,sign) {
     init(0);start();action();
     while(s.state==='inrun') {if(secondsToLip(s)<=step) action();simulate(step);}
-    while(s.state==='flight') simulate(step);
+    while(s.state==='flight') {
+      if(s.landCountdown<=.30&&s.landingTime===null) action();
+      simulate(step);
+    }
     Object.assign(s.runout,{turn:sign,sweep:2.25,destination:sign*2.6,brakeSide:sign,brakeRange:29,plow});
     let spread=0,yaw=0,previousZ=s.z,maxStep=0,swath=0,glideGap=0,brakeWidth=0;
     while(s.state==='outrun') {
