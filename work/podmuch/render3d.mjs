@@ -857,7 +857,7 @@ function writer(count,dynamic=false,scenery=false,withUV=false) {
             uv[n*2]=texcoords?.[j][0]??0;
             uv[n*2+1]=texcoords?.[j][1]??0;
           }
-          if(surfaceKind) surfaceKind[n]=dynamic?Math.max(0,face.material-5):face.finish??0;
+          if(surfaceKind) surfaceKind[n]=dynamic&&!scenery?Math.max(0,face.material-5):face.finish??0;
           n++;
         }
       }
@@ -1165,6 +1165,15 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const overlay=new Mesh(overlayBuffer.geometry,kit.material);
   overlay.castShadow=true;overlay.receiveShadow=true;overlay.frustumCulled=false;
   scene.add(overlay);
+  const startLayers=[0,7].map(type=>{
+    const buffer=writer(8192,true,true,true);
+    const object=new Mesh(buffer.geometry,materials[type]);
+    object.castShadow=true;object.receiveShadow=true;object.frustumCulled=false;
+    object.visible=false;
+    scene.add(object);
+    return {type,buffer,object};
+  });
+  let previousStartParts=[];
   const measureGpu=new URLSearchParams(window.location.search).get('perf')==='1';
   let shaderReady=Promise.resolve();
   let previousOverlays=[],lastShadow=-Infinity,shadowDay,shadowView,warmProfile;
@@ -1313,6 +1322,16 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     const shadow=hill.shadow;
     shadows.landing.set(shadow?.x??0,shadow?.z??0,shadow?.spread??1,shadow?.opacity??0);
     dynamic.write(kitFaces);
+    const startParts=hill.startParts??[];
+    if(startParts.length!==previousStartParts.length||startParts.some((faces,i)=>faces!==previousStartParts[i])) {
+      const faces=startParts.flat();
+      for(const {type,buffer,object} of startLayers){
+        buffer.write(faces.filter(face=>(face.finish>=10)===(type===7)));
+        object.visible=buffer.geometry.drawRange.count>0;
+      }
+      previousStartParts=startParts;
+      renderer.shadowMap.needsUpdate=true;
+    }
     if(hill.overlays.some((faces,i)=>faces[0]!==previousOverlays[i]?.first||faces.length!==previousOverlays[i]?.length)) {
       overlayBuffer.write(hill.overlays.flat());
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
