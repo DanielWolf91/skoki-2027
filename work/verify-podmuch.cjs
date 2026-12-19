@@ -418,6 +418,20 @@ assert(vm.runInContext(`(() => {
     front.pan<0&&front.pan===-back.pan&&front.rush>still.rush&&still.pan===0&&high.tone>front.tone&&
     eyeHeight(approach)>eyeHeight(jump)&&viewGoal(approach,cam).focal<viewGoal(jump,cam).focal;
 })()`,context),'Kamera przy zeskoku, przeciwwaga ciała i szum od strony wiatru');
+assert(vm.runInContext(`(() => {
+  const quiet=snowContactSound({state:'inrun',v:5});
+  const quick=snowContactSound({state:'inrun',v:30});
+  const lip={state:'flight',tick:1.04,flightStart:1};
+  const before=snowContactSound({...lip,tick:.97,timing:1});
+  const weak=snowContactSound({...lip,timing:.2});
+  const clean=snowContactSound({...lip,timing:1});
+  const after=snowContactSound({...lip,tick:1.2,timing:1});
+  const touch={state:'outrun',tick:3.05,outStart:3,brake:0,v:25};
+  const soft=snowContactSound({...touch,landing:'Telemark',landingImpact:4,landingQuality:1});
+  const hard=snowContactSound({...touch,landing:'Podparcie',landingImpact:12});
+  return quick.pitch>quiet.pitch&&quick.level<=.05&&before.level===0&&after.level===0&&
+    clean.level>weak.level&&clean.pitch>weak.pitch&&hard.level>soft.level&&hard.pitch<soft.pitch;
+})()`,context),'Szum torów, dźwięk progu i lądowania wynikają z faktycznego stanu skoku');
 const gustTests=vm.runInContext(`(()=>{
   function exercise(wind,counter=false) {
     init(wind,0,true);start();action();

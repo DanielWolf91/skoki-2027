@@ -4716,16 +4716,27 @@ function landingShock(actor) {
   const control=actor.landing==='Telemark'?mix(1,.70,actor.landingQuality??1):1;
   return smooth(2,13,speed)*control;
 }
+function takeoffContact(actor) {
+  const age=actor.tick-(actor.flightStart??Infinity);
+  const power=clamp(actor.timing??0,0,1);
+  return {age,power};
+}
+function landingApproach(actor) {
+  if(actor.state!=='flight'||actor.x<0||actor.vy>=0) return 0;
+  const gap=Math.max(0,actor.y-terrain(actor.x));
+  return smooth(.33,.86,actor.tick-(actor.flightStart??actor.tick))*
+    (1-smooth(.25,6.1*hillHeight,gap));
+}
 function skiContact(actor) {
   const age=actor.tick-(actor.outStart??Infinity);
   const touching=actor.state==='outrun'&&age>=0;
   const fall=actor.landing==='Upadek',shock=landingShock(actor);
   // A fall also throws up snow as the athlete and equipment slide across it.
   const impact=touching&&age<(fall?1.18:.65)?
-    (fall?mix(1.36,1.78,shock):mix(.57,1.26,shock)*(actor.landing==='Telemark'?.81:1)):0;
+    (fall?mix(1.36,1.78,shock):mix(.55,1.42,shock)*(actor.landing==='Telemark'?.78:1)):0;
   const skid=touching&&!fall?
     smooth(.05,.85,actor.brake??0)*smooth(1.5,15,actor.v):0;
-  return {age,impact,skid,fall};
+  return {age,impact,skid,fall,release:takeoffContact(actor).power};
 }
 let flightAudio=null,recordNoticeTimer=null,recordMusic=null;
 const recordNoticeSeconds=4,recordClipSeconds=20,recordFadeStart=16;
@@ -4928,14 +4939,36 @@ function flightSound(actor,view=windView) {
   const open=smooth(4,17,actor.pitch);
   const wind=actor.wind||0,side=actor.windSide||0;
   const speed=smooth(16,35,Math.hypot((actor.vx||0)+wind,actor.vy||0,(actor.vz||0)-side));
+  const onset=smooth(0,.27,actor.tick-(actor.flightStart??0));
+  const approach=landingApproach(actor);
   const across=(wind*view.z+side*view.x)/Math.max(.1,Math.hypot(view.x,view.z));
   const gust=smooth(.05,1,Math.abs(actor.gust??0));
   return {
     pan:Math.round(-82*clamp(across/2,-1,1))/100,
-    level:Math.round(1000*(.043+.016*speed+.013*open+.023*turbulence))/1000,
+    level:Math.round(1000*(.037+.025*speed+.013*open+.023*turbulence)*(.32+.68*onset)*(1-.20*approach))/1000,
     tone:25*Math.round((480+320*speed+380*open+510*turbulence)/25),
     rush:Math.round(1000*(.026*smooth(.08,1.8,Math.abs(across))+.019*gust)*(.68+.32*speed))/1000
   };
+}
+function snowContactSound(actor) {
+  if(actor.state==='inrun') {
+    const speed=smooth(.3,Math.max(14,inrunSpeed*.93),actor.v??0);
+    return {level:.049*speed,pitch:mix(530,1980,speed)};
+  }
+  if(actor.state==='flight') {
+    const {age,power}=takeoffContact(actor);
+    const release=smooth(-.004,.012,age)*(1-smooth(.024,.135,age));
+    return {level:release*mix(.026,.092,power),pitch:mix(780,1680,power)};
+  }
+  if(actor.state==='outrun') {
+    const {age,impact,skid}=skiContact(actor);
+    const telemark=actor.landing==='Telemark';
+    const strike=smooth(0,.012,age)*(1-smooth(.041,telemark?.24:.36,age))*impact;
+    return {level:strike*(telemark?.107:.149)+skid*.094,
+      pitch:mix(1380,570,clamp((impact-.50)*1.37,0,1))*(1-smooth(0,.20,age))+
+        mix(770,1640,skid)*smooth(0,.20,age)};
+  }
+  return null;
 }
 function updateFlightAudio(actor,playing) {
   if(!flightAudio) return;
@@ -4947,7 +4980,8 @@ function updateFlightAudio(actor,playing) {
     flightAudio.horn=true;
     stadiumHorn(flightAudio);
   }
-  const surge=response&&actor.state==='flight'?.29*smooth(activeHill.k*.89,activeHill.hs,distanceAtX(actor.x)):0;
+  const surge=playing&&controls.sound&&actor.state==='flight'?
+    landingApproach(actor)*mix(.08,.27,smooth(activeHill.k*.67,activeHill.hs,distanceAtX(actor.x))):0;
   const crowdLevel=Math.round((response+surge)*100)/100;
   const clapLevel=actor.outStart!==undefined||actor.ceremony?Math.max(0,crowdLevel-.22):0;
   if(crowdLevel!==flightAudio.crowdLevel||clapLevel!==flightAudio.clapLevel) {
@@ -4955,18 +4989,9 @@ function updateFlightAudio(actor,playing) {
     applause.gain.setTargetAtTime(clapLevel*.48,context.currentTime,.10);
     flightAudio.crowdLevel=crowdLevel;flightAudio.clapLevel=clapLevel;
   }
-  let skiLevel=0,skiPitch=flightAudio.skiPitch;
-  const inrun=playing&&controls.sound&&actor.state==='inrun';
-  if(inrun) {
-    const speed=smooth(.3,27,actor.v??0);
-    skiLevel=.055*speed;
-    skiPitch=mix(640,1780,speed);
-  } else if(playing&&controls.sound&&actor.state==='outrun') {
-    const {age,impact,skid}=skiContact(actor);
-    const strike=smooth(0,.017,age)*(1-smooth(.055,actor.landing==='Upadek'?.43:.32,age))*impact;
-    skiLevel=strike*.115+skid*.094;
-    skiPitch=mix(1150,580,clamp(impact-.6,0,1))*(1-smooth(0,.20,age))+mix(770,1640,skid)*smooth(0,.20,age);
-  }
+  const surface=playing&&controls.sound?snowContactSound(actor):null;
+  const inrun=actor.state==='inrun';
+  let skiLevel=surface?.level??0,skiPitch=surface?.pitch??flightAudio.skiPitch;
   skiLevel=Math.round(skiLevel*1000)/1000;
   skiPitch=Math.round(skiPitch/25)*25;
   if(skiLevel!==flightAudio.skiLevel) {
@@ -4977,7 +5002,7 @@ function updateFlightAudio(actor,playing) {
     skiFilter.frequency.setTargetAtTime(skiPitch,context.currentTime,.045);
     flightAudio.skiPitch=skiPitch;
   }
-  const active=controls.sound&&playing&&actor.state==='flight'&&actor.tick-actor.flightStart>=takeoffExtensionTime;
+  const active=controls.sound&&playing&&actor.state==='flight'&&actor.tick-actor.flightStart>=0;
   if(!active&&!flightAudio.active) return;
   const sound=active?flightSound(actor):{pan:0,level:0,tone:750,rush:0};
   const old=flightAudio.sound;
@@ -7931,10 +7956,11 @@ function takeoffPose(actor,base,lipAge) {
   const sincePress=Math.min(lipAge+.14,actor.tick-(actor.extensionTime??actor.takeoffTime??Infinity));
   const first=actor.firstExtensionPower??actor.timing??0;
   const strength=first+((actor.timing||0)-first)*smooth(0,.085,actor.tick-(actor.secondButtonTime??actor.takeoffTime??Infinity));
+  const extensionTime=mix(.155,.112,clamp(strength,0,1));
   return blendPose(release,poses.extend,key=>{
     const signature=(actor.appearance?.technique?.tuckTorso??0)/8;
     const lag=(extensionDelay[key]||0)*(1+.36*signature);
-    return strength*smooth(lag,lag+.13,sincePress);
+    return strength*smooth(lag,lag+extensionTime,sincePress);
   });
 }
 const binding=[-.105,.172];
@@ -8186,8 +8212,8 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     const drift=settle*smooth(1,7,actor.v)*Math.sin(age*2.4+(actor.runout?.turn||0));
     const brake=actor.brake||0,plow=actor.runout?.plow;
     const posture=blendPose(standing,poses.absorb,brake*.64);
-    const load=telemark?smooth(0,.18,age)*(1-smooth(.23,.56,age))*mix(.20,.75,shock):
-      smooth(0,.10,age)*(1-smooth(.11,fall?.28:.42,age))*mix(.26,1,shock);
+    const load=telemark?smooth(0,.18,age)*(1-smooth(.23,.56,age))*mix(.27,.82,shock):
+      smooth(0,.10,age)*(1-smooth(.11,fall?.28:.44,age))*mix(.30,1.13,shock);
     posture.hip[1]-=.129*load;
     posture.knee[0]+=.103*load;
     posture.knee[1]-=.061*load;
@@ -9169,25 +9195,36 @@ function viewGoal(actor=s,settings=cameraSettings) {
     // Keep tracking the bindings exactly. Only the offset trails the skier,
     // with limited travel even after a dropped frame or a replay seek.
     const follow=reducedArcMotion?.matches?0:flight*(1-smooth(15,70,Math.abs(angle)));
-    const clearance=Math.max(0,actor.y-terrain(actor.x));
-    const approach=follow*smooth(.8,2,actor.tick-(actor.flightStart??actor.tick))*
-      (1-smooth(.25,5.4*hillHeight,clearance));
+    // Carry the low-flight framing briefly into the runout to avoid
+    // snapping the view exactly when the skis touch.
+    const approach=follow*(actor.state==='outrun'?smooth(.33,.86,actor.flightLength??2):landingApproach(actor));
+    const motion=Number(!reducedArcMotion?.matches);
+    const release=takeoffContact(actor);
+    const liftoff=actor.state==='flight'?motion*release.power*
+      smooth(0,.11,release.age)*(1-smooth(.14,.46,release.age)):0;
+    const runoutAge=actor.tick-(actor.outStart??Infinity);
+    const compression=actor.state==='outrun'?motion*landingShock(actor)*
+      smooth(0,.095,runoutAge)*(1-smooth(.13,.41,runoutAge)):0;
     const drift=clamp(actor.touchdownVZ??actor.vz??0,-2,2);
     // Keep the track and its rails close in the frame as the skier gains speed.
     // Fade back into the regular flight camera over the release.
     const inrun=actor.state==='inrun'||actor.state==='flight';
     const proximity=inrun&&!reducedArcMotion?.matches?
       smooth(4,23,actor.takeoffSpeed??actor.v)*(1-launch):0;
+    // A wider lens brings the near edges of the track into the frame.
+    // Reach full width before the table so the takeoff reference stays steady.
+    const runSpeed=motion*smooth(2,Math.max(14,inrunSpeed*.81),actor.takeoffSpeed??actor.v??0)*(1-launch)*
+      Number(inrun);
     plannedEye=[
-      actor.x-(mix(6.25,5.15,gate)+flight*2.25)-.32*follow+1.25*proximity,
-      actor.y+mix(2.95,2.67,gate)-flight*.20+.19*follow+.52*approach-.78*proximity,
+      actor.x-(mix(6.25,5.15,gate)+flight*2.25)-.32*follow+1.25*proximity-.43*liftoff,
+      actor.y+mix(2.95,2.67,gate)-flight*.20+.19*follow+.67*approach-.78*proximity-.10*compression,
       mix(-1.42,portrait?-1.22:-2.12,gate)-flight*1.09-.12*drift*follow-(portrait?.33:.92)*approach-.30*proximity
     ];
-    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-1.42*approach-.36*proximity,
+    plannedAim=[actor.x+mix(16,13,launch),actor.y+mix(-2.4,-.66,gate)-flight*.35-.60*follow-2.05*approach-.36*proximity+.21*liftoff,
       -.65+.12*drift*follow];
     // Leave room under the desktop header for the skyline until push-off.
     const gateWide=width>650&&view===0?gate*(1-smooth(580,940,height)):0;
-    focal=.94-.035*approach-.045*proximity-.18*gateWide;
+    focal=.94-.071*approach-.045*proximity-.075*runSpeed-.018*liftoff-.18*gateWide;
   }
   if(!fixedView(view)) {plannedEye[2]+=subject[2];plannedAim[2]+=subject[2];}
   const origin=fixedView(view)?plannedAim:subject, rad=radians(angle), c=Math.cos(rad), z=Math.sin(rad);
@@ -9434,7 +9471,7 @@ function jumperShadow(actor) {
   if(actor.state!=='flight') return null;
   const height=Math.max(0,actor.y-terrain(actor.x));
   const soft=smooth(.12,7,height);
-  const opacity=mix(.54,.18,soft)*smooth(0,3.8,actor.x);
+  const opacity=mix(.62,.15,soft)*smooth(0,3.8,actor.x);
   return opacity>0?{x:actor.x+Math.min(1.2,height*.13),z:actor.z+Math.min(.85,height*.16),
     spread:mix(1,2.1,soft),opacity}:null;
 }

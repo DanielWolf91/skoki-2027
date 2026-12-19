@@ -375,7 +375,7 @@ function spray(terrain) {
         if(landing){
           float eject=side*mix(.18,1.45,position.z)*(.68+.32*strength)*load;
           xz+=vec2(speed*(delay+t*mix(.61,.86,position.y)),lateral*(delay+t*.7))+across*t*eject;
-          lift=mix(.65,2.1,shape.x)*sqrt(strength)*load;
+          lift=mix(.65,2.2,shape.x)*sqrt(strength)*load*(telemark?.82:1.04);
           diameter=mix(.036,.104,shape.y)*(1.0+t*2.0);
           intensity=(.21+.26*strength)*load;
         }else if(braking){
@@ -390,7 +390,8 @@ function spray(terrain) {
           intensity=.46*strength;
         }else{
           xz+=t*vec2(-vx-3.7,vz*.47);
-          intensity=.34;
+          lift*=.69+.38*strength;
+          intensity=.16+.25*strength;
         }
         if(!launch){
           lift*=.76+.24*softSnow+.37*freshSnow;
@@ -418,7 +419,7 @@ function spray(terrain) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall,landingPaths},skiContacts) {
+  return {object,update(view,actor,settings,ratio,darkness,{age,impact,skid,fall,landingPaths,release},skiContacts) {
     const braking=skid>.035;
     const launchAge=actor.tick-actor.flightStart;
     const launch=actor.state==='flight'&&launchAge>=0&&launchAge<.42;
@@ -434,7 +435,7 @@ function spray(terrain) {
     geometry.setDrawRange(0,Math.ceil(budget*particles*(settings.renderScale??1)*.5)*2);
     uniforms.eventTime.value=launch?launchAge:braking?actor.tick:age;
     uniforms.mode.value=launch?0:braking?2:fall?3:1;
-    uniforms.strength.value=braking?skid:impact;
+    uniforms.strength.value=launch?release??0:braking?skid:impact;
     uniforms.speed.value=braking?actor.v:actor.touchdownSpeed??actor.v;
     uniforms.lateral.value=actor.touchdownVZ??0;
     uniforms.fan.value=actor.runout?.plow?0:-Math.sign(actor.yaw||0);
