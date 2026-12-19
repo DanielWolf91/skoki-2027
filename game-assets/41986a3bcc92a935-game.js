@@ -4455,40 +4455,36 @@ for(let x=-103;x<-78;x++) {
 const towerConcrete=['#c4cbd0','#a5aeb6','#85919e'];
 paletteFinish.set(towerConcrete,finishes.cast);
 function startHouse(into,tower) {
-  const x=-109.3,front=-99.2,length=front-x,half=tower?5.5:3.9,y=ramp(front)-.63,roof=ramp(x)+3.6;
+  const x=-109.3,front=-100.2,length=front-x,near=-2.72,far=tower?-8.28:-7.30;
+  const depth=near-far,y=ramp(front)-.52,roof=ramp(x)+1.55;
   const wall=tower?['#b5c3ce','#657885','#3f586b']:['#706158','#665247','#594d47'];
   const glass=['#c4dce7','#66889e','#496b84'];
   const wallFinish=tower?finishes.coated:finishes.oak;
-  const base=baseSnowfield(front,0,tower)-.50;
-  box(x+.35,base,-half+.25,length-1.2,y-base,2*half-.5,towerConcrete,into);
-  box(x,y,-half,length,.38,half-2.35,towerConcrete,into);
-  box(x,y,2.35,length,.38,half-2.35,towerConcrete,into);
-  for(const side of [-1,1]) {
-    const z=side*(half-.12)-.10;
-    box(x,y,z,length,1.03,.20,wall,into,wallFinish);
-    for(let col=0;col<5;col++) {
-      box(x+.32+col*1.94,y+1.03,z+.015,1.77,roof-y-1.55,.17,glass,into,finishes.glass);
-      box(x+.23+col*1.94,y+.95,z-.025,.13,roof-y-1.15,.25,steel,into);
-    }
-    box(front-.22,y,side===1?2.35:-half,.24,roof-y,half-2.35,wall,into,wallFinish);
+  const base=Math.min(baseSnowfield(x,far,tower),baseSnowfield(front,near,tower))-.48;
+  box(x+.25,base,far+.20,length-.5,y-base,depth-.4,towerConcrete,into);
+  box(x,y-.05,far,length,.42,depth,wall,into,wallFinish);
+  box(x,y+.37,far,length,roof-y-.37,.21,wall,into,wallFinish);
+  box(x,y+.37,far,.25,roof-y-.37,depth,wall,into,wallFinish);
+  box(front-.20,y+.37,far,.20,roof-y-.37,depth,wall,into,wallFinish);
+  for(let col=0;col<5;col++) {
+    const u=x+.19+col*1.77,z=near-.165;
+    box(u,y+.37,z,1.58,1.02,.16,wall,into,wallFinish);
+    box(u,y+1.39,z,1.58,roof-y-1.64,.16,glass,into,finishes.glass);
+    box(u+1.57,y+.37,z-.02,.21,roof-y-.36,.22,steel,into,finishes.coated);
   }
-  box(x,y,-half,.28,roof-y,2*half,wall,into,wallFinish);
-  box(front-.23,ramp(front)+2.8,-2.35,.25,roof-ramp(front)-2.8,4.70,wall,into,wallFinish);
-  const frontage=ramp(front)+3.44;
-  for(let z=-half+.31;z<half-.86;z+=1.10) {
-    const pane=Math.min(1,half-.22-z);
-    box(front+.025,frontage,z,.066,tower?2.18:1.49,pane,glass,into,finishes.glass);
-    box(front+.091,frontage+1.04,z,.024,.069,pane,steel,into);
+  for(let z=far+.34;z+.82<near;z+=1.02) {
+    box(front+.017,y+1.38,z,.075,roof-y-1.67,.82,glass,into,finishes.glass);
+    box(front+.092,y+2.42,z,.026,.067,.82,steel,into,finishes.coated);
   }
-  box(x-.48,roof,-half-.45,length+1.03,.34,2*half+.9,['#e4eaf0','#aebecb','#718293'],into);
-  box(front-.17,roof-.69,-half-.36,.36,.43,2*half+.72,['#63819a','#2f526e','#2e4961'],into);
-  letters('START',[front+.205,roof-.29,0],[0,-1],.054,'#e9f3fa',into);
-  const deckStart=front-.3,deckEnd=-90,z=2.48,edge=half-.19;
-  for(let q=deckStart;q<deckEnd;q+=.8) {
+  box(x-.41,roof,far-.42,length+.87,.31,depth+.56,['#e4eaf0','#aebecb','#718293'],into);
+  box(front-.22,roof-.55,far-.25,.35,.37,depth+.32,['#63819a','#2f526e','#2e4961'],into);
+  letters('START',[front+.143,roof-.21,far+depth/2],[0,-1],.047,'#e9f3fa',into);
+  const edge=-4.76;
+  for(let q=front-.26;q<-94.4;q+=.8) {
     const h=ramp(q)-.04;
-    box(q,h-.22,z,.83,.21,edge-z,steel,into);
-    box(q,h,edge-.041,.075,.88,.083,steel,into);
-    box(q,h+.83,edge-.052,.89,.058,.104,steel,into);
+    box(q,h-.22,edge,.82,.21,1.94,steel,into);
+    box(q,h,edge,.075,.88,.083,steel,into);
+    box(q,h+.83,edge-.012,.89,.058,.104,steel,into);
   }
 }
 for(let x=-103;x<-13;x+=1.5) {
@@ -5153,21 +5149,21 @@ function spectator(x,y,z,facing,role='fan',near=false) {
 
 {
   const length=7.3,depth=3.6,center=baseStart/2;
-  const x=center-length/2,z=5.65,y=baseRamp(center)+.92;
+  const x=center-length/2,z=-5.65-depth,y=baseRamp(center)+.92;
   box(x,y-.36,z,length,.36,depth,towerConcrete);
-  box(x+.07,y,z+.23,length-.14,.015,1.66,graphite,mesh,finishes.rubber);
-  box(x+.07,y+.015,z+.31,length-.14,.003,.042,['#f8cb59','#cc9f3d','#af8c39']);
+  box(x+.07,y,z+depth-1.89,length-.14,.015,1.66,graphite,mesh,finishes.rubber);
+  box(x+.07,y+.015,z+depth-.35,length-.14,.003,.042,['#f8cb59','#cc9f3d','#af8c39']);
   for(const side of [z+.075,z+depth-.075]) {
     for(let step=0;step<=5;step++) box(x+.16+step*1.40,y,side-.031,.062,.98,.062,steel);
     for(const h of [.35,.92]) box(x+.1,y+h,side-.035,length-.2,.061,.070,steel);
   }
-  box(x+.1,y+.30,z+depth-.13,length-.2,.57,.10,['#b6cbd9','#78a2bb','#6c90a9']);
+  box(x+.1,y+.30,z+.03,length-.2,.57,.10,['#b6cbd9','#78a2bb','#6c90a9']);
   for(let i=0;i<6;i++) {
-    const u=x+.72+i*1.14,v=z+1.04+(i%2)*.18;
+    const u=x+.72+i*1.14,v=z+depth-1.04-(i%2)*.18;
     for(const [radius,shade,h] of [[.28,'#344e5f',.017],[.215,'#233a48',.019]]) {
       face(Array.from({length:12},(_,k)=>[u+radius*Math.cos(k*Math.PI/6),y+h,v-.04+radius*.79*Math.sin(k*Math.PI/6)]),shade,mesh,0,null,finishes.rubber);
     }
-    spectator(u,y+.019,v,[0,-1],i===2?'signal':'coach');
+    spectator(u,y+.019,v,[0,1],i===2?'signal':'coach');
   }
 
   for(const [tower,into] of [[false,hillsideInrun],[true,towerInrun]]) {
@@ -5181,7 +5177,7 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     }
 
     // The uphill stairs meet the actual hillside below each type of inrun.
-    const stairX=x+.11,stairZ=z+depth-1.07,going=.34,rise=.23;
+    const stairX=x+.11,stairZ=z+.13,going=.34,rise=.23;
     let step=0,h=y;
     do {
       const a=stairX-(step+1)*going;
@@ -5685,7 +5681,7 @@ const trainingQueue=[
   {country:'NOR',suit:'#2c68b4',legs:'#1b3555',helmet:'#f4f3f0',skis:'#e7ba32',faceId:3},
   {country:'SLO',suit:'#2b8a73',legs:'#244359',helmet:'#26394c',skis:'#98dc56',faceId:6}
 ].map(profile=>({...defaultAthlete,...profile}));
-let startBackdrop=[],startBench=[],startDeck=[],startDecals=[],startTitle=[],startBenchHill=null,startBenchGate=null;
+let startBackdrop=[],startBench=[],startSeat=[],startDeck=[],startDecals=[],startTitle=[],startBenchHill=null,startBenchGate=null;
 let podiumStageStart=0,podiumStageEnd=0;
 function startDeckHeight(x) {
   return ramp(x-2.5)+.19;
@@ -5696,6 +5692,7 @@ function buildStartBench(gate) {
   startBenchGate=gate;
   startBackdrop=[];
   startBench=[];
+  startSeat=[];
   startDeck=[];
   startDecals=[];
   startTitle=[];
@@ -5714,9 +5711,9 @@ function buildStartBench(gate) {
       box(gateX+.095,y+h,z-.030,.026,.057,.06,brushed,startBench,finishes.coated);
     }
   }
-  box(gateX-.17,y+.53,-1.34,.26,.105,2.68,wood?oak:brushed,startBench,wood?finishes.oak:finishes.coated);
-  box(gateX-.135,y+.633,-1.14,.20,.013,2.28,graphite,startBench,finishes.rubber);
-  const panelZ=-1.87,panelX=gateX+.43;
+  box(gateX-.17,y+.53,-1.34,.26,.105,2.68,wood?oak:brushed,startSeat,wood?finishes.oak:finishes.coated);
+  box(gateX-.135,y+.633,-1.14,.20,.013,2.28,graphite,startSeat,finishes.rubber);
+  const panelZ=-2.62,panelX=gateX+.43;
   box(panelX-.23,y+.61,panelZ-.145,.225,.69,.29,graphite,startBench,finishes.coated);
   box(panelX-.017,y+.724,panelZ-.122,.015,.25,.244,['#132638','#132638','#132638'],startBench,finishes.rubber);
   compactLabel(String(gate),panelX+.007,y+.905,panelZ,backAxis,.225,.033,'#f3f8fa',startDecals);
@@ -5746,30 +5743,32 @@ function buildStartBench(gate) {
     face([[px,top,z+w],[px,top,z-w],[px,top-h,z-w],[px,top-h,z+w]],color,startBackdrop,
       0,null,finish,[[0,0],[1,0],[1,1],[0,1]]);
   }
-  const deckY=startDeckHeight(x),rear=x-5.8,front=x+.72,near=2.39,far=4.64;
-  box(rear,deckY-.21,near,front-rear,.19,far-near,frame,startDeck,wood?finishes.oak:finishes.coated);
-  box(rear+.018,deckY-.02,near+.025,front-rear-.036,.02,far-near-.05,graphite,startDeck,finishes.rubber);
+  const deckY=startDeckHeight(x),rear=x-5.8,front=x+.72,near=2.76,far=5.01;
+  const deckBox=(u,y,z,w,h,d,palette,finish)=>
+    box(u,y,-z-d,w,h,d,palette,startDeck,finish);
+  deckBox(rear,deckY-.21,near,front-rear,.19,far-near,frame,wood?finishes.oak:finishes.coated);
+  deckBox(rear+.018,deckY-.02,near+.025,front-rear-.036,.02,far-near-.05,graphite,finishes.rubber);
   for(const station of [rear,front-.11]) {
     for(const z of [near+.055,far-.13]){
-      const foot=Math.min(deckY-.25,snowfield(station,z));
-      box(station,foot,z,.12,deckY-foot,.12,steel,startDeck,finishes.coated);
+      const foot=Math.min(deckY-.25,snowfield(station,-z-.06));
+      deckBox(station,foot,z,.12,deckY-foot,.12,steel,finishes.coated);
     }
   }
   for(const station of [rear+.04,rear+2.10,rear+4.26,front-.10]){
-    box(station,deckY,far-.108,.073,.96,.073,brushed,startDeck,finishes.coated);
-    box(station-.023,deckY,far-.134,.121,.043,.125,graphite,startDeck,finishes.coated);
+    deckBox(station,deckY,far-.108,.073,.96,.073,brushed,finishes.coated);
+    deckBox(station-.023,deckY,far-.134,.121,.043,.125,graphite,finishes.coated);
   }
   for(const h of [.45,.91]) {
-    box(rear+.028,deckY+h,far-.115,front-rear-.056,.055,.086,brushed,startDeck,finishes.coated);
+    deckBox(rear+.028,deckY+h,far-.115,front-rear-.056,.055,.086,brushed,finishes.coated);
     for(const station of [rear+.045,front-.092]){
-      box(station,deckY+h,near+.048,.052,.055,far-near-.14,brushed,startDeck,finishes.coated);
+      deckBox(station,deckY+h,near+.048,.052,.055,far-near-.14,brushed,finishes.coated);
     }
   }
   for(const station of [rear+.32,rear+2.03]){
-    box(station,deckY+.045,far-.34,1.52,.083,.21,graphite,startDeck,finishes.rubber);
-    box(station,deckY+1.01,far-.32,1.52,.055,.13,graphite,startDeck,finishes.rubber);
+    deckBox(station,deckY+.045,far-.34,1.52,.083,.21,graphite,finishes.rubber);
+    deckBox(station,deckY+1.01,far-.32,1.52,.055,.13,graphite,finishes.rubber);
     for(const end of [station,station+1.44]) {
-      box(end,deckY,far-.27,.064,1.06,.07,steel,startDeck,finishes.coated);
+      deckBox(end,deckY,far-.27,.064,1.06,.07,steel,finishes.coated);
     }
   }
 }
@@ -5788,7 +5787,7 @@ function addGateQueue(actor,model,podium,full,gateX) {
   const still=!!reducedArcMotion?.matches;
   for(const [index,appearance] of arrivals.entries()) {
     const [offset,z]=spots[index],mode=gateWarmups[index];
-    const queued={x:gateX-offset,y:startDeckHeight(gateX),z,yaw:-.23-.13*(index%3),
+    const queued={x:gateX-offset,y:startDeckHeight(gateX),z:-z-.37,yaw:.23+.13*(index%3),
       appearance,gateWarmup:mode};
     const extra=finishSkier(queued,mode,time,index+2,still);
     model.push(...extra.faces);
@@ -5832,7 +5831,7 @@ function awardFrame(x,y,z,w,h,accent) {
 }
 function buildEventVenue(hill) {
   const axis=[-1,0],venueName=hill.id==='zakopane'?'ZAKOPANE':hill.name;
-  for(const [ref,side,width,brand] of [[-82,1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-36,1,1.5,'InsERT']]) {
+  for(const [ref,side,width,brand] of [[-82,-1,2,'SKOKI 2027'],[-28,-1,1.5,'SELLO'],[-36,-1,1.5,'InsERT']]) {
     const x=ref*hillScale,y=ramp(x)+.52,z=side*2.22,dir=[-side,0],lean=slope(ramp,x)*dir[0];
     eventPanel([x,y,z],dir,width,.50,bandInk,worldFaces,lean);
     eventPanel([x,y,z-side*.018],dir,width-.10,.40,brand==='SKOKI 2027'?'#204969':eventWhite,worldFaces,lean);
@@ -5989,7 +5988,7 @@ function viewingCanopy(start,span,side,accent) {
 
 function bergiselLandmarks() {
   // The cantilever, concrete core and glazed crown establish the Bergisel silhouette.
-  const x=initialX-11.2,y=ramp(x),z=3.05;
+  const x=initialX-11.2,y=ramp(x),z=-9.15;
   const ground=snowfield(x,z)-.6;
   box(x-2.35,ground,z-1.42,3.9,y-ground+7.4,3.8,towerConcrete,worldFaces);
   const outline=[[-10,0],[-8.5,-2.45],[-5,-3.4],[5.7,-3.3],[10,-2.05],[12,-.1],
@@ -6007,11 +6006,11 @@ function bergiselLandmarks() {
   const consoleEnd=x+23;
   for(let q=x+7;q<consoleEnd;q+=2.4) {
     const end=Math.min(consoleEnd,q+2.4);
-    const p=(a,s,h)=>[a,ramp(a)+h,2.39+s];
+    const p=(a,s,h)=>[a,ramp(a)+h,-5.34-s];
     face([p(q,0,1.11),p(end,0,1.11),p(end,1.66,1.47),p(q,1.66,1.47)],'#dce6eb',worldFaces,0,null,finishes.steel);
     beam(p(q,1.65,.28),p(q,1.65,1.42),.051,steel,worldFaces);
   }
-  compactLabel('BERGISEL',x+2.25,y+5.02,z-3.38,[-1,0],7.2,.081,'#bb253b');
+  compactLabel('BERGISEL',x+2.25,y+5.02,z+3.46,[1,0],7.2,.081,'#bb253b');
   viewingCanopy(124*hillScale,22*hillScale,-1,'#b52c41');
 }
 
@@ -6037,7 +6036,7 @@ function willingenLandmarks() {
     for(const edge of [-1,1]) box(x+edge*1.14-.14,y+4.8,z-.15,.28,8.1,.30,steel,worldFaces);
     beam([x-1.35,y+12.7,z],[x+1.35,y+12.7,z],.14,steel,worldFaces);
   }
-  const hutX=initialX-4.4,z=2.66,h=ramp(hutX)+.20;
+  const hutX=initialX-4.4,z=-11.2,h=ramp(hutX)+.20;
   for(const xx of [hutX-3.66,hutX+3.5]) for(const zz of [z+.73,z+4.77]) {
     const foot=snowfield(xx,zz)-.26;
     box(xx-.18,foot,zz-.18,.36,h-1.4-foot,.36,steel,worldFaces);
@@ -6048,20 +6047,20 @@ function willingenLandmarks() {
   const bronze=['#bea170','#8c785d','#a28e73'];
   venueLoft(hutX,h,z+2.85,shelter,[[0,.93,bronze],[.55,1,bronze],[2.6,1,['#81a2b8','#a8c0c9','#64869b']],
     [3.31,.92,bronze],[4.05,.65,bronze]],[finishes.wood,finishes.glass,finishes.steel,finishes.steel]);
-  compactLabel('ADLERHORST',hutX-.4,h+.47,z-.031,[-1,0],6.4,.069,'#f5e5c6');
+  compactLabel('ADLERHORST',hutX-.4,h+.47,z+5.731,[1,0],6.4,.069,'#f5e5c6');
   for(let u=-80;u<-25;u+=5) {
     const a=u*hillScale,b=(u+5)*hillScale;
-    for(const edge of [5.56,6.23]) beam([a,ramp(a)-.35,edge],[b,ramp(b)-.35,edge],.046,steel,worldFaces);
-    box(a-.11,snowfield(a,5.9)-.31,5.79,.22,Math.max(.25,ramp(a)-snowfield(a,5.9)),.23,steel,worldFaces);
+    for(const edge of [-6.23,-5.56]) beam([a,ramp(a)-.35,edge],[b,ramp(b)-.35,edge],.046,steel,worldFaces);
+    box(a-.11,snowfield(a,-5.9)-.31,-6.02,.22,Math.max(.25,ramp(a)-snowfield(a,-5.9)),.23,steel,worldFaces);
   }
   const car=-64*hillScale,carY=ramp(car)-.18;
-  box(car-.85,carY,5.41,1.7,1.27,1.01,['#d4b064','#835639','#704024'],worldFaces,finishes.steel);
-  box(car-.72,carY+.49,5.35,1.44,.60,1.14,['#b4d8e7','#6493ae','#52768d'],worldFaces,finishes.glass);
+  box(car-.85,carY,-6.42,1.7,1.27,1.01,['#d4b064','#835639','#704024'],worldFaces,finishes.steel);
+  box(car-.72,carY+.49,-6.48,1.44,.60,1.14,['#b4d8e7','#6493ae','#52768d'],worldFaces,finishes.glass);
   viewingCanopy(135*hillScale,24*hillScale,1,'#c1984d');
 }
 
 function vikersundLandmarks() {
-  const gateX=initialX-4.1,y=ramp(gateX),z=-7.2;
+  const gateX=initialX-4.1,y=ramp(gateX),z=-10.55;
   const nordicRed=['#a84947','#853332','#632528'];
   const pale=['#e4e9eb','#c1cfd7','#92a5b5'];
   const foot=Math.min(snowfield(gateX-4.2,z),snowfield(gateX+4.6,z+4.7))-.42;
@@ -6170,24 +6169,25 @@ function regionalInrun(hill){
   // Inclined steel ribs wrap the jump in Oslo and taper off at the lip in Garmisch.
   if(id==='oslo'||id==='garmisch'){
     if(id==='oslo'){
+      const z=-12;
       const ring=Array.from({length:24},(_,i)=>[Math.cos(i*Math.PI/12)*7.5,Math.sin(i*Math.PI/12)*6.12]);
       const top=ramp(-109.3*hillScale)+3.6*hillHeight;
-      venueLoft(-104*hillScale,top,0,ring,[[.25,.84,brushed],[.71,1,brushed],[2.36,1,liftGlass],[2.62,1.04,brushed]],
+      venueLoft(-104*hillScale,top,z,ring,[[.25,.84,brushed],[.71,1,brushed],[2.36,1,liftGlass],[2.62,1.04,brushed]],
         [finishes.steel,finishes.glass,finishes.steel]);
-      for(const [u,v] of ring)box(-104*hillScale+u-.047,top+.71,v-.047,.094,1.65,.094,steel,worldFaces);
+      for(const [u,v] of ring)box(-104*hillScale+u-.047,top+.71,z+v-.047,.094,1.65,.094,steel,worldFaces);
     }
     const oslo=id==='oslo';
     for(const side of [-1,1]) {
       const rail=(i,bottom)=>{
         const t=i/28,x=(-109+95*t)*hillScale;
         const h=(oslo?7:4)*(1-t)**2+.75,depth=(oslo?9:5)*Math.sin(t*Math.PI)+2;
-        return [x,ramp(x)+(bottom?-depth:h)*hillHeight,side*(3.28+(oslo?3.14:1.88)*(1-t)**2)*hillWidth];
+        return [x,ramp(x)+(bottom?-depth:side<0?h:-.18)*hillHeight,side*(3.28+(oslo?3.14:1.88)*(1-t)**2)*hillWidth];
       };
       for(let i=0;i<28;i++){
         const a=rail(i,false),b=rail(i+1,false),c=rail(i+1,true),d=rail(i,true);
         beam(a,b,.12,brushed,worldFaces);beam(c,d,.17,brushed,worldFaces);
         beam(i%2?a:b,i%2?c:d,.107,brushed,worldFaces);
-        if(oslo)face([a,b,c,d],'#98b5c9',worldFaces,8);
+        if(oslo&&side<0)face([a,b,c,d],'#98b5c9',worldFaces,8);
         if(i%4===0)beam(d,[d[0],snowfield(d[0],d[2])-.27,d[2]],.18,steel,worldFaces);
       }
     }
@@ -7550,6 +7550,7 @@ function finishSkier(actor,action,time,seed=0,still=false) {
     headTurn:glance*(1-hold),torsoTurn:turn,breath:.5+.5*breath,smile,
     fabricPhase:t,fabricLoad:0,visorLift:visor,shellCarry:lift,skiContacts:[]};
   const carry=action==='walk'&&!actor.uprightSkis;
+  const skiSide=warmup?-1:1;
   for(const {side,ankle} of feet) {
     const tag=side<0?'L':'R',root=hipJoint(hip,side);
     const knee=athleteKnee(root,ankle,[.10,.5,side*.15]);
@@ -7560,9 +7561,12 @@ function finishSkier(actor,action,time,seed=0,still=false) {
     const wave=Math.sin(t*6.4);
     let goal=[.062-.19*walk*Math.cos(cycle*2*Math.PI),.889+.035*walk,-.29];
     let pole=[-.18,-.22,-.28];
-    if(side>0) {
-      goal=carry?[.29,shoulder[1]+.022,.226]:[.22,1.036+.012*breath,.34];
-      pole=[-.04,-.26,.24];
+    if(side===skiSide) {
+      goal=carry?[.29,shoulder[1]+.022,.226]:[.22,1.036+.012*breath,side*.34];
+      pole=[-.04,-.26,side*.24];
+    } else if(warmup) {
+      goal=[.062,.889,side*.29];
+      pole=[-.18,-.22,side*.28];
     }
     if(warmup==='squat') {
       goal=[.17+.55*squat,.85-.78*squat,side*.33];
@@ -7599,7 +7603,7 @@ function finishSkier(actor,action,time,seed=0,still=false) {
   // ski profile, tip curvature, topsheet graphics and accent colour.
   const faces=[],sections=equipmentSections(outfit.skiModel);
   const rack=warmup&&warmup!=='watch';
-  const grip=rack?[.03,1.03,.22]:between(...joints.handR,.52);
+  const grip=rack?[.03,1.03,skiSide*.22]:between(...joints[skiSide<0?'handL':'handR'],.52);
   const anchor=carry?.53:sections[0].x+grip[1]-.015;
   const pitch=rack?1.49:carry?-.085+.023*Math.sin(cycle*2*Math.PI):1.51+.024*breath;
   const cs=Math.cos(pitch),sn=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw);
@@ -7610,7 +7614,7 @@ function finishSkier(actor,action,time,seed=0,still=false) {
       const ring=[0,1,4,5].map(k=>{
         const [x,y,z]=section.section[k],run=x-anchor,up=-side*z;
         const ahead=grip[0]+run*cs-up*sn;
-        const across=grip[2]+side*(y-.009)+(rack?(.32+run*.17):0);
+        const across=grip[2]+side*(y-.009)+(rack?skiSide*(.32+run*.17):0);
         return [actor.x+ahead*cy-across*sy,actor.y+grip[1]+run*sn+up*cs,actor.z+ahead*sy+across*cy];
       });
       if(last) {
@@ -8055,13 +8059,13 @@ function tvCamera(actor,shot,aspect=width/height) {
     const floor=(baseRamp(baseStart*.5)+.92)*hillHeight;
     const shift=shot==='Trener'?smooth(0,1.4,actor.tick):1-smooth(2,3.54,actor.tick-actor.outStart);
     const center=towerX-1.42*hillScale;
-    const far=crossWidth(6.69);
-    return {plannedEye:[center+(1.22-.50*shift)*hillScale,floor+2.16*hillHeight,far-4.85*hillWidth],
-      plannedAim:[center,floor+1.27*hillHeight,far],focal:Math.min(1.13,.91*width/height)*hillWidth/hillHeight};
+    const coachZ=crossWidth(-6.69);
+    return {plannedEye:[center+(1.22-.50*shift)*hillScale,floor+2.16*hillHeight,coachZ+4.85*hillWidth],
+      plannedAim:[center,floor+1.27*hillHeight,coachZ],focal:Math.min(1.13,.91*width/height)*hillWidth/hillHeight};
   }
   if(shot==='Wieża') {
     // The operator stands on the track side of the coaches' railing.
-    return {plannedEye:[towerX,ramp(towerX)+2.68*hillHeight,crossWidth(5.15)],
+    return {plannedEye:[towerX,ramp(towerX)+2.68*hillHeight,crossWidth(-5.15)],
       plannedAim:[x,y+.68,z],focal:Math.min(1.12,.73*width/height)};
   }
   const side=shot==='Profil',start=shot==='Najazd';
@@ -8082,7 +8086,7 @@ function recordReplayView(actor,landing,aspect=width/height) {
 function gateOpeningShot(actor,goal) {
   const t=smooth(.78,2.05,actor.waited??0);
   const {x,y,z}=actor,px=goal.plannedEye[0]-x,pz=goal.plannedEye[2]-z;
-  const azimuth=-.40;
+  const azimuth=.40;
   const target=Math.atan2(pz,px);
   const delta=Math.atan2(Math.sin(target-azimuth),Math.cos(target-azimuth));
   const angle=azimuth+delta*t;
@@ -8090,7 +8094,7 @@ function gateOpeningShot(actor,goal) {
   const focus=width<650?1.68:1.59;
   return {plannedEye:[x+Math.cos(angle)*radius,mix(y+2.18,goal.plannedEye[1],t)+Math.sin(Math.PI*t)*1.25,
       z+Math.sin(angle)*radius],
-    plannedAim:[mix(x-.48,goal.plannedAim[0],t),mix(y+(width<650?1.70:1.82),goal.plannedAim[1],t),mix(z+focus,goal.plannedAim[2],t)],
+    plannedAim:[mix(x-.48,goal.plannedAim[0],t),mix(y+(width<650?1.70:1.82),goal.plannedAim[1],t),mix(z-focus,goal.plannedAim[2],t)],
     focal:mix(width<650?.54:.91,goal.focal,t)};
 }
 function viewGoal(actor=s,settings=cameraSettings) {
@@ -8708,9 +8712,13 @@ function render(elapsed,blend=1,visualTime=0) {
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
   buildStartBench(gate);
   const startNearby=Math.abs(actor.x-benchX)<12&&actor.state!=='flight';
-  const showBackdrop=startNearby&&eye[0]>benchX-1.43;
+  const showBackdrop=startNearby&&actor.state!=='inrun'&&eye[0]>benchX-1.43;
   if(publicStart&&startNearby&&['ready','waiting','inrun'].includes(actor.state)) addGateQueue(actor,model,podium,!!rig,benchX);
-  const startParts=startNearby?[startBench,startDeck,showBackdrop?startBackdrop:emptyOverlay]:[];
+  // The tracking camera passes behind the seat at push-off. Keep the beam
+  // in front-facing shots and clear the sightline while following the jumper.
+  const showSeat=actor.state!=='inrun'||eye[0]>=benchX-.16;
+  const startParts=startNearby?[startBench,startDeck,showBackdrop?startBackdrop:emptyOverlay,
+    showSeat?startSeat:emptyOverlay]:[];
   const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of [...overlays,...startParts]) model.push(...faces);

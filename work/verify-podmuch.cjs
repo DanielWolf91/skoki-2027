@@ -1179,6 +1179,26 @@ assert(vm.runInContext("eventBoards.length===2&&eventScreenFaces.length>160&&Mat
 assert(vm.runInContext("!mesh.some(f=>f.color==='#afc0cc'&&f.list[0][2]>0&&f.list.some(p=>p[0]>baseExitX-exitHalfGap&&p[0]<baseExitX+exitHalfGap))",context));
 assert(vm.runInContext(`(() => {
   const previous=activeHill;
+  const leftOfTrack=(faces,margin=2.3)=>faces.length>0&&
+    faces.every(face=>face.list.every(point=>point[2]<-margin));
+  for(const tower of [false,true]) {
+    const hut=[];
+    startHouse(hut,tower);
+    if(!leftOfTrack(hut))throw Error('Budka startowa wchodzi na rozbieg');
+  }
+  for(const hill of [zakopane,...['innsbruck','willingen','vikersund','oslo']
+    .map(id=>starterHills.find(hill=>hill.id===id))]) {
+    prepareHill(hill);
+    for(const gate of [gateNumbers[0],defaultGate,gateNumbers.at(-1)]) {
+      buildStartBench(gate);
+      const parts=[],waiting=[];
+      addGateQueue({tick:0,waited:0},parts,waiting,true,startGateX(gate));
+      if(!leftOfTrack(startDeck,2.7)||!leftOfTrack(parts,2.7)||waiting.length!==3||
+        waiting.some(({rig})=>rig.origin[2]>=-2.7))throw Error('Kolejka poza lewym podestem');
+    }
+    const coach=tvCamera({x:initialX,y:ramp(initialX),z:0,tick:1.55},'Trener');
+    if(coach.plannedAim[2]>=-5||coach.plannedEye[2]<=coach.plannedAim[2])throw Error('Kadr trenerów poza lewą stroną');
+  }
   prepareHill(zakopane);
   if(!starterHills.every(hill=>architecture[hill.id])) throw Error('Brak profilu architektury');
   if(new Set(worldFaces.filter(f=>f.crew).map(f=>f.crew.role)).size!==3) throw Error('Niekompletna obsługa zawodów');
