@@ -17,9 +17,9 @@ const times={
   sunset:{sun:[1,.073,.28],horizon:[.90,.31,.18],zenith:[.060,.105,.30],low:[.22,.20,.30],
     cloud:[1,.48,.33],glare:[1,.31,.13],fog:0xc4a6ae,ambient:0xa6b7e0,ground:0x79758b,
     direct:0xffa76d,key:2.65,hemi:1.12,fill:.44,exposure:1.13,disc:4.1,night:0},
-  night:{sun:[1,.076,-.19],horizon:[.023,.051,.105],zenith:[.003,.010,.041],low:[.011,.021,.046],
-    cloud:[.026,.047,.090],glare:[.052,.087,.17],fog:0x273a58,ambient:0xb3c8eb,ground:0x526682,
-    direct:0xb4cbff,key:.48,hemi:.66,fill:.30,exposure:1.14,disc:1.38,night:1}
+  night:{sun:[1,.076,-.19],horizon:[.018,.042,.096],zenith:[.002,.008,.034],low:[.009,.018,.041],
+    cloud:[.022,.042,.085],glare:[.048,.082,.16],fog:0x1f314e,ambient:0xa8bfe6,ground:0x4b5f7a,
+    direct:0xb4cbff,key:.52,hemi:.62,fill:.28,exposure:1.14,disc:1.38,night:1}
 };
 const weather={
   clear:{cover:.16,fog:.00113,haze:0,key:1,diffuse:0},
@@ -593,19 +593,129 @@ function lipMist() {
   }};
 }
 
+function stadiumFlares() {
+  const maxFlares=6;
+  const smokePerFlare=10;
+  const total=maxFlares*(1+smokePerFlare);
+  const positions=new Float32Array(total*3);
+  const meta=new Float32Array(total*3);
+  let activeCount=0;
+  const geometry=new BufferGeometry();
+  const posAttr=new BufferAttribute(positions,3);
+  const metaAttr=new BufferAttribute(meta,3);
+  geometry.setAttribute('position',posAttr);
+  geometry.setAttribute('meta',metaAttr);
+  const uniforms={
+    clock:{value:0},
+    focal:{value:1},
+    intensity:{value:0},
+    wind:{value:new Vector3()}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      attribute vec3 meta;
+      uniform float clock,focal,intensity;
+      uniform vec3 wind;
+      varying float isCore;
+      varying float alpha;
+      varying float lifeT;
+      void main(){
+        isCore=step(meta.x,.5);
+        vec3 p=position;
+        float t=0.;
+        if(isCore>.5){
+          float flicker=.84+.16*sin(clock*13.7+meta.y*19.)*cos(clock*7.3+meta.y*11.);
+          alpha=intensity*flicker;
+          lifeT=0.;
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          float dist=max(2.,-mv.z);
+          gl_PointSize=clamp(5.2*focal/dist,10.,96.);
+          gl_Position=projectionMatrix*mv;
+        } else {
+          float cycle=2.8+meta.z*1.1;
+          t=fract((clock+meta.x*cycle)/cycle);
+          lifeT=t;
+          p+=vec3(sin(clock*1.4+meta.y*15.)*.45*t,t*5.4+meta.z*.6,cos(clock*1.1+meta.y*13.)*.35*t);
+          p+=wind*t*1.25;
+          alpha=intensity*smoothstep(0.,.18,t)*(1.-smoothstep(.35,1.,t))*.28;
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          float dist=max(2.,-mv.z);
+          gl_PointSize=clamp((2.2+t*6.8)*focal/dist,6.,120.);
+          gl_Position=projectionMatrix*mv;
+        }
+      }`,
+    fragmentShader:`
+      varying float isCore;
+      varying float alpha;
+      varying float lifeT;
+      void main(){
+        float d=length(gl_PointCoord-.5)*2.;
+        if(d>1.)discard;
+        if(isCore>.5){
+          float core=exp(-d*d*18.);
+          float halo=pow(1.-d,2.4)*.42;
+          vec3 col=mix(vec3(1.,.26,.04),vec3(1.,.94,.72),clamp(core*1.6,0.,1.));
+          gl_FragColor=vec4(col*(core+halo)*alpha,1.);
+        } else {
+          float soft=pow(1.-d,2.0);
+          vec3 col=mix(vec3(1.,.38,.12),vec3(.62,.30,.24),lifeT);
+          gl_FragColor=vec4(col*soft*alpha,1.);
+        }
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  function setFlares(points=[]) {
+    const list=points.slice(0,maxFlares);
+    activeCount=list.length;
+    let at=0;
+    for(let f=0;f<activeCount;f++) {
+      const [x,y,z]=list[f];
+      const seedF=seeded(731+f*7);
+      positions[at*3]=x;positions[at*3+1]=y+1.45;positions[at*3+2]=z;
+      meta[at*3]=0;meta[at*3+1]=seedF;meta[at*3+2]=0;
+      at++;
+      for(let k=0;k<smokePerFlare;k++) {
+        positions[at*3]=x;positions[at*3+1]=y+1.5;positions[at*3+2]=z;
+        meta[at*3]=(k+1)/smokePerFlare;
+        meta[at*3+1]=seeded(911+f*31+k*3);
+        meta[at*3+2]=seeded(1201+f*29+k*3);
+        at++;
+      }
+    }
+    posAttr.needsUpdate=true;
+    metaAttr.needsUpdate=true;
+    geometry.setDrawRange(0,at);
+  }
+  return {object,setFlares,update(view,actor,settings,time,ratio,darkness) {
+    const night=clamp(darkness??0,0,1);
+    const dusk=settings.time==='sunset'||settings.time==='dawn'?.35:0;
+    const strength=Math.max(night,dusk);
+    object.visible=activeCount>0&&strength>.05&&settings.quality>=0;
+    if(!object.visible)return;
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.intensity.value=strength;
+    uniforms.wind.value.set(-(actor.wind??0)*.45,0,(actor.windSide??0)*.45);
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
-  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist();
-  scene.add(snow.object,powder.object,breath.object,mist.object);
+  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist(),flares=stadiumFlares();
+  scene.add(snow.object,powder.object,breath.object,mist.object,flares.object);
   return {dispose(){
-    for(const {object} of [snow,powder,breath,mist]){
+    for(const {object} of [snow,powder,breath,mist,flares]){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
     }
-  },setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
+  },setLamps:snow.setLamps,setFlares:flares.setFlares,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
     snow.update(view,actor,settings,time,ratio,darkness);
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
     breath.update(view,actor,settings,time,ratio,darkness);
     mist.update(view,actor,settings,time,ratio,darkness);
+    flares.update(view,actor,settings,time,ratio,darkness);
   }};
 }

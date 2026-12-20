@@ -8157,9 +8157,9 @@ function glidePose(pitch,age,gust) {
   const breath=settle*(.38*Math.sin(age*2.25)+.15*Math.sin(age*3.17+.7));
   const torso=radians(14+breath+gust*.35)+lean*.57;
   const shoulder=segment(hip,.50,torso);
-  const head=segment(shoulder,.208,torso-radians(8+breath*.59),.006*settle*Math.sin(age*2.7));
-  const elbow=segment(shoulder,-.285,torso+radians(6),.248);
-  const hand=segment(elbow,-.257,torso+radians(5+gust*.35+breath*.8),.301+.005*settle*Math.sin(age*3.3));
+  const head=segment(shoulder,.208,torso-radians(7+breath*.55),.005*settle*Math.sin(age*2.7));
+  const elbow=segment(shoulder,-.290,torso+radians(4.5),.228);
+  const hand=segment(elbow,-.262,torso+radians(3.5+gust*.35+breath*.8),.268+.005*settle*Math.sin(age*3.3));
   return {hip,shoulder,head,knee,elbow,hand,spread:0,stride:0,roll:radians(.60*settle*Math.sin(age*2.65)+gust*.23)};
 }
 function adjustTorso(pose,angle) {

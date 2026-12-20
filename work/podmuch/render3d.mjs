@@ -1181,6 +1181,29 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     skyConditions.setLamps(nextLamps);
     detailChunks=world.filter(entry=>entry.detail);
     particles.setLamps(nextLamps);
+    const flarePoints=[];
+    const standMat=new Matrix4(),standPos=new Vector3();
+    const standList=crowd?.supporters?.stands??[];
+    const leftC=[],rightC=[];
+    for(const mesh of standList) {
+      const count=mesh.count??0;
+      const step=Math.max(1,Math.floor(count/60));
+      for(let i=0;i<count;i+=step) {
+        mesh.getMatrixAt(i,standMat);
+        standPos.setFromMatrixPosition(standMat);
+        if(standPos.x<38)continue;
+        (standPos.z<0?leftC:rightC).push([standPos.x,standPos.y,standPos.z]);
+      }
+    }
+    for(const side of [leftC,rightC]) {
+      side.sort((a,b)=>a[0]-b[0]);
+      if(!side.length)continue;
+      for(const frac of [.18,.52,.82]) {
+        const pick=side[Math.min(side.length-1,Math.floor(side.length*frac))];
+        if(pick)flarePoints.push(pick);
+      }
+    }
+    particles.setFlares?.(flarePoints);
   }
   setWorld(faces,lamps);
   const dynamic=writer(24576,true),boardKit=writer(8192,true);
