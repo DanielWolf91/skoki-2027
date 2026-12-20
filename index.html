@@ -54,7 +54,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 .flight-arc{position:absolute;left:0;top:0;z-index:1;pointer-events:none;opacity:0;transition:opacity 140ms ease-out}
 .flight-arc[data-side]{opacity:1}.flight-arc svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 4px #071722a8)}
 .flight-arc[data-phase="inrun"]{left:50%;top:auto;bottom:max(64px,calc(56px + env(safe-area-inset-bottom)));transform:translateX(-50%)}
-.game[data-touch-controls] .flight-arc[data-phase="inrun"]{bottom:calc(var(--controls-bottom) + 60px)}
+.game[data-touch-controls] .flight-arc[data-phase="inrun"]{bottom:calc(var(--controls-bottom) + var(--touch-lift) + 60px)}
 @media(max-width:680px){.keys{flex-wrap:wrap}}
 .flight-arc path{fill:none;stroke-width:7;stroke-linecap:round}
 .flight-arc-base{stroke:#172e3de8}.flight-arc-zone{stroke:#71edbb}
@@ -128,11 +128,11 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 .controls-guide-group .settings-row{margin:10px 0 0}
 .controls-guide-grid+.setting-note{margin-top:8px}
 .game[data-photo-frozen]>:not(.bottom),.game[data-photo-frozen]>:not(.bottom) *{pointer-events:none!important}
-.game[data-touch-controls]{--controls-bottom:max(calc(44px + env(safe-area-inset-bottom)),var(--game-footer-height,0px));min-height:0}
+.game[data-touch-controls]{--controls-bottom:max(calc(44px + env(safe-area-inset-bottom)),var(--game-footer-height,0px));--touch-lift:0px;min-height:0}
 .game[data-touch-controls] .bottom{justify-content:flex-end;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
 .game[data-touch-controls] :is(.keys,.card kbd,.tv-result-actions kbd){display:none}
 @media(pointer:coarse) and (hover:none){
-  .game[data-touch-controls]{--controls-bottom:max(calc(26px + env(safe-area-inset-bottom)),var(--game-footer-height,0px))}
+  .game[data-touch-controls]{--controls-bottom:max(calc(26px + env(safe-area-inset-bottom)),var(--game-footer-height,0px));--touch-lift:18px}
   .game[data-touch-controls] #game-footer{display:flex;justify-content:flex-end;gap:0;
     padding:4px max(12px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom));font-size:.72rem}
   .game[data-touch-controls] :is(#footer-controls,#footer-controls-panel){display:none}
@@ -141,7 +141,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   max-height:calc(100dvh - var(--controls-bottom) - 65px)}
 .game[data-touch-controls] .replay-panel{bottom:max(103px,var(--controls-bottom))}
 .game[data-touch-controls] :is(#replay-panel[data-record],#podium-panel){bottom:var(--controls-bottom)}
-.game[data-touch-controls] .touch{position:absolute;z-index:1;inset:auto max(10px,env(safe-area-inset-right)) var(--controls-bottom) max(10px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:end;gap:8px;pointer-events:none}
+.game[data-touch-controls] .touch{position:absolute;z-index:1;inset:auto max(10px,env(safe-area-inset-right)) calc(var(--controls-bottom) + var(--touch-lift)) max(10px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:end;gap:8px;pointer-events:none}
 .game[data-touch-controls] .touch-group{display:flex;align-items:end;gap:5px;pointer-events:auto}
 .game[data-touch-controls] .touch button{min-width:0;min-height:49px;padding:6px 9px;background:#112a35ef;border:1px solid #d5eef04f;border-radius:11px;font-size:.76rem;touch-action:none;user-select:none;-webkit-user-select:none}
 .game[data-touch-controls] .touch button.primary{background:#ff806b;color:#16262d;min-width:83px}
@@ -149,22 +149,22 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 .game[data-touch-controls] .touch button[data-held],.game[data-touch-controls] .touch button:active:not(:disabled){background:#306371;color:white}
 .game[data-touch-controls] .touch button.primary:active:not(:disabled){background:#ffae9f;color:#16262d}
 .game[data-touch-controls] .touch:not([data-phase="flight"]) .primary{min-width:120px}
-.game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 58px)}
+.game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + var(--touch-lift) + 58px)}
 .game[data-touch-controls][data-broadcast="start"] #hud[data-phase="waiting"]{display:none}
-.game[data-touch-controls] .broadcast-start{bottom:calc(var(--controls-bottom) + 58px)}
+.game[data-touch-controls] .broadcast-start{bottom:calc(var(--controls-bottom) + var(--touch-lift) + 58px)}
 body:has(.game[data-touch-controls]) .mobile-guide{display:block}
 body:has(.game[data-touch-controls]) .desktop-guide{display:none}
 body:has(.game[data-touch-controls]) dialog{max-height:calc(100dvh - 24px);overflow:auto}
 @media (max-height:500px) and (orientation:landscape) {
-  .game[data-touch-controls]{--controls-bottom:max(calc(30px + env(safe-area-inset-bottom)),var(--game-footer-height,0px))}
+  .game[data-touch-controls]{--controls-bottom:max(calc(30px + env(safe-area-inset-bottom)),var(--game-footer-height,0px));--touch-lift:10px}
   .game[data-touch-controls] .bottom{min-height:26px;padding:4px max(12px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom));font-size:.72rem}
   .game[data-touch-controls] .top{gap:7px;padding:7px max(11px,env(safe-area-inset-right)) 7px max(11px,env(safe-area-inset-left))}
   .game[data-touch-controls] .top-actions button{padding:6px 9px}
   .game[data-touch-controls] .touch button{min-height:44px}
-  .game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + 5px);width:min(205px,31vw);padding:4px 7px}
+  .game[data-touch-controls] #hud[data-phase="flight"]{bottom:calc(var(--controls-bottom) + var(--touch-lift) + 5px);width:min(205px,31vw);padding:4px 7px}
   .game[data-touch-controls] #hud[data-phase="flight"] .phase{font-size:.73rem}
-  .game[data-touch-controls] .flight-arc[data-phase="inrun"]{bottom:calc(var(--controls-bottom) + 51px)}
-  .game[data-touch-controls] .broadcast-start{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(var(--controls-bottom) + 51px)}
+  .game[data-touch-controls] .flight-arc[data-phase="inrun"]{bottom:calc(var(--controls-bottom) + var(--touch-lift) + 51px)}
+  .game[data-touch-controls] .broadcast-start{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(var(--controls-bottom) + var(--touch-lift) + 51px)}
   .game[data-touch-controls] .broadcast-result{bottom:var(--controls-bottom);max-height:calc(100% - var(--controls-bottom) - 12px)}
 }
 .menu-hill-summary #menu-hill{min-height:44px;margin-left:auto;padding:5px 10px;font-size:.78rem}
