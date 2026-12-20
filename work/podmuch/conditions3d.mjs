@@ -463,11 +463,143 @@ function spray(terrain) {
   }};
 }
 
+function breathVapor() {
+  const count=28,seeds=new Float32Array(count*3);
+  const rand=seeded(4109);
+  for(let i=0;i<count;i++) {
+    seeds[i*3]=rand();
+    seeds[i*3+1]=rand();
+    seeds[i*3+2]=rand();
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
+  geometry.setAttribute('seed',new BufferAttribute(seeds,3));
+  const uniforms={
+    origin:{value:new Vector3()},
+    wind:{value:new Vector3()},
+    clock:{value:0},
+    focal:{value:1},
+    opacity:{value:0},
+    tint:{value:new Color(0xf0f6ff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec3 seed;
+      uniform vec3 origin,wind;
+      uniform float clock,focal,opacity;
+      varying float alpha;
+      void main(){
+        float cycle=2.45;
+        float t=fract((clock+seed.x*cycle)/cycle);
+        float puff=smoothstep(0.,.14,t)*(1.-smoothstep(.38,1.,t));
+        vec3 p=origin+vec3(.12+t*.28+seed.y*.06,.02+t*.26+seed.z*.05,(seed.z-.5)*.08);
+        p+=wind*t*.18;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float dist=max(1.,-mv.z);
+        gl_PointSize=clamp((.09+.28*t)*focal/dist,1.5,54.);
+        alpha=puff*opacity*(1.-t*.35);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        float d=length(gl_PointCoord-.5)*2.;
+        if(d>1.)discard;
+        float soft=pow(1.-d,2.1);
+        gl_FragColor=vec4(tint,soft*alpha);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(view,actor,settings,time,ratio,darkness) {
+    const waiting=(actor.state==='waiting'||actor.state==='ready')&&!actor.ceremony&&!actor.stageDeck&&!actor.hidden;
+    const cold=(darkness?.75:.32)+.35*clamp(settings.snowfall??0,0,1);
+    object.visible=waiting&&cold>.15&&settings.quality>=0;
+    if(!object.visible)return;
+    const budget=settings.quality===2?count:settings.quality===1?20:10;
+    geometry.setDrawRange(0,budget);
+    uniforms.origin.value.set(actor.x+.16,actor.y+1.46,actor.z||0);
+    uniforms.wind.value.set(-(actor.wind??0)*.35,0,(actor.windSide??0)*.35);
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=clamp(.22*cold,0,.32);
+    uniforms.tint.value.set(darkness?0xc8dcf7:0xf2f7ff);
+  }};
+}
+
+function lipMist() {
+  const count=44,seeds=new Float32Array(count*3);
+  const rand=seeded(8821);
+  for(let i=0;i<count;i++) {
+    seeds[i*3]=rand();
+    seeds[i*3+1]=rand();
+    seeds[i*3+2]=rand();
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
+  geometry.setAttribute('seed',new BufferAttribute(seeds,3));
+  const uniforms={
+    wind:{value:new Vector3()},
+    clock:{value:0},
+    focal:{value:1},
+    opacity:{value:0},
+    tint:{value:new Color(0xf4f9ff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec3 seed;
+      uniform vec3 wind;
+      uniform float clock,focal,opacity;
+      varying float alpha;
+      void main(){
+        float life=1.4+seed.x*1.1;
+        float t=fract((clock+seed.y*life)/life);
+        vec3 base=vec3(-1.35+seed.x*1.45,.08+seed.y*.22,(seed.z-.5)*4.6);
+        vec3 p=base+wind*t*1.15+vec3(t*.85,t*.36-t*t*.42,sin(clock*1.7+seed.x*9.)*.18*t);
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float dist=max(1.5,-mv.z);
+        gl_PointSize=clamp((.35+t*.85)*focal/dist,1.5,72.);
+        alpha=smoothstep(0.,.18,t)*(1.-smoothstep(.45,1.,t))*opacity;
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        float d=length(gl_PointCoord-.5)*2.;
+        if(d>1.)discard;
+        float soft=pow(1.-d,2.2);
+        gl_FragColor=vec4(tint,soft*alpha);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(view,actor,settings,time,ratio,darkness) {
+    const breeze=Math.hypot(actor.wind??0,actor.windSide??0);
+    const snowfall=clamp(settings.snowfall??0,0,1);
+    const strength=clamp((breeze-.55)/4.2+snowfall*.55,0,1);
+    object.visible=strength>.05&&!actor.hidden;
+    if(!object.visible)return;
+    const budget=settings.quality===2?count:settings.quality===1?28:14;
+    geometry.setDrawRange(0,budget);
+    uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=.16*strength;
+    uniforms.tint.value.set(darkness?0xb8cff0:0xf4f9ff);
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
-  const snow=flurries(lamps),powder=spray(terrain);
-  scene.add(snow.object,powder.object);
+  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist();
+  scene.add(snow.object,powder.object,breath.object,mist.object);
   return {dispose(){
-    for(const {object} of [snow,powder]){
+    for(const {object} of [snow,powder,breath,mist]){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
@@ -475,5 +607,7 @@ export function makeParticles(scene,terrain,lamps) {
   },setLamps:snow.setLamps,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
     snow.update(view,actor,settings,time,ratio,darkness);
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
+    breath.update(view,actor,settings,time,ratio,darkness);
+    mist.update(view,actor,settings,time,ratio,darkness);
   }};
 }

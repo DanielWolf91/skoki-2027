@@ -33,7 +33,7 @@ function boneBasis(start,end,right,axis,across,out,turn=0) {
 
 const restCoordinates=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens,podmuchGloves;
-  uniform vec2 podmuchBib,podmuchFlow,podmuchTraits;
+  uniform vec2 podmuchBib,podmuchFlow,podmuchTraits,podmuchDust;
   uniform float podmuchTeamLivery,podmuchBootTint,podmuchV27;
   uniform sampler2D podmuchPrint;
   float bibInk(vec2 uv,vec2 cell,vec2 size) {
@@ -168,9 +168,12 @@ const finishCode={
       sin(clothPhase+podmuchFlow.x*19.)*sin(p.y*13.+p.z*7.-podmuchFlow.x*6.);
     diffuseColor.rgb*=1.+.037*flap;
     diffuseColor.rgb*=1.0+(kneeFold*knee*.105+hipFold*hip*.086);
+    float snowPatch=clamp(sin(p.x*27.+p.y*19.)*cos(p.z*23.-p.y*13.)*.5+.5,0.,1.);
+    float suitSnow=podmuchDust.x*smoothstep(.26,.74,snowPatch)*(.38+.62*smoothstep(.5,.95,p.y));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.95,.99),suitSnow*.68);
     podmuchRelief=(thread*.00018+stitched*.00031+seamEdge*.00042+zipper*.00072+
       kneeFold*knee*.00125+hipFold*hip*.0011+flap*.00083);
-    podmuchRoughness=.81+thread*.08-.055*(hip+knee)-.09*lamination;`,
+    podmuchRoughness=mix(.81+thread*.08-.055*(hip+knee)-.09*lamination,.94,suitSnow*.55);`,
   glove:`
     vec3 p=podmuchRest;
     diffuseColor.rgb=podmuchGloves*(.8+min(1.,diffuseColor.g*12.)*.4);
@@ -192,15 +195,21 @@ const finishCode={
     float rail=abs(p.z)-.047-.018*cos(23.*p.x);
     float vent=seam(rail,.006)*smoothstep(1.733,1.754,p.y)*(1.-smoothstep(.052,.073,abs(p.x)));
     float rim=seam(abs(rail)-.007,.0018)*smoothstep(1.74,1.755,p.y);
+    float helmPatch=clamp(sin(p.x*39.+p.z*29.)*.5+.5,0.,1.);
+    float helmSnow=podmuchDust.x*smoothstep(.22,.78,helmPatch)*smoothstep(1.64,1.74,p.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.007,.012,.018),vent*.84)+rim*.13;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,.99),helmSnow*.62);
     podmuchRelief=.00072*rim-.0028*vent;
-    podmuchRoughness=.425+.08*panel-.16*stripe+.036*fibre;`,
+    podmuchRoughness=mix(.425+.08*panel-.16*stripe+.036*fibre,.93,helmSnow*.65);`,
   lens:`
     vec3 p=podmuchRest;
     float top=smoothstep(1.645,1.708,p.y);
     float mirror=.55+.23*top;
-    diffuseColor.rgb=podmuchLens*mirror;
-    podmuchRoughness=.083;`,
+    float rimDist=max(smoothstep(.052,.088,abs(p.z)),1.-smoothstep(1.646,1.678,p.y));
+    float frostGrain=clamp(sin(p.z*210.+p.y*160.)*.5+.5,0.,1.);
+    float frost=podmuchDust.y*rimDist*(.45+.55*frostGrain);
+    diffuseColor.rgb=mix(podmuchLens*mirror,vec3(.88,.94,.99),frost*.58);
+    podmuchRoughness=mix(.083,.48,frost);`,
   skin:`
     vec3 p=podmuchRest;
     float side=abs(p.z);
@@ -291,6 +300,7 @@ function finishMaterial(material,outfit) {
     shader.uniforms.podmuchFlex={value:outfit.flex};
     shader.uniforms.podmuchTraits={value:outfit.traits};
     shader.uniforms.podmuchFlow={value:outfit.flow};
+    shader.uniforms.podmuchDust={value:outfit.dust};
     shader.uniforms.podmuchBib={value:outfit.bib};
     shader.uniforms.podmuchTeamLivery=outfit.team;
     shader.vertexShader='varying vec3 podmuchRest;\n'+shader.vertexShader.replace(
@@ -422,7 +432,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const variants=[];
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),gloves:new Color('#192333'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
-    traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
+    traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),dust:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
   const face=model.getObjectByName("FaceScan");
   const shell=model.getObjectByName('helmet')?.parent;
   const visor=model.getObjectByName('goggles')?.parent;
@@ -482,7 +492,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     b.fromArray(end).sub(right.fromArray(joint)).normalize();
     return clamp((1-a.dot(b))*.85,0,1);
   }
-  function update(rig,style) {
+  function update(rig,style,actor=null,selection=null) {
     const {origin,roll,angle,joints,yaw=0}=rig;
     const variant=style?.model==='v27'?'v27':'classic';
     if(worn.model!==variant) {
@@ -511,6 +521,13 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     outfit.bootTint.value=Number(worn.boots!=='#353e48');
     outfit.team.value=style?.livery==='team27'?1:0;
     outfit.flow.set(rig.fabricPhase??0,rig.fabricLoad??0);
+    const snowfall=clamp(selection?.snowfall??0,0,1);
+    const fell=actor?.landing==='Upadek'&&(actor.state==='outrun'||actor.state==='result')&&actor.outStart!==undefined;
+    const fallAge=fell?Math.max(0,(actor.tick??0)-actor.outStart):0;
+    const fallDust=fell?clamp(fallAge/.45,0,1)*.85:0;
+    const weatherDust=actor&&!actor.ceremony&&!actor.outfitPreview?snowfall*.22:0;
+    const coldFrost=actor&&!actor.ceremony?(selection?.time==='night'?.58:selection?.time==='dawn'||selection?.time==='sunset'?.38:.20)+snowfall*.38:0;
+    outfit.dust.set(Math.max(fallDust,weatherDust),clamp(coldFrost,0,.85));
     outfit.bib.set(style?.bibNumber??(outfit.team.value||variant==='v27'?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;
     outfit.flex.set(bend(hipL,kneeL,joints.shinL[1]),bend(hipR,kneeR,joints.shinR[1]),
@@ -1340,7 +1357,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     }
     key.position.copy(key.target.position).addScaledVector(skyConditions.sun,124);
     athlete.model.visible=!actor.hidden;
-    if(rig?.joints) athlete.update(rig,hill.athlete);
+    if(rig?.joints) athlete.update(rig,hill.athlete,actor,selection);
     const podium=hill.podium||[];
     for(let i=0;i<podium.length;i++) {
       if(!podiumAthletes[i]) {
