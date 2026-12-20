@@ -6,6 +6,7 @@
 - Przy modelach ludzi i sportowców 3D, rigach, animacji postaci, LOD i renderowaniu tłumu używaj skilla `human-sports-character-3d` z `.agents/skills/human-sports-character-3d/SKILL.md`.
 - W zadaniach dotyczących techniki skoku, fizyki, skoczni, punktacji lub zasad zawodów używaj skilla `skoki-narciarskie` z `.agents/skills/skoki-narciarskie/SKILL.md`.
 - Przy projektowaniu lub wdrażaniu kariery skoczka, jej UX, progresji zawodnika, trenerów, sprzętu i sezonów używaj skilla `kariera-skoczka` z `.agents/skills/kariera-skoczka/SKILL.md`.
+- Przy iteracyjnym rozwijaniu, analizie, optymalizacji i testowaniu gry 3D w Three.js oraz planowaniu kolejnych zadań z backlogu używaj skilla `iteracja-skoki` z `.agents/skills/iteracja-skoki/SKILL.md` (backlog: `.agents/skills/iteracja-skoki/TODO.md`).
 - Ukończone zmiany w SKOKACH 2027 zapisuj w commicie i wysyłaj bezpośrednio na `main`. Gałąź podglądową lub PR twórz na wyraźną prośbę użytkownika. Jeśli użytkownik chce najpierw obejrzeć wizualizację albo zatwierdzić konkretną zmianę, odczekaj z publikacją do akceptacji.
 - Jeżeli zmiana ma trafić do gry na GitHub Pages, zbuduj grę, uruchom testy i dołącz zaktualizowany `index.html` w głównym katalogu. Instrukcja budowania jest w `README.md`. Sprawdź wynik publikacji.
 - W podsumowaniu podaj link do commita lub pull requesta. Jeżeli wysłanie zmian się nie powiedzie, podaj przyczynę i informację, gdzie zapisano zmiany.
