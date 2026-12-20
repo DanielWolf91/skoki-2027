@@ -10877,6 +10877,15 @@ function useHillAsync(hill) {
     if(!current())return;
     let ok=false;
     try {
+      // Let the geometry worker prepare an uncached venue off the main thread (max ~4 s), then reuse it.
+      const key=hillGeometryKey(hill);
+      if(!preparedHills.has(key)) {
+        preloadVenue(hill);
+        const until=performance.now()+4000;
+        while(current()&&nextVenue?.key===key&&!nextVenue.ready&&performance.now()<until)
+          await new Promise(resolve=>window.setTimeout(resolve,40));
+        if(!current())return;
+      }
       prepareHill(hill);
       ok=await gpu.setWorldAsync(worldFaces,worldLamps,current);
     } catch {
