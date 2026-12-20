@@ -5183,18 +5183,18 @@ version 0.8.3
     float rad=dot(p,p);
     vec2 q=vec2(dot(p,grainAxis),dot(p,vec2(-grainAxis.y,grainAxis.x)));
     ${i?`
-    // Faceted flakes stretch smoothly into motion streaks aligned with relative airflow.
+    // Fine flakes stretch into thin, subtle motion streaks aligned with relative airflow.
     float tStretch=clamp((stretch-1.0)/3.0,0.0,1.0);
-    q.x*=mix(1.0,0.52,tStretch);
-    q.y*=mix(1.24,3.4,tStretch);
+    q.x*=mix(1.0,0.72,tStretch);
+    q.y*=mix(1.24,4.4,tStretch);
     float edge=max(abs(q.x),dot(abs(q),vec2(.5,.866)));
-    float coverage=1.0-smoothstep(.48,.92,edge);`:`
+    float coverage=1.0-smoothstep(.42,.88,edge);`:`
     // A compact grain with an irregular fringe of powder.
     float clump=length(q*vec2(.92,1.18))+.11*sin(q.x*7.0+q.y*3.0)*sin(q.y*5.0);
     float coverage=.68*(1.0-smoothstep(.27,.93,clump))+.32*(1.0-smoothstep(.13,.5,clump));`}
     float a=mix(1.0-smoothstep(.03,1.0,rad),coverage,resolved)*visibleAmount;
     if(a<.018) discard;
-    gl_FragColor=vec4(${i?"mix(tint,vec3(1.30,1.27,1.23),illuminated*.86)":"tint"},a);
+    gl_FragColor=vec4(${i?"mix(tint,vec3(1.16,1.15,1.13),illuminated*.65)":"tint"},a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`}function ay(i){let t=new Float32Array(7200);for(let d=0;d<t.length;d++)t[d]=In(d);let n=new rt;n.setAttribute("position",new ht(t,3));let s=i.map(()=>new D),r=i.map(()=>new D),o={clock:{value:new st},origin:{value:new D},relFlow:{value:new D},tint:{value:new xe(15398655)},lights:{value:s},directions:{value:r},dark:{value:0}};function a(d){d.forEach(({source:p,target:g},A)=>{s[A].fromArray(p),r[A].fromArray(g).sub(s[A]).normalize()})}a(i);let l=new vt({uniforms:o,transparent:!0,depthWrite:!1,vertexShader:`
@@ -5215,8 +5215,13 @@ version 0.8.3
         vec4 mv=viewMatrix*vec4(origin+p,1.0);
         float depth=-mv.z;
         float edge=max(max(abs(p.x)/28.0,abs(p.y)/13.5),abs(p.z)/23.0);
-        visibleAmount=(1.0-smoothstep(.76,1.0,edge))*smoothstep(.65,2.2,depth)
-          *(1.0-smoothstep(14.0,28.0,depth))*(.35+position.y*.56);
+        // Keep snowflakes out of the near lens so they never block the jumper or tracks.
+        visibleAmount=(1.0-smoothstep(.76,1.0,edge))*smoothstep(2.4,6.0,depth)
+          *(1.0-smoothstep(18.0,32.0,depth))*(.22+position.y*.38);
+        vec4 clip=projectionMatrix*mv;
+        vec2 ndc=clip.xy/max(clip.w,.001);
+        float centerClear=.55+.45*smoothstep(.15,.65,length(ndc));
+        visibleAmount*=mix(centerClear,1.0,smoothstep(7.5,14.0,depth));
         illuminated=0.0;
         if(dark>.5) {
           for(int i=0;i<${i.length};i++){
@@ -5225,7 +5230,7 @@ version 0.8.3
             float cone=smoothstep(.82,.96,dot(fromLight/len,directions[i]));
             illuminated=max(illuminated,cone*(1.0-smoothstep(24.0,86.0,len)));
           }
-          visibleAmount*=.33+illuminated*1.94;
+          visibleAmount*=.24+illuminated*1.15;
         }
         // Project relative flake velocity (snow velocity minus camera velocity) into screen space.
         vec3 flakeVel=relFlow+vec3(0.0,-s,0.0);
@@ -5236,9 +5241,9 @@ version 0.8.3
         // Point-sprite Y points downward in gl_PointCoord, so flip Y to match screen motion.
         grainAxis=vec2(dir.x,-dir.y);
         stretch=1.0+clamp((speed2D-1.5)/9.0,0.0,3.2);
-        gl_PointSize=clamp((.026+position.z*.048)*clock.z/max(depth,.5)*mix(1.0,2.2,clamp((stretch-1.0)/3.0,0.0,1.0)),1.4,24.0);
+        gl_PointSize=clamp((.015+position.z*.025)*clock.z/max(depth,.5)*mix(1.0,1.45,clamp((stretch-1.0)/3.0,0.0,1.0)),1.2,9.5);
         resolved=smoothstep(2.0,5.2,gl_PointSize);
-        gl_Position=projectionMatrix*mv;
+        gl_Position=clip;
       }`,fragmentShader:Vp(!0)}),c=new Tn(n,l);c.frustumCulled=!1,c.visible=!1;let h=null,u=null,f=new D;return o.clock.value.set(0,0,0,0),{object:c,setLamps:a,update(d,p,g,A,m,v){if(c.visible=g.weather==="snow",!c.visible)return;let y=g.quality===2?2400:g.quality===1?1280:485,_=h===null||g.still?0:ti(A-h,-.12,.12);if(h=A,u&&_>.001){let I=d.eye[0]-u[0],b=d.eye[1]-u[1],B=d.eye[2]-u[2];if(Math.hypot(I,b,B)<8){let N=ti(I/_,-45,45),P=ti(b/_,-35,35),R=ti(B/_,-35,35);f.lerp(new D(N,P,R),Math.min(1,_*9))}else f.set(0,0,0)}else u||(u=[...d.eye]);u[0]=d.eye[0],u[1]=d.eye[1],u[2]=d.eye[2];let M=o.clock.value;M.x+=_,M.y+=(p.wind??0)*_,M.z=d.focal*m,M.w+=(p.windSide??0)*_;let S=-(p.wind??0)-f.x,x=-f.y,E=(p.windSide??0)-f.z;o.relFlow.value.set(S,x,E),n.setDrawRange(0,Math.round(y*(g.renderScale??1)*(g.snowfall??1))),o.origin.value.fromArray(d.eye),o.tint.value.set(v?13033463:15923199),o.dark.value=v}}}function ly(i){let t=new Float32Array(1152),n=new Float32Array(384*3);for(let h=0;h<384;h++)for(let u=0;u<3;u++)t[h*3+u]=In(h*7+u),n[h*3+u]=In(h*7+u+3);let s=new rt;s.setAttribute("position",new ht(t,3)),s.setAttribute("shape",new ht(n,3));let r=[new st,new st],o=new Float32Array(25),a={focal:{value:800},tint:{value:new xe(15463423)},blade:{value:r},eventTime:{value:0},mode:{value:0},strength:{value:0},speed:{value:0},lateral:{value:0},fan:{value:0},softSnow:{value:0},freshSnow:{value:0},telemark:{value:!1},wind:{value:new D},floorStart:{value:0},floorStep:{value:1},heights:{value:o}},l=new vt({uniforms:a,transparent:!0,depthWrite:!1,vertexShader:`
       attribute vec3 shape;
       uniform float focal,eventTime,strength,speed,lateral,fan,floorStart,floorStep,softSnow,freshSnow;

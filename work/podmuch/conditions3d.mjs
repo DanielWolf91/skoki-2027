@@ -218,18 +218,18 @@ function snowFragment(airborne) {return `
     float rad=dot(p,p);
     vec2 q=vec2(dot(p,grainAxis),dot(p,vec2(-grainAxis.y,grainAxis.x)));
     ${airborne?`
-    // Faceted flakes stretch smoothly into motion streaks aligned with relative airflow.
+    // Fine flakes stretch into thin, subtle motion streaks aligned with relative airflow.
     float tStretch=clamp((stretch-1.0)/3.0,0.0,1.0);
-    q.x*=mix(1.0,0.52,tStretch);
-    q.y*=mix(1.24,3.4,tStretch);
+    q.x*=mix(1.0,0.72,tStretch);
+    q.y*=mix(1.24,4.4,tStretch);
     float edge=max(abs(q.x),dot(abs(q),vec2(.5,.866)));
-    float coverage=1.0-smoothstep(.48,.92,edge);`:`
+    float coverage=1.0-smoothstep(.42,.88,edge);`:`
     // A compact grain with an irregular fringe of powder.
     float clump=length(q*vec2(.92,1.18))+.11*sin(q.x*7.0+q.y*3.0)*sin(q.y*5.0);
     float coverage=.68*(1.0-smoothstep(.27,.93,clump))+.32*(1.0-smoothstep(.13,.5,clump));`}
     float a=mix(1.0-smoothstep(.03,1.0,rad),coverage,resolved)*visibleAmount;
     if(a<.018) discard;
-    gl_FragColor=vec4(${airborne?'mix(tint,vec3(1.30,1.27,1.23),illuminated*.86)':'tint'},a);
+    gl_FragColor=vec4(${airborne?'mix(tint,vec3(1.16,1.15,1.13),illuminated*.65)':'tint'},a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;}
@@ -268,8 +268,13 @@ function flurries(lamps) {
         vec4 mv=viewMatrix*vec4(origin+p,1.0);
         float depth=-mv.z;
         float edge=max(max(abs(p.x)/28.0,abs(p.y)/13.5),abs(p.z)/23.0);
-        visibleAmount=(1.0-smoothstep(.76,1.0,edge))*smoothstep(.65,2.2,depth)
-          *(1.0-smoothstep(14.0,28.0,depth))*(.35+position.y*.56);
+        // Keep snowflakes out of the near lens so they never block the jumper or tracks.
+        visibleAmount=(1.0-smoothstep(.76,1.0,edge))*smoothstep(2.4,6.0,depth)
+          *(1.0-smoothstep(18.0,32.0,depth))*(.22+position.y*.38);
+        vec4 clip=projectionMatrix*mv;
+        vec2 ndc=clip.xy/max(clip.w,.001);
+        float centerClear=.55+.45*smoothstep(.15,.65,length(ndc));
+        visibleAmount*=mix(centerClear,1.0,smoothstep(7.5,14.0,depth));
         illuminated=0.0;
         if(dark>.5) {
           for(int i=0;i<${lamps.length};i++){
@@ -278,7 +283,7 @@ function flurries(lamps) {
             float cone=smoothstep(.82,.96,dot(fromLight/len,directions[i]));
             illuminated=max(illuminated,cone*(1.0-smoothstep(24.0,86.0,len)));
           }
-          visibleAmount*=.33+illuminated*1.94;
+          visibleAmount*=.24+illuminated*1.15;
         }
         // Project relative flake velocity (snow velocity minus camera velocity) into screen space.
         vec3 flakeVel=relFlow+vec3(0.0,-s,0.0);
@@ -289,9 +294,9 @@ function flurries(lamps) {
         // Point-sprite Y points downward in gl_PointCoord, so flip Y to match screen motion.
         grainAxis=vec2(dir.x,-dir.y);
         stretch=1.0+clamp((speed2D-1.5)/9.0,0.0,3.2);
-        gl_PointSize=clamp((.026+position.z*.048)*clock.z/max(depth,.5)*mix(1.0,2.2,clamp((stretch-1.0)/3.0,0.0,1.0)),1.4,24.0);
+        gl_PointSize=clamp((.015+position.z*.025)*clock.z/max(depth,.5)*mix(1.0,1.45,clamp((stretch-1.0)/3.0,0.0,1.0)),1.2,9.5);
         resolved=smoothstep(2.0,5.2,gl_PointSize);
-        gl_Position=projectionMatrix*mv;
+        gl_Position=clip;
       }`,
     fragmentShader:snowFragment(true)
   });
