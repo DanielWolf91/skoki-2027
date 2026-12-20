@@ -10861,6 +10861,37 @@ function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
   if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
+let hillSwitchToken=0,hillSwitchFrozen=null;
+// Menu hill switch: the old frame stays on screen and the page stays responsive while the
+// new venue is built in small slices; the swap becomes visible at once when it is ready.
+function useHillAsync(hill) {
+  const token=++hillSwitchToken;
+  if(!gpu?.setWorldAsync||!window.requestAnimationFrame||onlineLive||replay||ceremony) {useHill(hill);return;}
+  const serial=announceHill(hill);
+  pendingHill=null;
+  const prevFrozen=hillSwitchFrozen??frameFrozen;
+  hillSwitchFrozen=prevFrozen;
+  frameFrozen=true;
+  const current=()=>token===hillSwitchToken;
+  requestAnimationFrame(()=>window.setTimeout(async()=>{
+    if(!current())return;
+    let ok=false;
+    try {
+      prepareHill(hill);
+      ok=await gpu.setWorldAsync(worldFaces,worldLamps,current);
+    } catch {
+      if(current()) {try{dropRenderer();legacyRenderer();}catch{}ok=true;}
+    }
+    if(!ok)return;
+    hillSwitchFrozen=null;
+    frameFrozen=prevFrozen;
+    last=0;accumulator=0;cameraReset=true;
+    finishHillBanner(serial);
+    remember('podmuch-active-hill',hill.id);
+    init();
+    if(!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
+  },20));
+}
 function hillPanel() {
   showPanel('Wybierz skocznię',`<div class="settings-row"><label for="hill-category">Typ skoczni</label>
     <select id="hill-category"><option value="all">Wszystkie</option><option value="normal">Normalne i mniejsze</option>
@@ -10881,14 +10912,13 @@ function hillPanel() {
       option.addEventListener('click',()=>{
         $('panel').close();
         if(hill.id===activeHill.id||!window.requestAnimationFrame) {useHill(hill);return;}
-        announceHill(hill);
-        pendingHill=hill;
-        if(hillSwapTimer)window.clearTimeout(hillSwapTimer);
-        // Yield briefly so the dialog closes and the venue card paints before swapping the 3D world.
-        requestAnimationFrame(()=>{
-          hillSwapTimer=window.setTimeout(()=>{hillSwapTimer=null;applyPendingHill();},28);
-        });
+        useHillAsync(hill);
       });
+      // Pre-warm the venue geometry while the pointer hovers, so the pick feels instant.
+      const warm=()=>{if(hill.id!==activeHill.id)preloadVenue(hill);};
+      option.addEventListener('pointerenter',warm);
+      option.addEventListener('focus',warm);
+      option.addEventListener('touchstart',warm,{passive:true});
       list.append(option);
     }
     if(!matching.length) list.textContent='Brak skoczni w tej kategorii.';

@@ -1140,7 +1140,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     side:DoubleSide,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:1.55}));
   const lighting=venueLighting(materials,shadows.scene);
   const visor=new Vector3(),visorOffset=new Vector3(.128,-.007,0);
-  function setWorld(nextFaces,nextLamps) {
+  function* worldSteps(nextFaces,nextLamps) {
     lighting.setWorld(nextFaces,nextLamps);
     budget.reset();
     renderer.shadowMap.needsUpdate=true;
@@ -1150,7 +1150,9 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     for(const mesh of staticCasters){mesh.removeFromParent();mesh.geometry.dispose();}
     const shadowSectors=new Map();
     crowd?.dispose();
+    yield;
     for(const {type,nearby,detail,sector,list,count,panels} of worldGroups(nextFaces)) {
+      yield;
       let chunk;
       if(panels) chunk=lampPanels(panels,materials[type]);
       else {
@@ -1172,10 +1174,14 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       source.computeBoundingBox();
       world.push({chunk,detail,bounds:source.boundingBox.clone().expandByScalar(.03)});
     }
+    yield;
     staticCasters=stadiumShadowMeshes(shadowSectors,stadiumDepthMaterial);
     scene.add(...staticCasters);
+    yield;
     forest.plant(nextFaces);
+    yield;
     crew.place(nextFaces);
+    yield;
     crowd=makeCrowd(nextFaces,scene,tiles.sample);
     setCullingWorld(world,forest,crowd.supporters);
     skyConditions.setLamps(nextLamps);
@@ -1209,6 +1215,25 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     const fStep=Math.max(1,Math.floor(allStands.length/48));
     for(let i=0;i<allStands.length&&flashPoints.length<48;i+=fStep) flashPoints.push(allStands[i]);
     particles.setFlashes?.(flashPoints);
+  }
+  function setWorld(nextFaces,nextLamps) {for(const _ of worldSteps(nextFaces,nextLamps));}
+  // Rebuilds the venue in slices (~budget ms each) so the page stays responsive; stops if superseded.
+  function setWorldAsync(nextFaces,nextLamps,current=()=>true,budget=7) {
+    return new Promise((resolve,reject)=>{
+      const steps=worldSteps(nextFaces,nextLamps);
+      const tick=()=>{
+        if(!current()){resolve(false);return;}
+        const end=performance.now()+budget;
+        try {
+          for(;;) {
+            if(steps.next().done){resolve(true);return;}
+            if(performance.now()>=end)break;
+          }
+        } catch(error){reject(error);return;}
+        setTimeout(tick,0);
+      };
+      tick();
+    });
   }
   setWorld(faces,lamps);
   const dynamic=writer(24576,true),boardKit=writer(8192,true);
@@ -1499,7 +1524,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     renderer.render(scene,camera);
   }
   reference.after(layer);
-  return {layer,resize,frame,planFinish,clearView,setWorld,prepared:()=>shaderReady,usesRig:true,
+  return {layer,resize,frame,planFinish,clearView,setWorld,setWorldAsync,prepared:()=>shaderReady,usesRig:true,
     isContextLost:()=>renderer.getContext().isContextLost(),
     get backend(){return output.status;},
     metrics:()=>({...budget.report(),backend:output.status}),dispose(){
