@@ -465,11 +465,10 @@ function spray(terrain) {
 
 function breathVapor() {
   const count=28,seeds=new Float32Array(count*3);
-  const rand=seeded(4109);
   for(let i=0;i<count;i++) {
-    seeds[i*3]=rand();
-    seeds[i*3+1]=rand();
-    seeds[i*3+2]=rand();
+    seeds[i*3]=seeded(4109+i*3);
+    seeds[i*3+1]=seeded(4109+i*3+1);
+    seeds[i*3+2]=seeded(4109+i*3+2);
   }
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
@@ -532,11 +531,10 @@ function breathVapor() {
 
 function lipMist() {
   const count=44,seeds=new Float32Array(count*3);
-  const rand=seeded(8821);
   for(let i=0;i<count;i++) {
-    seeds[i*3]=rand();
-    seeds[i*3+1]=rand();
-    seeds[i*3+2]=rand();
+    seeds[i*3]=seeded(8821+i*3);
+    seeds[i*3+1]=seeded(8821+i*3+1);
+    seeds[i*3+2]=seeded(8821+i*3+2);
   }
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
