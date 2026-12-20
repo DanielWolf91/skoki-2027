@@ -213,7 +213,7 @@ export function makeSnowMaterial(style,detail,shadows) {
       float fleck=smoothstep(.57,.84,crystals.a)*smoothstep(.47,.78,crystals.b);
       vec3 halfRay=normalize(normalize(vViewPosition)+mat3(viewMatrix)*snowSun);
       float sparkle=pow(max(0.,dot(halfRay,normal)),24.)*resolved*fleck*(1.-track);
-      totalEmissiveRadiance+=vec3(.31,.41,.53)*sparkle*(1.-snowScene.y)*(1.-.75*snowSurface.x);
+      totalEmissiveRadiance+=vec3(.31,.41,.53)*sparkle*(.42+.58*(1.-snowScene.y))*(1.-.75*snowSurface.x);
       `:''}
       float contactShade=1.0;
       if(snowContact.w>0.0) {

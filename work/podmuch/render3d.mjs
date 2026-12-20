@@ -1204,6 +1204,11 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       }
     }
     particles.setFlares?.(flarePoints);
+    const allStands=[...leftC,...rightC];
+    const flashPoints=[];
+    const fStep=Math.max(1,Math.floor(allStands.length/48));
+    for(let i=0;i<allStands.length&&flashPoints.length<48;i+=fStep) flashPoints.push(allStands[i]);
+    particles.setFlashes?.(flashPoints);
   }
   setWorld(faces,lamps);
   const dynamic=writer(24576,true),boardKit=writer(8192,true);
@@ -1420,7 +1425,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall,snow},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts);
+    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall,snow},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts,hill.cheer??0);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);

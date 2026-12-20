@@ -212,14 +212,16 @@ function snowFragment(airborne) {return `
   varying vec2 grainAxis;
   varying float resolved;
   uniform vec3 tint;
-  ${airborne?'varying float illuminated;':''}
+  ${airborne?'varying float illuminated,stretch;':''}
   void main() {
     vec2 p=(gl_PointCoord-.5)*2.0;
     float rad=dot(p,p);
     vec2 q=vec2(dot(p,grainAxis),dot(p,vec2(-grainAxis.y,grainAxis.x)));
     ${airborne?`
-    // Faceted, tumbling flakes resolve only close to the camera.
-    q.y*=1.24;
+    // Faceted flakes stretch smoothly into motion streaks aligned with relative airflow.
+    float tStretch=clamp((stretch-1.0)/3.0,0.0,1.0);
+    q.x*=mix(1.0,0.52,tStretch);
+    q.y*=mix(1.24,3.4,tStretch);
     float edge=max(abs(q.x),dot(abs(q),vec2(.5,.866)));
     float coverage=1.0-smoothstep(.48,.92,edge);`:`
     // A compact grain with an irregular fringe of powder.
@@ -238,8 +240,8 @@ function flurries(lamps) {
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new BufferAttribute(values,3));
   const lights=lamps.map(()=>new Vector3()),directions=lamps.map(()=>new Vector3());
-  const uniforms={clock:{value:new Vector4()},origin:{value:new Vector3()},tint:{value:new Color(0xeaf6ff)},
-    lights:{value:lights},directions:{value:directions},dark:{value:0}};
+  const uniforms={clock:{value:new Vector4()},origin:{value:new Vector3()},relFlow:{value:new Vector3()},
+    tint:{value:new Color(0xeaf6ff)},lights:{value:lights},directions:{value:directions},dark:{value:0}};
   function setLamps(positions) {
     positions.forEach(({source,target},i)=>{
       lights[i].fromArray(source);
@@ -250,19 +252,19 @@ function flurries(lamps) {
   const material=new ShaderMaterial({uniforms,transparent:true,depthWrite:false,
     vertexShader:`
       uniform vec4 clock;
-      uniform vec3 origin;
+      uniform vec3 origin,relFlow;
       uniform vec3 lights[${lamps.length}],directions[${lamps.length}];
       uniform float dark;
-      varying float visibleAmount,illuminated,resolved;
+      varying float visibleAmount,illuminated,resolved,stretch;
       varying vec2 grainAxis;
       void main() {
-        float angle=position.x*27.0+clock.x*(.7+position.z);
         vec3 volume=vec3(56.0,27.0,46.0);
-        float s=.44+position.z*.94;
-        vec3 stepWind=vec3(-clock.y*(.48+s*.40),-clock.x*s,clock.w*(.55+s*.40)+clock.x*(position.x-.5)*.43);
+        float s=1.05+position.z*1.35;
+        vec3 stepWind=vec3(-clock.y*(.55+s*.36),-clock.x*s,clock.w*(.60+s*.36)+clock.x*(position.x-.5)*.43);
         vec3 p=mod(position*volume+stepWind-origin+volume*.5,volume)-volume*.5;
-        p.x+=sin(clock.x*1.82+position.y*105.0)*.52;
-        p.z+=cos(clock.x+position.z*94.0)*.59;
+        float swayFade=1.0-smoothstep(5.0,22.0,length(relFlow));
+        p.x+=sin(clock.x*1.82+position.y*105.0)*.48*swayFade;
+        p.z+=cos(clock.x+position.z*94.0)*.54*swayFade;
         vec4 mv=viewMatrix*vec4(origin+p,1.0);
         float depth=-mv.z;
         float edge=max(max(abs(p.x)/28.0,abs(p.y)/13.5),abs(p.z)/23.0);
@@ -278,9 +280,17 @@ function flurries(lamps) {
           }
           visibleAmount*=.33+illuminated*1.94;
         }
-        gl_PointSize=clamp((.024+position.z*.047)*clock.z/max(depth,.5),1.4,14.0);
-        resolved=smoothstep(2.5,6.0,gl_PointSize);
-        grainAxis=vec2(cos(angle),sin(angle));
+        // Project relative flake velocity (snow velocity minus camera velocity) into screen space.
+        vec3 flakeVel=relFlow+vec3(0.0,-s,0.0);
+        vec2 screenVel=(viewMatrix*vec4(flakeVel,0.0)).xy;
+        float speed2D=length(screenVel);
+        float fallbackAngle=position.x*27.0+clock.x*(.7+position.z);
+        vec2 dir=speed2D>.35?screenVel/speed2D:vec2(cos(fallbackAngle),sin(fallbackAngle));
+        // Point-sprite Y points downward in gl_PointCoord, so flip Y to match screen motion.
+        grainAxis=vec2(dir.x,-dir.y);
+        stretch=1.0+clamp((speed2D-1.5)/9.0,0.0,3.2);
+        gl_PointSize=clamp((.026+position.z*.048)*clock.z/max(depth,.5)*mix(1.0,2.2,clamp((stretch-1.0)/3.0,0.0,1.0)),1.4,24.0);
+        resolved=smoothstep(2.0,5.2,gl_PointSize);
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:snowFragment(true)
@@ -288,7 +298,8 @@ function flurries(lamps) {
   const object=new Points(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
-  let lastTime=null;
+  let lastTime=null,prevEye=null;
+  const smoothCamVel=new Vector3();
   uniforms.clock.value.set(0,0,0,0);
   return {object,setLamps,update(view,actor,settings,time,ratio,darkness) {
     object.visible=settings.weather==='snow';
@@ -297,11 +308,28 @@ function flurries(lamps) {
     // Integrate the wind over the frame, avoiding jumps when a gust arrives late in the contest.
     const dt=lastTime===null||settings.still?0:clamp(time-lastTime,-.12,.12);
     lastTime=time;
+    if(prevEye&&dt>.001) {
+      const dx=view.eye[0]-prevEye[0],dy=view.eye[1]-prevEye[1],dz=view.eye[2]-prevEye[2];
+      if(Math.hypot(dx,dy,dz)<8.0) {
+        const vx=clamp(dx/dt,-45,45),vy=clamp(dy/dt,-35,35),vz=clamp(dz/dt,-35,35);
+        smoothCamVel.lerp(new Vector3(vx,vy,vz),Math.min(1,dt*9));
+      } else {
+        smoothCamVel.set(0,0,0);
+      }
+    } else if(!prevEye) {
+      prevEye=[...view.eye];
+    }
+    prevEye[0]=view.eye[0];prevEye[1]=view.eye[1];prevEye[2]=view.eye[2];
     const clock=uniforms.clock.value;
     clock.x+=dt;
     clock.y+=(actor.wind??0)*dt;
     clock.z=view.focal*ratio;
     clock.w+=(actor.windSide??0)*dt;
+    // Relative velocity: wind-carried snow minus camera movement along the inrun/flight path.
+    const relX=-(actor.wind??0)-smoothCamVel.x;
+    const relY=-smoothCamVel.y;
+    const relZ=(actor.windSide??0)-smoothCamVel.z;
+    uniforms.relFlow.value.set(relX,relY,relZ);
     geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)*(settings.snowfall??1)));
     uniforms.origin.value.fromArray(view.eye);
     uniforms.tint.value.set(darkness?0xc6dff7:0xf2f7ff);
@@ -702,20 +730,96 @@ function stadiumFlares() {
   }};
 }
 
+function crowdFlashes() {
+  const maxFlashes=48;
+  const positions=new Float32Array(maxFlashes*3);
+  const meta=new Float32Array(maxFlashes*3);
+  let activeCount=0;
+  const geometry=new BufferGeometry();
+  const posAttr=new BufferAttribute(positions,3);
+  const metaAttr=new BufferAttribute(meta,3);
+  geometry.setAttribute('position',posAttr);
+  geometry.setAttribute('meta',metaAttr);
+  const uniforms={
+    clock:{value:0},
+    focal:{value:1},
+    intensity:{value:0},
+    cheer:{value:0}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      attribute vec3 meta;
+      uniform float clock,focal,intensity,cheer;
+      varying float alpha;
+      void main(){
+        float rate=mix(1.4,4.2,cheer);
+        float cycle=fract(clock*rate*meta.y+meta.x*11.3);
+        float burst=smoothstep(.962,1.0,cycle);
+        alpha=intensity*burst*(.65+.55*cheer);
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        float dist=max(2.,-mv.z);
+        gl_PointSize=clamp((2.6+2.8*cheer)*focal/dist,3.,34.);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying float alpha;
+      void main(){
+        if(alpha<.02)discard;
+        vec2 q=(gl_PointCoord-.5)*2.;
+        float d=dot(q,q);
+        if(d>1.)discard;
+        float core=exp(-d*12.);
+        float star=exp(-abs(q.x)*11.)*exp(-abs(q.y)*3.2)+exp(-abs(q.y)*11.)*exp(-abs(q.x)*3.2);
+        vec3 col=vec3(.92,.96,1.)*(core+star*.35)*alpha;
+        gl_FragColor=vec4(col,1.);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  function setFlashes(points=[]) {
+    const list=points.slice(0,maxFlashes);
+    activeCount=list.length;
+    for(let i=0;i<activeCount;i++) {
+      const [x,y,z]=list[i];
+      positions[i*3]=x;positions[i*3+1]=y+1.35;positions[i*3+2]=z;
+      meta[i*3]=seeded(2113+i*5);
+      meta[i*3+1]=.45+.9*seeded(3109+i*7);
+      meta[i*3+2]=seeded(4211+i*3);
+    }
+    posAttr.needsUpdate=true;
+    metaAttr.needsUpdate=true;
+    geometry.setDrawRange(0,activeCount);
+  }
+  return {object,setFlashes,update(view,settings,time,ratio,darkness,cheer=0) {
+    const night=clamp(darkness??0,0,1);
+    object.visible=activeCount>0&&night>.1&&settings.quality>=0;
+    if(!object.visible)return;
+    const budget=settings.quality===2?activeCount:settings.quality===1?Math.min(activeCount,32):Math.min(activeCount,18);
+    geometry.setDrawRange(0,budget);
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.intensity.value=night;
+    uniforms.cheer.value=clamp(cheer,0,1);
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
-  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist(),flares=stadiumFlares();
-  scene.add(snow.object,powder.object,breath.object,mist.object,flares.object);
+  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist(),flares=stadiumFlares(),flashes=crowdFlashes();
+  scene.add(snow.object,powder.object,breath.object,mist.object,flares.object,flashes.object);
   return {dispose(){
-    for(const {object} of [snow,powder,breath,mist,flares]){
+    for(const {object} of [snow,powder,breath,mist,flares,flashes]){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
     }
-  },setLamps:snow.setLamps,setFlares:flares.setFlares,update(view,actor,settings,time,ratio,darkness,contact,skiContacts) {
+  },setLamps:snow.setLamps,setFlares:flares.setFlares,setFlashes:flashes.setFlashes,update(view,actor,settings,time,ratio,darkness,contact,skiContacts,cheer=0) {
     snow.update(view,actor,settings,time,ratio,darkness);
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
     breath.update(view,actor,settings,time,ratio,darkness);
     mist.update(view,actor,settings,time,ratio,darkness);
     flares.update(view,actor,settings,time,ratio,darkness);
+    flashes.update(view,settings,time,ratio,darkness,cheer);
   }};
 }
