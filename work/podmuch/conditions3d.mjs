@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, ConeGeometry, DataTexture, DoubleSide,
-  FogExp2, LinearFilter, Mesh, Points, RGBAFormat, ShaderMaterial, SpotLight, Sprite, SpriteMaterial, Vector3, Vector4
+  FogExp2, LineSegments, LinearFilter, Mesh, Points, RGBAFormat, ShaderMaterial, SpotLight, Sprite, SpriteMaterial, Vector3, Vector4
 } from 'three';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -235,10 +235,19 @@ function snowFragment(airborne) {return `
   }`;}
 
 function flurries(lamps) {
-  const count=2400,values=new Float32Array(count*3);
-  for(let i=0;i<values.length;i++) values[i]=seeded(i);
+  const count=1100;
+  const positions=new Float32Array(count*2*3);
+  const ends=new Float32Array(count*2);
+  for(let i=0;i<count;i++) {
+    const sx=seeded(i*3),sy=seeded(i*3+1),sz=seeded(i*3+2);
+    const base=i*6;
+    positions[base]=sx;positions[base+1]=sy;positions[base+2]=sz;
+    positions[base+3]=sx;positions[base+4]=sy;positions[base+5]=sz;
+    ends[i*2]=0;ends[i*2+1]=1;
+  }
   const geometry=new BufferGeometry();
-  geometry.setAttribute('position',new BufferAttribute(values,3));
+  geometry.setAttribute('position',new BufferAttribute(positions,3));
+  geometry.setAttribute('end',new BufferAttribute(ends,1));
   const lights=lamps.map(()=>new Vector3()),directions=lamps.map(()=>new Vector3());
   const uniforms={clock:{value:new Vector4()},origin:{value:new Vector3()},relFlow:{value:new Vector3()},
     tint:{value:new Color(0xeaf6ff)},lights:{value:lights},directions:{value:directions},dark:{value:0}};
@@ -251,56 +260,65 @@ function flurries(lamps) {
   setLamps(lamps);
   const material=new ShaderMaterial({uniforms,transparent:true,depthWrite:false,
     vertexShader:`
+      attribute float end;
       uniform vec4 clock;
       uniform vec3 origin,relFlow;
       uniform vec3 lights[${lamps.length}],directions[${lamps.length}];
       uniform float dark;
-      varying float visibleAmount,illuminated,resolved,stretch;
-      varying vec2 grainAxis;
+      varying float alpha,illuminated;
       void main() {
-        vec3 volume=vec3(56.0,27.0,46.0);
-        float s=1.05+position.z*1.35;
-        vec3 stepWind=vec3(-clock.y*(.55+s*.36),-clock.x*s,clock.w*(.60+s*.36)+clock.x*(position.x-.5)*.43);
+        vec3 volume=vec3(54.0,26.0,44.0);
+        float fallSpeed=1.15+position.z*1.15;
+        vec3 stepWind=vec3(-clock.y*(.55+fallSpeed*.34),-clock.x*fallSpeed,clock.w*(.55+fallSpeed*.34)+clock.x*(position.x-.5)*.32);
         vec3 p=mod(position*volume+stepWind-origin+volume*.5,volume)-volume*.5;
-        float swayFade=1.0-smoothstep(5.0,22.0,length(relFlow));
-        p.x+=sin(clock.x*1.82+position.y*105.0)*.48*swayFade;
-        p.z+=cos(clock.x+position.z*94.0)*.54*swayFade;
-        vec4 mv=viewMatrix*vec4(origin+p,1.0);
+        float speed=length(relFlow);
+        float swayFade=1.0-smoothstep(4.0,18.0,speed);
+        p.x+=sin(clock.x*1.65+position.y*105.0)*.34*swayFade;
+        p.z+=cos(clock.x*1.15+position.z*94.0)*.38*swayFade;
+        // Relative flake velocity in world space: wind-driven snow minus observer/camera velocity.
+        vec3 flakeVel=relFlow+vec3(0.0,-fallSpeed,0.0);
+        float streakSec=mix(.038,.026,clamp((speed-6.0)/24.0,0.0,1.0));
+        vec3 streak=flakeVel*streakSec;
+        // Keep calm flakes as tiny delicate flecks (~5-11 cm) and cap long high-speed streaks cleanly.
+        float maxLen=mix(.11,.78,clamp(speed/28.0,0.0,1.0));
+        float lenS=length(streak);
+        if(lenS>maxLen) streak*=maxLen/lenS;
+        vec3 worldPos=origin+p-streak*(1.0-end);
+        vec4 mv=viewMatrix*vec4(worldPos,1.0);
         float depth=-mv.z;
-        float edge=max(max(abs(p.x)/28.0,abs(p.y)/13.5),abs(p.z)/23.0);
-        // Keep snowflakes out of the near lens so they never block the jumper or tracks.
-        visibleAmount=(1.0-smoothstep(.76,1.0,edge))*smoothstep(2.4,6.0,depth)
-          *(1.0-smoothstep(18.0,32.0,depth))*(.22+position.y*.38);
+        float edge=max(max(abs(p.x)/27.0,abs(p.y)/13.0),abs(p.z)/22.0);
+        float fade=(1.0-smoothstep(.76,1.0,edge))*smoothstep(3.0,5.5,depth)
+          *(1.0-smoothstep(18.0,30.0,depth));
         vec4 clip=projectionMatrix*mv;
         vec2 ndc=clip.xy/max(clip.w,.001);
-        float centerClear=.55+.45*smoothstep(.15,.65,length(ndc));
-        visibleAmount*=mix(centerClear,1.0,smoothstep(7.5,14.0,depth));
+        float centerClear=.45+.55*smoothstep(.15,.60,length(ndc));
+        fade*=mix(centerClear,1.0,smoothstep(8.0,14.0,depth));
         illuminated=0.0;
         if(dark>.5) {
           for(int i=0;i<${lamps.length};i++){
-            vec3 fromLight=origin+p-lights[i];
-            float len=max(length(fromLight),.1);
-            float cone=smoothstep(.82,.96,dot(fromLight/len,directions[i]));
-            illuminated=max(illuminated,cone*(1.0-smoothstep(24.0,86.0,len)));
+            vec3 fromLight=worldPos-lights[i];
+            float l=max(length(fromLight),.1);
+            float cone=smoothstep(.82,.96,dot(fromLight/l,directions[i]));
+            illuminated=max(illuminated,cone*(1.0-smoothstep(24.0,86.0,l)));
           }
-          visibleAmount*=.24+illuminated*1.15;
+          fade*=.22+illuminated*.95;
         }
-        // Project relative flake velocity (snow velocity minus camera velocity) into screen space.
-        vec3 flakeVel=relFlow+vec3(0.0,-s,0.0);
-        vec2 screenVel=(viewMatrix*vec4(flakeVel,0.0)).xy;
-        float speed2D=length(screenVel);
-        float fallbackAngle=position.x*27.0+clock.x*(.7+position.z);
-        vec2 dir=speed2D>.35?screenVel/speed2D:vec2(cos(fallbackAngle),sin(fallbackAngle));
-        // Point-sprite Y points downward in gl_PointCoord, so flip Y to match screen motion.
-        grainAxis=vec2(dir.x,-dir.y);
-        stretch=1.0+clamp((speed2D-1.5)/9.0,0.0,3.2);
-        gl_PointSize=clamp((.015+position.z*.025)*clock.z/max(depth,.5)*mix(1.0,1.45,clamp((stretch-1.0)/3.0,0.0,1.0)),1.2,9.5);
-        resolved=smoothstep(2.0,5.2,gl_PointSize);
+        // Soft tail fade -> crisp head tip, low overall intensity so the jump stays clear.
+        alpha=fade*mix(.02,.32,end)*(.58+.42*position.y);
         gl_Position=clip;
       }`,
-    fragmentShader:snowFragment(true)
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha,illuminated;
+      void main() {
+        if(alpha<.012) discard;
+        vec3 col=mix(tint,vec3(1.18,1.16,1.14),illuminated*.55);
+        gl_FragColor=vec4(col,alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
   });
-  const object=new Points(geometry,material);
+  const object=new LineSegments(geometry,material);
   object.frustumCulled=false;
   object.visible=false;
   let lastTime=null,prevEye=null;
@@ -309,15 +327,14 @@ function flurries(lamps) {
   return {object,setLamps,update(view,actor,settings,time,ratio,darkness) {
     object.visible=settings.weather==='snow';
     if(!object.visible) return;
-    const budget=settings.quality===2?count:settings.quality===1?1280:485;
-    // Integrate the wind over the frame, avoiding jumps when a gust arrives late in the contest.
+    const budget=settings.quality===2?count:settings.quality===1?620:280;
     const dt=lastTime===null||settings.still?0:clamp(time-lastTime,-.12,.12);
     lastTime=time;
     if(prevEye&&dt>.001) {
       const dx=view.eye[0]-prevEye[0],dy=view.eye[1]-prevEye[1],dz=view.eye[2]-prevEye[2];
       if(Math.hypot(dx,dy,dz)<8.0) {
         const vx=clamp(dx/dt,-45,45),vy=clamp(dy/dt,-35,35),vz=clamp(dz/dt,-35,35);
-        smoothCamVel.lerp(new Vector3(vx,vy,vz),Math.min(1,dt*9));
+        smoothCamVel.lerp(new Vector3(vx,vy,vz),Math.min(1,dt*10));
       } else {
         smoothCamVel.set(0,0,0);
       }
@@ -330,12 +347,13 @@ function flurries(lamps) {
     clock.y+=(actor.wind??0)*dt;
     clock.z=view.focal*ratio;
     clock.w+=(actor.windSide??0)*dt;
-    // Relative velocity: wind-carried snow minus camera movement along the inrun/flight path.
+    // Relative velocity: wind-driven snow minus observer/camera velocity.
+    // Moving right (+X) pushes flakes sharply left (-X) in the viewer frame.
     const relX=-(actor.wind??0)-smoothCamVel.x;
     const relY=-smoothCamVel.y;
     const relZ=(actor.windSide??0)-smoothCamVel.z;
     uniforms.relFlow.value.set(relX,relY,relZ);
-    geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)*(settings.snowfall??1)));
+    geometry.setDrawRange(0,Math.round(budget*(settings.renderScale??1)*(settings.snowfall??1))*2);
     uniforms.origin.value.fromArray(view.eye);
     uniforms.tint.value.set(darkness?0xc6dff7:0xf2f7ff);
     uniforms.dark.value=darkness;
