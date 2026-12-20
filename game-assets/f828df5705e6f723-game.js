@@ -3120,6 +3120,7 @@ function directedShot(t,lip,out,end) {
   return 'Wybieg';
 }
 function tvShot(time) {
+  if(replay?.fps) return 'FPS';
   if(!replay?.directed) return '';
   if(replay.focus?.shot==='Lądowanie'&&time>=replay.focus.at-.40&&time<s.outStart)return 'Lądowanie';
   return directedShot(time,s.flightStart,s.outStart,replay.duration);
@@ -3142,10 +3143,15 @@ function updateReplay() {
   replay.shot=shot;
   const tv=$('tv-cut');
   tv.hidden=!replay.tvAvailable;
-  tv.setAttribute('aria-pressed',String(!!shot));
-  const slow=shot&&!replay.manualRate&&tvRate(replay.time)<.92;
-  const caption=shot?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
+  tv.setAttribute('aria-pressed',String(!!replay.directed&&!replay.fps));
+  const slow=replay.directed&&!replay.fps&&!replay.manualRate&&tvRate(replay.time)<.92;
+  const caption=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
   if(tv.textContent!==caption)tv.textContent=caption;
+  const fpsBtn=$('replay-fps');
+  if(fpsBtn) {
+    fpsBtn.hidden=!!replay.clips;
+    fpsBtn.setAttribute('aria-pressed',String(!!replay.fps));
+  }
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-time').textContent=clock;
   $('replay-seek').value=String(replay.time);
@@ -3363,7 +3369,7 @@ function openReplay(record=false,returnToTable=false) {
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
-  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable};
+  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false};
   offerReplayVideo();
   replay.tvAvailable=!record&&!careerReview&&s.outStart>s.flightStart;
   replay.directed=replay.tvAvailable&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -8204,6 +8210,21 @@ function gateCameraBlend(actor) {
   return 1-smooth(0,1.22,actor.tick);
 }
 function tvCamera(actor,shot,aspect=width/height) {
+  if(shot==='FPS') {
+    const pose=jumperPose(actor);
+    const yaw=actor.yaw||0,side=actor.z||0,modelY=actor.y+(actor.brake||0)*.055;
+    const rotate=poseRotation(pose,yaw);
+    const [hx,hy,hz]=rotate(pose.head);
+    const inAir=actor.state==='flight',inrun=actor.state==='inrun';
+    // Look down the inrun track, steeply forward across the skis in flight, and along the outrun after landing.
+    const lookPitch=inAir?-.46:inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
+      clamp(Math.atan(slope(terrain,actor.x))-.08,-.75,.05);
+    const dirX=Math.cos(yaw)*Math.cos(lookPitch),dirY=Math.sin(lookPitch),dirZ=Math.sin(yaw)*Math.cos(lookPitch);
+    // Offset slightly in front of the goggles so the near plane clears the helmet while keeping the skis visible.
+    const plannedEye=[actor.x+hx+dirX*.28,modelY+hy+dirY*.28+.03,side+hz+dirZ*.28];
+    const plannedAim=[plannedEye[0]+dirX*18,plannedEye[1]+dirY*18,plannedEye[2]+dirZ*18];
+    return {plannedEye,plannedAim,focal:clamp(aspect*.58,.38,.66)};
+  }
   if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
   const {x,y,z}=actor;
   const towerX=baseStart*.5*hillScale;
@@ -8735,7 +8756,7 @@ function render(elapsed,blend=1,visualTime=0) {
     cameraReset=true;
     $('cpu-tv').textContent='TV · '+shot;
   }
-  const recordReplay=!!(tvCPU||replay?.clips||replay?.directed);
+  const recordReplay=!!(tvCPU||replay?.clips||replay?.directed||replay?.fps);
   const view=panorama?2:cameraSettings.view;
   const finishZone=finishPlan(actor,visualTime,view,tvCPU);
   const cut=finishZone?.shot;
@@ -8766,7 +8787,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const gateShot=publicStart&&gpu?.usesRig&&!onlineJump&&actor.state==='waiting'&&actor.waited<2.05&&
     currentGateCamera&&!$('panel').open&&!reducedArcMotion?.matches;
   if(gateShot)s.gateIntroShown=true;
-  const cameraGoal=cut?cut:openingFilm?introView():tvCPU||replay?.directed?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
+  const cameraGoal=cut?cut:openingFilm?introView():tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   const {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
   const detail=replay?.directed?tvFocusWeight(replay.time):0;
@@ -8787,7 +8808,7 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   lastCameraActor??={};
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
-  const k=reset||recordReplay&&['Wieża','Trener','Reakcja'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
+  const k=reset||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
   if(!cut&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
@@ -9412,10 +9433,23 @@ $('replay-toggle').addEventListener('click',toggleReplay);
 $('replay-seek').addEventListener('input',e=>seekReplay(Number(e.target.value)));
 $('tv-cut').addEventListener('click',()=>{
   if(!replay?.tvAvailable)return;
-  replay.directed=!replay.directed;
+  if(replay.fps) {
+    replay.fps=false;
+    replay.directed=true;
+  } else {
+    replay.directed=!replay.directed;
+  }
   replay.manualRate=false;
   replay.rate=1;
   $('replay-rate').value='1';
+  cameraReset=true;
+  updateReplay();
+});
+$('replay-fps').addEventListener('click',()=>{
+  if(!replay||replay.clips)return;
+  replay.fps=!replay.fps;
+  if(replay.fps) replay.directed=false;
+  cameraReset=true;
   updateReplay();
 });
 $('replay-rate').addEventListener('change',e=>{

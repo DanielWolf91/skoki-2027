@@ -65,7 +65,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #video-dialog progress{width:100%;accent-color:#74e6d3}
 #video-download{display:inline-block;margin:12px 8px 0 0;padding:.7rem 1rem;border-radius:9px;background:#a5f2df;color:#07343b;font-weight:800;text-decoration:none}
 #video-download[hidden]{display:none}
-#tv-cut[aria-pressed=true]{background:#98eedc;color:#0c3944;border-color:#98eedc} .replay-panel{position:absolute;z-index:1;left:50%;bottom:103px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:13px 15px;border-radius:15px;border:1px solid var(--line);background:#102630f0;box-shadow:0 10px 40px #08192052}.replay-heading,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.replay-heading strong{margin-right:auto}.replay-heading output,.replay-phase{font-size:.78rem;color:#c7dce1}.replay-phase{margin-top:2px;min-height:1.2em}.replay-panel button,.replay-panel select{font:inherit;font-size:.77rem;padding:5px 9px}.replay-panel select{color:var(--text);background:#1a343d;border:1px solid var(--line);border-radius:7px}.replay-panel input{width:100%;margin:7px 0;accent-color:#8bddff}.replay-controls label{font-size:.76rem}.replay-controls #replay-close{margin-left:auto}@media(max-width:650px){.replay-panel{bottom:57px}}
+#tv-cut[aria-pressed=true],#replay-fps[aria-pressed=true]{background:#98eedc;color:#0c3944;border-color:#98eedc} .replay-panel{position:absolute;z-index:1;left:50%;bottom:103px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));padding:13px 15px;border-radius:15px;border:1px solid var(--line);background:#102630f0;box-shadow:0 10px 40px #08192052}.replay-heading,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.replay-heading strong{margin-right:auto}.replay-heading output,.replay-phase{font-size:.78rem;color:#c7dce1}.replay-phase{margin-top:2px;min-height:1.2em}.replay-panel button,.replay-panel select{font:inherit;font-size:.77rem;padding:5px 9px}.replay-panel select{color:var(--text);background:#1a343d;border:1px solid var(--line);border-radius:7px}.replay-panel input{width:100%;margin:7px 0;accent-color:#8bddff}.replay-controls label{font-size:.76rem}.replay-controls #replay-close{margin-left:auto}@media(max-width:650px){.replay-panel{bottom:57px}}
 .game[data-renderer="fallback"] canvas:not(#snow-screen){filter:var(--day-filter,brightness(1)) var(--weather-filter,contrast(1))}
 .game[data-renderer="fallback"][data-day="dawn"]{--day-filter:sepia(.18) brightness(.89)}.game[data-renderer="fallback"][data-day="sunset"]{--day-filter:sepia(.34) saturate(1.25) brightness(.82)}.game[data-renderer="fallback"][data-day="night"]{--day-filter:brightness(.67) saturate(.76) hue-rotate(10deg)}
 .game[data-renderer="fallback"][data-weather="overcast"],.game[data-renderer="fallback"][data-weather="snow"]{--weather-filter:saturate(.77) contrast(.94)}.game[data-renderer="fallback"][data-weather="fog"]{--weather-filter:contrast(.69) saturate(.64)}
@@ -899,7 +899,7 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
     </aside>
   </div>
   <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
-    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><button id="tv-cut" type="button" aria-pressed="true" title="Automatyczne kamery i zwolnienia">Realizacja TV</button><button id="replay-video" type="button" title="Eksportuj powtórkę bez dźwięku do WebM" hidden>Zapisz film</button><output id="replay-time" class="tabular" for="replay-seek"></output></div>
+    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><button id="tv-cut" type="button" aria-pressed="true" title="Automatyczne kamery i zwolnienia">Realizacja TV</button><button id="replay-fps" type="button" aria-pressed="false" title="Kamera z oczu skoczka">FPS</button><button id="replay-video" type="button" title="Eksportuj powtórkę bez dźwięku do WebM" hidden>Zapisz film</button><output id="replay-time" class="tabular" for="replay-seek"></output></div>
     <div class="replay-phase" id="replay-phase"></div>
     <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
     <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
@@ -4099,6 +4099,7 @@ function directedShot(t,lip,out,end) {
   return 'Wybieg';
 }
 function tvShot(time) {
+  if(replay?.fps) return 'FPS';
   if(!replay?.directed) return '';
   if(replay.focus?.shot==='Lądowanie'&&time>=replay.focus.at-.40&&time<s.outStart)return 'Lądowanie';
   return directedShot(time,s.flightStart,s.outStart,replay.duration);
@@ -4121,10 +4122,15 @@ function updateReplay() {
   replay.shot=shot;
   const tv=$('tv-cut');
   tv.hidden=!replay.tvAvailable;
-  tv.setAttribute('aria-pressed',String(!!shot));
-  const slow=shot&&!replay.manualRate&&tvRate(replay.time)<.92;
-  const caption=shot?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
+  tv.setAttribute('aria-pressed',String(!!replay.directed&&!replay.fps));
+  const slow=replay.directed&&!replay.fps&&!replay.manualRate&&tvRate(replay.time)<.92;
+  const caption=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
   if(tv.textContent!==caption)tv.textContent=caption;
+  const fpsBtn=$('replay-fps');
+  if(fpsBtn) {
+    fpsBtn.hidden=!!replay.clips;
+    fpsBtn.setAttribute('aria-pressed',String(!!replay.fps));
+  }
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-time').textContent=clock;
   $('replay-seek').value=String(replay.time);
@@ -4342,7 +4348,7 @@ function openReplay(record=false,returnToTable=false) {
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
-  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable};
+  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false};
   offerReplayVideo();
   replay.tvAvailable=!record&&!careerReview&&s.outStart>s.flightStart;
   replay.directed=replay.tvAvailable&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -9183,6 +9189,21 @@ function gateCameraBlend(actor) {
   return 1-smooth(0,1.22,actor.tick);
 }
 function tvCamera(actor,shot,aspect=width/height) {
+  if(shot==='FPS') {
+    const pose=jumperPose(actor);
+    const yaw=actor.yaw||0,side=actor.z||0,modelY=actor.y+(actor.brake||0)*.055;
+    const rotate=poseRotation(pose,yaw);
+    const [hx,hy,hz]=rotate(pose.head);
+    const inAir=actor.state==='flight',inrun=actor.state==='inrun';
+    // Look down the inrun track, steeply forward across the skis in flight, and along the outrun after landing.
+    const lookPitch=inAir?-.46:inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
+      clamp(Math.atan(slope(terrain,actor.x))-.08,-.75,.05);
+    const dirX=Math.cos(yaw)*Math.cos(lookPitch),dirY=Math.sin(lookPitch),dirZ=Math.sin(yaw)*Math.cos(lookPitch);
+    // Offset slightly in front of the goggles so the near plane clears the helmet while keeping the skis visible.
+    const plannedEye=[actor.x+hx+dirX*.28,modelY+hy+dirY*.28+.03,side+hz+dirZ*.28];
+    const plannedAim=[plannedEye[0]+dirX*18,plannedEye[1]+dirY*18,plannedEye[2]+dirZ*18];
+    return {plannedEye,plannedAim,focal:clamp(aspect*.58,.38,.66)};
+  }
   if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
   const {x,y,z}=actor;
   const towerX=baseStart*.5*hillScale;
@@ -9714,7 +9735,7 @@ function render(elapsed,blend=1,visualTime=0) {
     cameraReset=true;
     $('cpu-tv').textContent='TV · '+shot;
   }
-  const recordReplay=!!(tvCPU||replay?.clips||replay?.directed);
+  const recordReplay=!!(tvCPU||replay?.clips||replay?.directed||replay?.fps);
   const view=panorama?2:cameraSettings.view;
   const finishZone=finishPlan(actor,visualTime,view,tvCPU);
   const cut=finishZone?.shot;
@@ -9745,7 +9766,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const gateShot=publicStart&&gpu?.usesRig&&!onlineJump&&actor.state==='waiting'&&actor.waited<2.05&&
     currentGateCamera&&!$('panel').open&&!reducedArcMotion?.matches;
   if(gateShot)s.gateIntroShown=true;
-  const cameraGoal=cut?cut:openingFilm?introView():tvCPU||replay?.directed?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
+  const cameraGoal=cut?cut:openingFilm?introView():tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   const {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
   const detail=replay?.directed?tvFocusWeight(replay.time):0;
@@ -9766,7 +9787,7 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   lastCameraActor??={};
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
-  const k=reset||recordReplay&&['Wieża','Trener','Reakcja'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
+  const k=reset||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
   if(!cut&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
@@ -10391,10 +10412,23 @@ $('replay-toggle').addEventListener('click',toggleReplay);
 $('replay-seek').addEventListener('input',e=>seekReplay(Number(e.target.value)));
 $('tv-cut').addEventListener('click',()=>{
   if(!replay?.tvAvailable)return;
-  replay.directed=!replay.directed;
+  if(replay.fps) {
+    replay.fps=false;
+    replay.directed=true;
+  } else {
+    replay.directed=!replay.directed;
+  }
   replay.manualRate=false;
   replay.rate=1;
   $('replay-rate').value='1';
+  cameraReset=true;
+  updateReplay();
+});
+$('replay-fps').addEventListener('click',()=>{
+  if(!replay||replay.clips)return;
+  replay.fps=!replay.fps;
+  if(replay.fps) replay.directed=false;
+  cameraReset=true;
   updateReplay();
 });
 $('replay-rate').addEventListener('change',e=>{
