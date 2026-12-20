@@ -2473,8 +2473,15 @@ function recordTrackSample(frame) {
   const lines=recording.pendingTracks??=[[],[]];
   const x=frame.x,prev=lines[0].at(-1)?.[0]??-Infinity;
   if(x-prev<.47)return;
-  if(frame.landing==='Upadek')lines[0].push([x,frame.z,.76]);
-  else {
+  if(frame.landing==='Upadek') {
+    lines[0].push([x,frame.z,.76]);
+    const side=frame.fallSide??1;
+    const detached=looseFallSki(frame,side);
+    if(detached) {
+      const ski=detached.point(binding[0],.020,0);
+      lines[1].push([ski[0],ski[2],.12]);
+    }
+  } else {
     const bands=skiContactBands(frame,traceSkiPaths(frame),0,1);
     bands.forEach(([a,b],i)=>lines[i].push([x,frame.z+(a+b)*.5,b-a]));
   }
@@ -2492,8 +2499,11 @@ function archiveOpponent(row) {
   const lines=[[],[]];
   for(let i=0;i<=24;i++) {
     const t=i/24,x=x0+length*t,load=smooth(.57,1,t);
-    if(row.fall)lines[0].push([x,0,.7]);
-    else for(const side of [-1,1]) lines[(side+1)/2].push([x,offset*t*t+side*(.14+.16*load),.10+.47*load]);
+    if(row.fall) {
+      const side=row.bib%2?1:-1;
+      lines[0].push([x,0,.7]);
+      if(t>=.18)lines[1].push([x,side*(.32+1.15*(t-.18)),.12]);
+    } else for(const side of [-1,1]) lines[(side+1)/2].push([x,offset*t*t+side*(.14+.16*load),.10+.47*load]);
   }
   storeTracks(lines);
 }
@@ -8117,7 +8127,10 @@ function skiDeflection(actor) {
     const settled=1-smooth(.28,.50,lipAge);
     // Air pressure keeps a small bend after the release vibration has settled.
     const airLoad=flex*smooth(.08,.38,lipAge)*clamp((actor.v??actor.takeoffSpeed??0)/26,0,1.3)**2;
-    const flutter=Math.sin(lipAge*19)*.0035*clamp(Math.abs(actor.windSide??0)*.62,0,1);
+    const clearance=actor.y-terrain(actor.x);
+    const approach=Number.isFinite(clearance)?1-smooth(1.5,7.5,clearance):0;
+    const flutterAmt=clamp(Math.abs(actor.windSide??0)*.62,0,1)+.28+.48*approach;
+    const flutter=Math.sin(lipAge*(19+approach*9))*.0038*flutterAmt;
     return [load*rebound(lipAge)*settled+airLoad*(.016+flutter),
       load*.54*rebound(Math.max(0,lipAge-tailDelay))*settled+airLoad*(.008-flutter*.55)];
   }
@@ -8125,9 +8138,11 @@ function skiDeflection(actor) {
     const age=actor.tick-actor.outStart;
     const shock=landingShock(actor);
     const pulse=t=>smooth(0,.055,t)*Math.exp(-10*Math.max(0,t-.055));
-    // The tips flex first, followed by a smaller rebound as the knees absorb the load.
+    const ring=Math.sin(age*42)*Math.exp(-7.5*age)*smooth(0,.03,age);
+    // The tips flex first, followed by a smaller rebound and damped chatter as the knees absorb the load.
     const compression=flex*(.008+.038*shock)*(pulse(age)+.26*pulse(age-.14));
-    return [compression,compression*.59];
+    const chatter=flex*(.003+.009*shock)*ring;
+    return [compression+chatter,compression*.59-chatter*.45];
   }
   return [0,0];
 }
@@ -8766,7 +8781,10 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
   if(rig) {
     Object.assign(rig,{origin:[actor.x,modelY,sidePosition],roll:pose.roll,angle:pose.angle,yaw,
       breath:pose.breath??0,smile:actor.ceremony?1:(pose.smile??0),
-      fabricPhase:actor.tick||0,fabricLoad:actor.state==='flight'?(pose.motion||0)*clamp(Math.hypot(actor.vx+actor.wind,actor.vy)/30,0,1.25):0,
+      fabricPhase:actor.tick||0,fabricLoad:actor.state==='flight'?(pose.motion||0)*clamp(Math.hypot((actor.vx||0)+(actor.wind||0),actor.vy||0)/30,0,1.25):
+        actor.state==='inrun'?clamp((actor.v||0)/36,0,.62):
+        actor.state==='outrun'?clamp((actor.v||0)/42,0,.48)*(1-smooth(2.2,4.5,(actor.tick||0)-(actor.outStart??0))):
+        actor.state==='waiting'?clamp(Math.hypot(actor.wind||0,actor.windSide||0)/10,0,.28):0,
       headTurn:pose.headTurn??pose.torsoTurn??0,torsoTurn:pose.torsoTurn||0,joints:{},skiContacts:[]});
   }
   const rotate=poseRotation(pose,yaw),verticalScale=Math.cos(pose.angle)*Math.cos(pose.roll);
