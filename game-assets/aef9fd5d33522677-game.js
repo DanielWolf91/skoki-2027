@@ -767,6 +767,8 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   for(const id of ['cpu-panel','podium-panel','show-podium']) $(id).hidden=true;
   broadcastMode(null);
   $('replay-panel').hidden=true;
+  if($('replay-show')) $('replay-show').hidden=true;
+  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
   $('career-review-controls').hidden=true;
   $('online-replay-controls').hidden=true;
   updateWind();
@@ -3152,6 +3154,10 @@ function updateReplay() {
     fpsBtn.hidden=!!replay.clips;
     fpsBtn.setAttribute('aria-pressed',String(!!replay.fps));
   }
+  if(stage) {
+    if(replay.fps) stage.dataset.replayFps='';
+    else {delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
+  }
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-time').textContent=clock;
   $('replay-seek').value=String(replay.time);
@@ -3364,18 +3370,23 @@ async function exportReplayVideo(){
 $('video-dialog').addEventListener('close',()=>{if(videoJob)finishVideoJob(videoJob);});
 $('replay-video').addEventListener('click',exportReplayVideo);
 
+function setReplayPanelHidden(hidden) {
+  if(replay) replay.panelHidden=!!hidden;
+  $('replay-panel').hidden=!!hidden;
+  if($('replay-show')) $('replay-show').hidden=!hidden;
+}
 function openReplay(record=false,returnToTable=false) {
   if(s.state!=='result'||!recording?.frames.length) return false;
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
-  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false};
+  replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false,panelHidden:false};
   offerReplayVideo();
   replay.tvAvailable=!record&&!careerReview&&s.outStart>s.flightStart;
   replay.directed=replay.tvAvailable&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   $('result').hidden=true;
   broadcastMode(record?'record-replay':null);
-  $('replay-panel').hidden=false;
+  setReplayPanelHidden(false);
   updateReplayMarkers();
   if(record) $('replay-panel').dataset.record='';
   else delete $('replay-panel').dataset.record;
@@ -3616,6 +3627,8 @@ function closeReplay() {
   cpuShow=replay.cpuSummary??cpuShow;
   replay=null;
   $('replay-panel').hidden=true;
+  if($('replay-show')) $('replay-show').hidden=true;
+  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
   $('result').hidden=!!cpuShow;
   broadcastMode(cpuShow?'cpu':'result');
   showSpeed(s);
@@ -8216,14 +8229,78 @@ function tvCamera(actor,shot,aspect=width/height) {
     const rotate=poseRotation(pose,yaw);
     const [hx,hy,hz]=rotate(pose.head);
     const inAir=actor.state==='flight',inrun=actor.state==='inrun';
+    const t=actor.tick||0;
+    const speed=actor.v??Math.hypot(actor.vx||0,actor.vy||0);
+    const speedLoad=smooth(6,29,speed);
+    const lipTime=actor.flightStart??s.flightStart;
+    const outTime=actor.outStart??s.outStart;
+    const takeoffDt=Number.isFinite(lipTime)?t-lipTime:99;
+    const landDt=Number.isFinite(outTime)?t-outTime:-99;
+    // Subtle pulse on takeoff push-off and stronger impact pulse on landing touchdown.
+    const takeoffPulse=takeoffDt>-.07&&takeoffDt<.36?
+      Math.exp(-Math.pow((takeoffDt-.02)/.095,2)):0;
+    const landIntensity=clamp((actor.landingImpact??s.landingImpact??8)/11,.75,1.55)*(s.landing==='Upadek'?1.35:1);
+    const landPulse=landDt>=0&&landDt<.78?
+      Math.exp(-landDt*5.2)*landIntensity:0;
+    if(stage?.style?.setProperty) {
+      const vig=clamp(speedLoad*.82+landPulse*.28,0,1);
+      stage.style.setProperty('--fps-vignette',vig.toFixed(3));
+    }
+    const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let shakeY=0,shakeSide=0,pitchShake=0,yawShake=0;
+    if(!reduced) {
+      // Deterministic waves keep scrubbing, slow-motion, and pause completely stable.
+      const w1=Math.sin(t*31.3)+.55*Math.sin(t*57.7+1.1);
+      const w2=Math.sin(t*23.9+.7)+.5*Math.cos(t*43.1+2.3);
+      if(inrun) {
+        const trackVib=speedLoad*speedLoad;
+        shakeY+=w1*.009*trackVib;
+        shakeSide+=w2*.007*trackVib;
+        pitchShake+=w1*.007*trackVib;
+        yawShake+=w2*.005*trackVib;
+      } else if(inAir) {
+        const gust=clamp(Math.hypot(actor.wind||0,actor.windSide||0)/5,.18,1);
+        const airVib=.42+.58*gust;
+        shakeY+=(Math.sin(t*14.7)+.4*Math.sin(t*27.3+.8))*.008*airVib*speedLoad;
+        shakeSide+=(Math.sin(t*11.9+.5)+.35*Math.cos(t*21.7))*.008*airVib*speedLoad;
+        pitchShake+=Math.sin(t*16.3+.3)*.006*airVib;
+        yawShake+=Math.cos(t*13.1+.9)*.005*airVib;
+      } else if(landDt>=0) {
+        // Outrun ski chatter fading naturally as the jumper slows down.
+        const outVib=speedLoad*(1-smooth(0,3.2,landDt)*.55);
+        shakeY+=w1*.011*outVib;
+        shakeSide+=w2*.008*outVib;
+        pitchShake+=w1*.008*outVib;
+      }
+      // Takeoff leg drive + brief transition to weightlessness at the lip.
+      if(takeoffPulse>0) {
+        const kick=takeoffPulse*Math.sin(clamp((takeoffDt+.07)/.22,0,Math.PI));
+        shakeY+=kick*.032+takeoffPulse*Math.sin(takeoffDt*46)*.011;
+        pitchShake+=kick*.038;
+        yawShake+=takeoffPulse*Math.sin(takeoffDt*37+.8)*.010;
+      }
+      // Heavy landing compression drop and damped helmet recoil.
+      if(landPulse>0) {
+        const drop=-landPulse*(.055+.025*Math.cos(landDt*22));
+        shakeY+=drop;
+        shakeSide+=landPulse*Math.sin(landDt*29+.4)*.022;
+        pitchShake+=-landPulse*(.052+.022*Math.sin(landDt*25));
+        yawShake+=landPulse*Math.sin(landDt*31+1.2)*.018;
+      }
+    }
     // Look down the inrun track, steeply forward across the skis in flight, and along the outrun after landing.
-    const lookPitch=inAir?-.46:inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
+    const basePitch=inAir?-.46:inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
       clamp(Math.atan(slope(terrain,actor.x))-.08,-.75,.05);
-    const dirX=Math.cos(yaw)*Math.cos(lookPitch),dirY=Math.sin(lookPitch),dirZ=Math.sin(yaw)*Math.cos(lookPitch);
+    const lookPitch=clamp(basePitch+pitchShake,-1.15,.22);
+    const lookYaw=yaw+yawShake;
+    const dirX=Math.cos(lookYaw)*Math.cos(lookPitch),dirY=Math.sin(lookPitch),dirZ=Math.sin(lookYaw)*Math.cos(lookPitch);
+    const sideX=-Math.sin(yaw),sideZ=Math.cos(yaw);
     // Offset slightly in front of the goggles so the near plane clears the helmet while keeping the skis visible.
-    const plannedEye=[actor.x+hx+dirX*.28,modelY+hy+dirY*.28+.03,side+hz+dirZ*.28];
+    const plannedEye=[actor.x+hx+dirX*.28+sideX*shakeSide,modelY+hy+dirY*.28+.03+shakeY,side+hz+dirZ*.28+sideZ*shakeSide];
     const plannedAim=[plannedEye[0]+dirX*18,plannedEye[1]+dirY*18,plannedEye[2]+dirZ*18];
-    return {plannedEye,plannedAim,focal:clamp(aspect*.58,.38,.66)};
+    // Slight wide-angle shift at top speed for an authentic sense of rush.
+    const speedFov=1-speedLoad*.06;
+    return {plannedEye,plannedAim,focal:clamp(aspect*.58*speedFov,.36,.66)};
   }
   if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
   const {x,y,z}=actor;
@@ -9451,6 +9528,16 @@ $('replay-fps').addEventListener('click',()=>{
   if(replay.fps) replay.directed=false;
   cameraReset=true;
   updateReplay();
+});
+$('replay-hide').addEventListener('click',()=>{
+  if(!replay)return;
+  setReplayPanelHidden(true);
+  $('replay-show').focus?.();
+});
+$('replay-show').addEventListener('click',()=>{
+  if(!replay)return;
+  setReplayPanelHidden(false);
+  $('replay-hide').focus?.();
 });
 $('replay-rate').addEventListener('change',e=>{
   if(replay){replay.rate=Number(e.target.value);replay.manualRate=true;}
