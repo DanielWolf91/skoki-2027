@@ -10808,7 +10808,7 @@ function recordsPanel() {
 }
 $('records').addEventListener('click',recordsPanel);
 $('menu-records').addEventListener('click',recordsPanel);
-let venueSerial=0,pendingHill=null;
+let venueSerial=0,pendingHill=null,hillSwapTimer=null;
 function applyPendingHill() {
   if(!pendingHill)return;
   const hill=pendingHill;
@@ -10826,19 +10826,35 @@ function announceHill(hill) {
   card.classList.toggle('preview',!competition&&!onlineJump&&!careerAttempt);
   card.classList.toggle('leaving',false);
   card.hidden=false;
+  return serial;
+}
+function finishHillBanner(serial) {
+  if(!window.setTimeout||serial==null||serial!==venueSerial)return;
+  const card=$('venue-intro');
   requestAnimationFrame(()=>requestAnimationFrame(()=>window.setTimeout(()=>{
     if(serial!==venueSerial)return;
     card.classList.toggle('leaving',true);
     window.setTimeout(()=>{if(serial===venueSerial)card.hidden=true;},260);
-  },1300)));
+  },1200)));
 }
 function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
+  let bannerSerial=null;
   if(changed) {
-    announceHill(hill);
-    prepareHill(hill);
-    if(gpu?.setWorld) gpu.setWorld(worldFaces,worldLamps);
-    else if(gpu) {dropRenderer();legacyRenderer();}
+    bannerSerial=announceHill(hill);
+    const prevFrozen=frameFrozen;
+    frameFrozen=true;
+    try {
+      prepareHill(hill);
+      if(gpu?.setWorld) gpu.setWorld(worldFaces,worldLamps);
+      else if(gpu) {dropRenderer();legacyRenderer();}
+    } finally {
+      frameFrozen=prevFrozen;
+      last=0;
+      accumulator=0;
+      cameraReset=true;
+    }
+    finishHillBanner(bannerSerial);
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
   init(wind,sideWind,variableWind);
@@ -10867,7 +10883,11 @@ function hillPanel() {
         if(hill.id===activeHill.id||!window.requestAnimationFrame) {useHill(hill);return;}
         announceHill(hill);
         pendingHill=hill;
-        requestAnimationFrame(()=>requestAnimationFrame(applyPendingHill));
+        if(hillSwapTimer)window.clearTimeout(hillSwapTimer);
+        // Yield briefly so the dialog closes and the venue card paints before swapping the 3D world.
+        requestAnimationFrame(()=>{
+          hillSwapTimer=window.setTimeout(()=>{hillSwapTimer=null;applyPendingHill();},28);
+        });
       });
       list.append(option);
     }
@@ -11388,6 +11408,11 @@ function frame(time) {
     snowClock=null;
     renderScale.pause();
     updateFlightAudio(s,false);
+    return;
+  }
+  const idleMenu=!firstScene&&!$('intro').hidden&&!modal&&!openingFilm&&!ceremony&&!replay&&!cpuShow&&!onlineLive&&panoramaRemaining<=0;
+  if(idleMenu&&last&&time-last<48) {
+    renderScale.pause();
     return;
   }
   const previousTime=last;
