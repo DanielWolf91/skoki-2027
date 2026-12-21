@@ -933,13 +933,35 @@ function start(stamp=null) {
       useCamera(favorite.view,favorite);
     }
   } else if(cameraSettings.view===6) useCamera(jumpingView);
+  const fromMenu=!$('intro').hidden;
+  const smoothStart=fromMenu&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches&&!onlineLive&&!replay&&!ceremony;
   $('intro').hidden=true;
-  cameraReset=true;
+  if(smoothStart) {
+    // Smooth straight-line glide from the current menu panorama down to the jumper on the gate.
+    s.camReset=false;
+    cameraReset=false;
+    cameraSettling=0;
+    skySwap={
+      phase:'descend',
+      t:0,
+      anchored:true,
+      riseDuration:1.20,
+      descendDuration:1.85,
+      fromEye:eye.slice(),
+      fromAim:aim.slice(),
+      fromFocal:shownFocal||.74,
+      skyEye:eye.slice(),
+      skyAim:aim.slice(),
+      skyFocal:shownFocal||.74
+    };
+  } else {
+    cameraReset=true;
+  }
   $('hud').hidden=false;
   $('touch').hidden=false;
   s.waited=0;
   s.gateCamera={...cameraSettings};
-  s.gateIntroShown=false;
+  s.gateIntroShown=smoothStart;
   s.waitStamp=stamp;
   const field=onlineJump?onlineJump.field:localRoundField();
   const final=onlineJump?.round===2||competition?.stage==='final'&&!competition.events[competition.index].team;
@@ -8410,8 +8432,9 @@ function viewGoal(actor=s,settings=cameraSettings) {
   } else if(view===2) {
     const stretch=clamp(height/width*1.45,1,2.6);
     const alpine=activeHill.id==='planica';
-    plannedEye=[((alpine?23:61)-36*stretch)*hillScale,(alpine?14+30*stretch:29+63*stretch)*hillHeight,-156*stretch*hillScale];
-    plannedAim=[53*hillScale,(alpine?-18:-23)*hillHeight,alpine?22*hillWidth:0];
+    // Positive Z puts the inrun tower (-X) on the LEFT of the screen, matching the jump direction.
+    plannedEye=[((alpine?23:61)-36*stretch)*hillScale,(alpine?14+30*stretch:29+63*stretch)*hillHeight,156*stretch*hillScale];
+    plannedAim=[53*hillScale,(alpine?-18:-23)*hillHeight,alpine?-22*hillWidth:0];
     focal=alpine?.62:.744;
   } else if(view===6) {
     const {x,y,z,prop}=resultsVenue();
