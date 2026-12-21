@@ -5263,9 +5263,11 @@ function spectator(x,y,z,facing,role='fan',near=false) {
     }
     if(signals||random()<.36) {
       const [hx,hy,hz]=lifted;
-      box(hx-.013,hy-.065,hz-.013,.026,.76,.026,steel);
+      const poleW=coach?.018:.026,poleH=coach?.45:.76;
+      box(hx-poleW*.5,hy-.065,hz-poleW*.5,poleW,poleH,poleW,steel);
       markMotion(moving,motion);
-      flagAt(lifted,[side,-dir],facing,phase,.68,coach?.78:.74,coach?.44:.46,fan,coach?['#f9f1d8','#d94d43']:undefined);
+      flagAt(lifted,[side,-dir],facing,phase,coach?.40:.68,coach?.312:.74,coach?.176:.46,fan,
+        coach?['#178a5b','#12704a']:undefined,coach?'START':null);
     } else {
       markMotion(moving,motion);
     }
@@ -8909,7 +8911,7 @@ function render(elapsed,blend=1,visualTime=0) {
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   let {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
   let swapActive=false;
-  if(skySwap&&!cut&&!openingFilm&&!replay&&!cpuShow&&!ceremony&&!onlineLive) {
+  if(skySwap&&!cut&&!openingFilm&&!replay&&!cpuShow&&!ceremony&&!onlineLive&&!cameraReset&&!s.camReset) {
     swapActive=true;
     skySwap.t+=elapsed;
     if(skySwap.phase==='rise') {
