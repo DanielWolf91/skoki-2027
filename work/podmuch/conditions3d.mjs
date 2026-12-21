@@ -120,9 +120,9 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   }
   banks.forEach(aimBeam);
   scene.fog=new FogExp2(0xa7c6db,.00113);
-  function apply(selection,key,hemi,fill,time,settings,view,actor,hillId) {
+  function apply(selection,key,hemi,fill,time,settings,view,actor,hillId,clearMenu=false) {
     for(const {beam} of banks)beam.material.uniforms.clock.value=time;
-    const id=selection.day+'-'+selection.weather+'-'+hillId;
+    const id=selection.day+'-'+selection.weather+'-'+hillId+'-'+(clearMenu?'m':'g');
     if(id===selected&&!current.night)return;
     const changed=id!==selected;
     selected=id;
@@ -171,8 +171,8 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     fill.intensity=current.fill+diffuse*.19;
     fogHue.set(current.fog);
     weatherTint.set(current.night?0x354761:0xc2d0db);
-    scene.fog.color.copy(fogHue).lerp(weatherTint,haze);
-    scene.fog.density=currentWeather.fog;
+    scene.fog.color.copy(fogHue).lerp(weatherTint,clearMenu?Math.min(haze,.35):haze);
+    scene.fog.density=clearMenu?Math.min(currentWeather.fog,.00145):currentWeather.fog;
     for(let i=0;i<banks.length;i++) {
       const {lamp,halo,bulb,beam}=banks[i];
       lamp.visible=halo.visible=bulb.visible=current.night===1;

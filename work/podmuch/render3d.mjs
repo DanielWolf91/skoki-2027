@@ -1338,7 +1338,7 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
     if(pressure){
       settings={...settings,renderScale:Math.min(settings.renderScale,pressure===1?.83:.69)};
     }
-    skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor,hill.hillId);
+    skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor,hill.hillId,hill.view===2);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       if(!portraitLight.parent) scene.add(portraitLight);

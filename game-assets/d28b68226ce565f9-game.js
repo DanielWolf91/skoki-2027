@@ -8182,11 +8182,14 @@ function setSkySwapVeil(value) {
   if(value>.002) stage.style.setProperty?.('--sky-swap-veil',value.toFixed(3));
   else stage.style.removeProperty?.('--sky-swap-veil');
 }
-function aerialVantage() {
-  const stretch=clamp(height/Math.max(1,width)*1.3,1,2.1);
+function aerialVantage(goalEye=eye,goalAim=aim) {
+  const dx=goalEye[0]-goalAim[0],dz=goalEye[2]-goalAim[2];
+  const dist=Math.hypot(dx,dz);
+  const ux=dist>.5?dx/dist:-1,uz=dist>.5?dz/dist:0;
+  const pull=128*hillScale,lift=78*hillHeight;
   return {
-    eye:[32*hillScale,(92+46*stretch)*hillHeight,-168*stretch*hillScale],
-    aim:[50*hillScale,-22*hillHeight,0],
+    eye:[goalAim[0]+ux*(Math.max(dist,6)+pull),goalEye[1]+lift,goalAim[2]+uz*(Math.max(dist,6)+pull)],
+    aim:goalAim.slice(),
     focal:.54
   };
 }
@@ -8890,15 +8893,23 @@ function render(elapsed,blend=1,visualTime=0) {
       plannedEye=[0,1,2].map(i=>mix(skySwap.fromEye[i],skySwap.skyEye[i],ease));
       plannedAim=[0,1,2].map(i=>mix(skySwap.fromAim[i],skySwap.skyAim[i],ease));
       scale=mix(skySwap.fromFocal,skySwap.skyFocal,ease);
-      setSkySwapVeil(ease*.48);
+      setSkySwapVeil(ease*.22);
       if(u>=1){skySwap.phase='hold';skySwap.t=0;}
     } else if(skySwap.phase==='hold') {
       const drift=Math.sin(skySwap.t*.65)*3.2*hillScale;
       plannedEye=[skySwap.skyEye[0]+drift,skySwap.skyEye[1]+Math.sin(skySwap.t*.85)*1.2*hillHeight,skySwap.skyEye[2]];
       plannedAim=skySwap.skyAim.slice();
       scale=skySwap.skyFocal;
-      setSkySwapVeil(.48);
+      setSkySwapVeil(.22);
     } else if(skySwap.phase==='descend') {
+      // Anchor the high start straight back and up along the target camera's own ray (zero 180° swing).
+      if(!skySwap.anchored) {
+        const start=aerialVantage(plannedEye,plannedAim);
+        skySwap.skyEye=start.eye;
+        skySwap.skyAim=start.aim;
+        skySwap.skyFocal=start.focal;
+        skySwap.anchored=true;
+      }
       const u=clamp(skySwap.t/skySwap.descendDuration,0,1);
       // Quintic smoothstep eliminates the sudden drop at the start so the glide is calm on the eyes.
       const ease=u*u*u*(u*(u*6-15)+10);
@@ -8909,7 +8920,7 @@ function render(elapsed,blend=1,visualTime=0) {
       const clearance=snowfield(plannedEye[0],plannedEye[2])+2.6;
       const guard=(1-u)*(1-u);
       if(plannedEye[1]<clearance) plannedEye[1]=mix(plannedEye[1],clearance,guard);
-      setSkySwapVeil((1-ease)*.48);
+      setSkySwapVeil((1-ease)*.22);
       if(u>=1){skySwap=null;setSkySwapVeil(0);}
     }
   } else if(skySwap) {
@@ -10072,8 +10083,8 @@ function useHillAsync(hill) {
     skySwap={
       phase:'rise',
       t:0,
-      riseDuration:.95,
-      descendDuration:1.95,
+      riseDuration:1.20,
+      descendDuration:2.45,
       fromEye:eye.slice(),
       fromAim:aim.slice(),
       fromFocal:shownFocal||.74,
@@ -10089,9 +10100,9 @@ function useHillAsync(hill) {
   hillSwitchFrozen=prevFrozen;
   requestAnimationFrame(()=>window.setTimeout(async()=>{
     if(!current())return;
-    // Wait for the camera to reach high altitude (max ~1.4 s) and the worker geometry to finish.
+    // Wait for the camera to reach high altitude (max ~1.7 s) and the worker geometry to finish.
     if(!reduced) {
-      const riseLimit=performance.now()+1400;
+      const riseLimit=performance.now()+1700;
       while(current()&&skySwap&&skySwap.phase==='rise'&&performance.now()<riseLimit)
         await new Promise(resolve=>window.setTimeout(resolve,24));
       if(!current())return;
@@ -10119,20 +10130,20 @@ function useHillAsync(hill) {
     init();
     finishHillBanner(serial);
     if(!reduced) {
-      const nextSky=aerialVantage();
       cameraReset=false;
-      // Start the descent from the new hill's matching sky vantage into the saved camera framing.
+      // Start the descent straight along the target camera's own ray (anchored on first frame).
       skySwap={
         phase:'descend',
         t:0,
-        riseDuration:.95,
-        descendDuration:1.95,
-        fromEye:nextSky.eye,
-        fromAim:nextSky.aim,
-        fromFocal:nextSky.focal,
-        skyEye:nextSky.eye,
-        skyAim:nextSky.aim,
-        skyFocal:nextSky.focal
+        anchored:false,
+        riseDuration:1.20,
+        descendDuration:2.45,
+        fromEye:eye.slice(),
+        fromAim:aim.slice(),
+        fromFocal:.54,
+        skyEye:eye.slice(),
+        skyAim:aim.slice(),
+        skyFocal:.54
       };
       if(!competition) panoramaRemaining=0;
     } else {
