@@ -9164,14 +9164,16 @@ function setSkySwapVeil(value) {
   if(value>.002) stage.style.setProperty?.('--sky-swap-veil',value.toFixed(3));
   else stage.style.removeProperty?.('--sky-swap-veil');
 }
-function aerialVantage(goalEye=eye,goalAim=aim) {
-  const dx=goalEye[0]-goalAim[0],dz=goalEye[2]-goalAim[2];
+function aerialVantage(goalEye=eye,goalAim=aim,subject=[s.x,s.y+1.0,s.z||0]) {
+  // Always extend along the ray from the jumper through the camera so the descent
+  // moves in a dead-straight line onto the jumper without crossing sides or spinning 180°.
+  const dx=goalEye[0]-subject[0],dz=goalEye[2]-subject[2];
   const dist=Math.hypot(dx,dz);
   const ux=dist>.5?dx/dist:-1,uz=dist>.5?dz/dist:0;
-  const pull=128*hillScale,lift=78*hillHeight;
+  const pull=95*hillScale,lift=62*hillHeight;
   return {
-    eye:[goalAim[0]+ux*(Math.max(dist,6)+pull),goalEye[1]+lift,goalAim[2]+uz*(Math.max(dist,6)+pull)],
-    aim:goalAim.slice(),
+    eye:[goalEye[0]+ux*pull,goalEye[1]+lift,goalEye[2]+uz*pull],
+    aim:[mix(subject[0],goalAim[0],.35),mix(subject[1],goalAim[1],.35),mix(subject[2],goalAim[2],.35)],
     focal:.54
   };
 }
@@ -9886,11 +9888,12 @@ function render(elapsed,blend=1,visualTime=0) {
     } else if(skySwap.phase==='descend') {
       // Anchor the high start straight back and up along the target camera's own ray (zero 180° swing).
       if(!skySwap.anchored) {
-        const start=aerialVantage(plannedEye,plannedAim);
+        const start=aerialVantage(plannedEye,plannedAim,[actor.x,actor.y+1.0,actor.z||0]);
         skySwap.skyEye=start.eye;
         skySwap.skyAim=start.aim;
         skySwap.skyFocal=start.focal;
         skySwap.anchored=true;
+        cameraSettling=0;
       }
       const u=clamp(skySwap.t/skySwap.descendDuration,0,1);
       // Quintic smoothstep eliminates the sudden drop at the start so the glide is calm on the eyes.
@@ -9903,7 +9906,7 @@ function render(elapsed,blend=1,visualTime=0) {
       const guard=(1-u)*(1-u);
       if(plannedEye[1]<clearance) plannedEye[1]=mix(plannedEye[1],clearance,guard);
       setSkySwapVeil((1-ease)*.22);
-      if(u>=1){skySwap=null;setSkySwapVeil(0);}
+      if(u>=1){skySwap=null;cameraSettling=0;setSkySwapVeil(0);}
     }
   } else if(skySwap) {
     skySwap=null;
@@ -9929,7 +9932,7 @@ function render(elapsed,blend=1,visualTime=0) {
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
   const k=reset||swapActive||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
-  if(!cut&&cameraSettling>0) {
+  if(!cut&&!swapActive&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
     const from=Math.atan2(a[1],a[0]),to=Math.atan2(b[1],b[0]);
     const angle=from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*k;
