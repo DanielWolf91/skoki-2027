@@ -8176,7 +8176,20 @@ function snowSpray(actor,geometry,{age,impact,skid,fall}) {
     face([back,left,top],'#e4eef5',geometry);
   }
 }
-let cameraReset=true,lastCameraActor=null,cameraSettling=0,shownFocal=0,shownCenterX=.5,shownCenterY=.46,panoramaRemaining=0;
+let cameraReset=true,lastCameraActor=null,cameraSettling=0,shownFocal=0,shownCenterX=.5,shownCenterY=.46,panoramaRemaining=0,skySwap=null;
+function setSkySwapVeil(value) {
+  if(!stage?.style) return;
+  if(value>.002) stage.style.setProperty?.('--sky-swap-veil',value.toFixed(3));
+  else stage.style.removeProperty?.('--sky-swap-veil');
+}
+function aerialVantage() {
+  const stretch=clamp(height/Math.max(1,width)*1.3,1,2.1);
+  return {
+    eye:[32*hillScale,(92+46*stretch)*hillHeight,-168*stretch*hillScale],
+    aim:[50*hillScale,-22*hillHeight,0],
+    focal:.54
+  };
+}
 const framing={...cameraSettings};
 function cameraPanelOpen() {
   const panel=$('panel');
@@ -8866,7 +8879,43 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gateShot)s.gateIntroShown=true;
   const cameraGoal=cut?cut:openingFilm?introView():tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
-  const {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
+  let {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
+  let swapActive=false;
+  if(skySwap&&!cut&&!openingFilm&&!replay&&!cpuShow&&!ceremony&&!onlineLive) {
+    swapActive=true;
+    skySwap.t+=elapsed;
+    if(skySwap.phase==='rise') {
+      const u=clamp(skySwap.t/skySwap.riseDuration,0,1);
+      const ease=u*u*(3-2*u);
+      plannedEye=[0,1,2].map(i=>mix(skySwap.fromEye[i],skySwap.skyEye[i],ease));
+      plannedAim=[0,1,2].map(i=>mix(skySwap.fromAim[i],skySwap.skyAim[i],ease));
+      scale=mix(skySwap.fromFocal,skySwap.skyFocal,ease);
+      setSkySwapVeil(ease*.58);
+      if(u>=1){skySwap.phase='hold';skySwap.t=0;}
+    } else if(skySwap.phase==='hold') {
+      const drift=Math.sin(skySwap.t*.85)*4*hillScale;
+      plannedEye=[skySwap.skyEye[0]+drift,skySwap.skyEye[1]+Math.sin(skySwap.t*1.1)*1.5*hillHeight,skySwap.skyEye[2]];
+      plannedAim=skySwap.skyAim.slice();
+      scale=skySwap.skyFocal;
+      setSkySwapVeil(.58);
+    } else if(skySwap.phase==='descend') {
+      const u=clamp(skySwap.t/skySwap.descendDuration,0,1);
+      // Smooth ease-out-cubic descent: brisk pull-down that settles gently into the saved camera.
+      const ease=1-Math.pow(1-u,3);
+      plannedEye=[0,1,2].map(i=>mix(skySwap.skyEye[i],plannedEye[i],ease));
+      plannedAim=[0,1,2].map(i=>mix(skySwap.skyAim[i],plannedAim[i],ease));
+      scale=mix(skySwap.skyFocal,scale,ease);
+      // Keep the camera safely above terrain during the mid-air sweep, relaxing cleanly at the end.
+      const clearance=snowfield(plannedEye[0],plannedEye[2])+2.6;
+      const guard=(1-u)*(1-u);
+      if(plannedEye[1]<clearance) plannedEye[1]=mix(plannedEye[1],clearance,guard);
+      setSkySwapVeil((1-ease)*.58);
+      if(u>=1){skySwap=null;setSkySwapVeil(0);}
+    }
+  } else if(skySwap) {
+    skySwap=null;
+    setSkySwapVeil(0);
+  }
   const detail=replay?.directed?tvFocusWeight(replay.time):0;
   const fireworks=actor.nightCelebration&&!replay&&!ceremony&&!panorama&&!cpuShow&&!onlineLive&&
     conditions.day==='night'?actor.tick-actor.outStart:-1;
@@ -8878,14 +8927,14 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   // Follow the interpolated skier directly. Ease only changes of framing, so
   // the camera cannot trail several metres behind at the end of the inrun.
-  if(!reset&&(recordReplay||!fixedView(framing.view))) {
+  if(!reset&&!swapActive&&(recordReplay||!fixedView(framing.view))) {
     const dx=actor.x-lastCameraActor.x,dy=actor.y-lastCameraActor.y,dz=actor.z-lastCameraActor.z;
     eye[0]+=dx;eye[1]+=dy;aim[0]+=dx;aim[1]+=dy;
     eye[2]+=dz;aim[2]+=dz;
   }
   lastCameraActor??={};
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
-  const k=reset||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
+  const k=reset||swapActive||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
   if(!cut&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
@@ -9983,6 +10032,8 @@ function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   let bannerSerial=null;
   if(changed) {
+    skySwap=null;
+    setSkySwapVeil(0);
     bannerSerial=announceHill(hill);
     const prevFrozen=frameFrozen;
     frameFrozen=true;
@@ -10009,18 +10060,45 @@ let hillSwitchToken=0,hillSwitchFrozen=null;
 function useHillAsync(hill) {
   const token=++hillSwitchToken;
   if(!gpu?.setWorldAsync||!window.requestAnimationFrame||onlineLive||replay||ceremony) {useHill(hill);return;}
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const serial=announceHill(hill);
   pendingHill=null;
+  const current=()=>token===hillSwitchToken;
+  const key=hillGeometryKey(hill);
+  // Start preparing uncached venue geometry right away while the camera ascends.
+  if(!preparedHills.has(key)) preloadVenue(hill);
+  if(!reduced) {
+    const start=aerialVantage();
+    skySwap={
+      phase:'rise',
+      t:0,
+      riseDuration:.52,
+      descendDuration:1.15,
+      fromEye:eye.slice(),
+      fromAim:aim.slice(),
+      fromFocal:shownFocal||.74,
+      skyEye:start.eye,
+      skyAim:start.aim,
+      skyFocal:start.focal
+    };
+  } else {
+    skySwap=null;
+    setSkySwapVeil(0);
+  }
   const prevFrozen=hillSwitchFrozen??frameFrozen;
   hillSwitchFrozen=prevFrozen;
-  frameFrozen=true;
-  const current=()=>token===hillSwitchToken;
   requestAnimationFrame(()=>window.setTimeout(async()=>{
     if(!current())return;
+    // Wait for the camera to reach high altitude (max ~0.85 s) and the worker geometry to finish.
+    if(!reduced) {
+      const riseLimit=performance.now()+850;
+      while(current()&&skySwap&&skySwap.phase==='rise'&&performance.now()<riseLimit)
+        await new Promise(resolve=>window.setTimeout(resolve,24));
+      if(!current())return;
+    }
     let ok=false;
+    frameFrozen=true;
     try {
-      // Let the geometry worker prepare an uncached venue off the main thread (max ~4 s), then reuse it.
-      const key=hillGeometryKey(hill);
       if(!preparedHills.has(key)) {
         preloadVenue(hill);
         const until=performance.now()+4000;
@@ -10036,11 +10114,33 @@ function useHillAsync(hill) {
     if(!ok)return;
     hillSwitchFrozen=null;
     frameFrozen=prevFrozen;
-    last=0;accumulator=0;cameraReset=true;
-    finishHillBanner(serial);
+    last=0;accumulator=0;
     remember('podmuch-active-hill',hill.id);
     init();
-    if(!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
+    finishHillBanner(serial);
+    if(!reduced) {
+      const nextSky=aerialVantage();
+      cameraReset=false;
+      // Start the descent from the new hill's matching sky vantage into the saved camera framing.
+      skySwap={
+        phase:'descend',
+        t:0,
+        riseDuration:.52,
+        descendDuration:1.15,
+        fromEye:nextSky.eye,
+        fromAim:nextSky.aim,
+        fromFocal:nextSky.focal,
+        skyEye:nextSky.eye,
+        skyAim:nextSky.aim,
+        skyFocal:nextSky.focal
+      };
+      if(!competition) panoramaRemaining=0;
+    } else {
+      cameraReset=true;
+      skySwap=null;
+      setSkySwapVeil(0);
+      if(!competition) panoramaRemaining=1.15;
+    }
   },20));
 }
 function hillPanel() {
@@ -10591,7 +10691,7 @@ function frame(time) {
     updateFlightAudio(s,false);
     return;
   }
-  const idleMenu=!firstScene&&!$('intro').hidden&&!modal&&!openingFilm&&!ceremony&&!replay&&!cpuShow&&!onlineLive&&panoramaRemaining<=0;
+  const idleMenu=!firstScene&&!$('intro').hidden&&!modal&&!openingFilm&&!ceremony&&!replay&&!cpuShow&&!onlineLive&&panoramaRemaining<=0&&!skySwap;
   if(idleMenu&&last&&time-last<48) {
     renderScale.pause();
     return;
