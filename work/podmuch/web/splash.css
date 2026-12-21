@@ -10,6 +10,7 @@
 #launch-progress::-webkit-progress-value{background:linear-gradient(90deg,#20baa9,#8bffea);transition:width .11s ease-out;border-radius:20px}
 #launch-progress::-moz-progress-bar{background:#62e8d2}
 #launch-fact{color:#d4e4ee;line-height:1.45;font-size:clamp(13px,1.07vw,16px);min-height:3em;max-width:49ch;text-wrap:pretty}
+#launch-version{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));font:600 clamp(11px,.9vw,13px)/1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:#e6f4f8c7;text-shadow:0 1px 8px #021727,0 0 2px #021727;pointer-events:none}
 .launch-snow{position:absolute;inset:-130px;pointer-events:none;background-image:radial-gradient(1.7px 1.7px at 30px 21px,#fffc,transparent),radial-gradient(2.4px 2.4px at 59px 90px,#fff8,transparent);background-size:120px 120px;animation:drift 4s linear infinite}
 @keyframes drift{to{transform:translate(-120px,120px)}}
 @media(max-aspect-ratio:1/1){
