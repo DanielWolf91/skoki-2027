@@ -9312,19 +9312,24 @@ function tvCamera(actor,shot,aspect=width/height) {
         yawShake+=landPulse*Math.sin(landDt*31+1.2)*.018;
       }
     }
-    // Look down the inrun track, steeply forward across the skis in flight, and along the outrun after landing.
-    const basePitch=inAir?-.46:inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
+    // Smoothly blend into a wider helmet-cam angle after takeoff so the real 3D V-style skis
+    // frame the lower-left and lower-right edges of the view while keeping the slope clear.
+    const airBlend=inAir?smooth(0,.35,Math.max(0,takeoffDt)):0;
+    const basePitch=inAir?mix(-.46,-.54,airBlend):inrun?clamp(Math.atan(slope(ramp,actor.x))-.11,-.95,-.05):
       clamp(Math.atan(slope(terrain,actor.x))-.08,-.75,.05);
     const lookPitch=clamp(basePitch+pitchShake,-1.15,.22);
     const lookYaw=yaw+yawShake;
     const dirX=Math.cos(lookYaw)*Math.cos(lookPitch),dirY=Math.sin(lookPitch),dirZ=Math.sin(lookYaw)*Math.cos(lookPitch);
     const sideX=-Math.sin(yaw),sideZ=Math.cos(yaw);
-    // Offset slightly in front of the goggles so the near plane clears the helmet while keeping the skis visible.
-    const plannedEye=[actor.x+hx+dirX*.28+sideX*shakeSide,modelY+hy+dirY*.28+.03+shakeY,side+hz+dirZ*.28+sideZ*shakeSide];
+    // Lift slightly above the helmet in flight so the camera clears the shell and sees both V-style skis.
+    const fwdOff=mix(.28,.22,airBlend);
+    const upOff=mix(.03,.32,airBlend);
+    const plannedEye=[actor.x+hx+dirX*fwdOff+sideX*shakeSide,modelY+hy+dirY*fwdOff+upOff+shakeY,side+hz+dirZ*fwdOff+sideZ*shakeSide];
     const plannedAim=[plannedEye[0]+dirX*18,plannedEye[1]+dirY*18,plannedEye[2]+dirZ*18];
-    // Slight wide-angle shift at top speed for an authentic sense of rush.
+    // Slight wide-angle shift at top speed and during flight for authentic peripheral ski visibility.
     const speedFov=1-speedLoad*.06;
-    return {plannedEye,plannedAim,focal:clamp(aspect*.58*speedFov,.36,.66)};
+    const baseFov=mix(.58,.44,airBlend);
+    return {plannedEye,plannedAim,focal:clamp(aspect*baseFov*speedFov,.30,.66)};
   }
   if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
   const {x,y,z}=actor;
