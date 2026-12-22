@@ -379,31 +379,34 @@ function attachFace(model,face) {
   model.add(skin);
 }
 
-// The two suits share one animated skeleton, face and removable headgear mounts.
-function attachV27(model,variant,helmet,goggles) {
+// Outfit variants share one animated skeleton, face and removable headgear mounts.
+function attachOutfits(model,items,helmet,goggles) {
   const reference=model.getObjectByProperty('isSkinnedMesh',true);
-  const body=variant.getObjectByName('V27Body');
-  body.traverse(part=>{
-    if(part.isSkinnedMesh) part.bind(reference.skeleton,reference.bindMatrix);
-  });
   model.traverse(part=>{
     if(part.isMesh&&part.name!=='FaceScan'&&part.material.name!=='Pasek kasku') part.userData.variant='classic';
   });
-  for(const [parent,group] of [[model,body],[helmet,variant.getObjectByName('V27Shell')],[goggles,variant.getObjectByName('V27Visor')]]) {
-    group.traverse(part=>{if(part.isMesh) part.userData.variant='v27';});
-    parent.add(group);
+  for(const [id,scene] of items) {
+    for(const [parent,node] of [[model,'V27Body'],[helmet,'V27Shell'],[goggles,'V27Visor']]) {
+      const group=scene.getObjectByName(node);
+      group.traverse(part=>{
+        if(part.isSkinnedMesh) part.bind(reference.skeleton,reference.bindMatrix);
+        if(part.isMesh) part.userData.variant=id;
+      });
+      parent.add(group);
+    }
   }
 }
 
-export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset) {
+export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset,v28Asset) {
   const loader=new GLTFLoader();
-  const [file,boot,goggles,face,helmet,v27]=await Promise.all([
+  const [file,boot,goggles,face,helmet,v27,v28]=await Promise.all([
     loader.parseAsync(binary,''),
     bootAsset?loader.parseAsync(bootAsset,''):null,
     gogglesAsset?loader.parseAsync(gogglesAsset,''):null,
     faceAsset?loader.parseAsync(faceAsset,''):null,
     helmetAsset?loader.parseAsync(helmetAsset,''):null,
-    v27Asset?loader.parseAsync(v27Asset,''):null
+    v27Asset?loader.parseAsync(v27Asset,''):null,
+    v28Asset?loader.parseAsync(v28Asset,''):null
   ]);
   const model=file.scene;
   // Equipment is authored in the rig's resting coordinates.
@@ -421,7 +424,7 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   if(face) attachFace(model,face.scene);
   if(helmet) mount(helmet.scene,'head');
   if(goggles) mount(goggles.scene,'head');
-  if(v27) attachV27(model,v27.scene,helmet.scene,goggles.scene);
+  if(v27||v28) attachOutfits(model,[['v27',v27?.scene],['v28',v28?.scene]].filter(([,scene])=>scene),helmet.scene,goggles.scene);
   return rigAthlete(model);
 }
 function rigAthlete(model,ownMaterials=false,print=racePrint()) {
@@ -430,6 +433,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   const matrix=new Matrix4(),stretch=new Matrix4();
   const prepared=new Set();
   const variants=[];
+  const availableVariants=new Set(['classic']);
   const outfit={print,suit:new Color('#365b69'),legs:new Color('#1e2e39'),helmet:new Color('#dde8e0'),
     boots:new Color('#353e48'),gloves:new Color('#192333'),goggles:new Color(.49,.69,.93),bootTint:{value:0},
     traits:new Vector2(),flex:new Vector3(),flow:new Vector2(),dust:new Vector2(),bib:new Vector2(1,0),team:{value:0}};
@@ -468,6 +472,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     if(object.isMesh) {
       if(object.userData.variant) {
         variants.push(object);
+        availableVariants.add(object.userData.variant);
         object.visible=object.userData.variant==='classic';
       }
       if(ownMaterials) object.material=object.material.clone();
@@ -494,7 +499,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
   }
   function update(rig,style,actor=null,selection=null) {
     const {origin,roll,angle,joints,yaw=0}=rig;
-    const variant=style?.model==='v27'?'v27':'classic';
+    const variant=availableVariants.has(style?.model)?style.model:'classic';
     if(worn.model!==variant) {
       for(const part of variants) part.visible=part.userData.variant===variant;
       worn.model=variant;
@@ -528,7 +533,7 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     const weatherDust=actor&&!actor.ceremony&&!actor.outfitPreview?snowfall*.22:0;
     const coldFrost=actor&&!actor.ceremony?(selection?.time==='night'?.58:selection?.time==='dawn'||selection?.time==='sunset'?.38:.20)+snowfall*.38:0;
     outfit.dust.set(Math.max(fallDust,weatherDust),clamp(coldFrost,0,.85));
-    outfit.bib.set(style?.bibNumber??(outfit.team.value||variant==='v27'?27:1),style?.yellowBib?1:0);
+    outfit.bib.set(style?.bibNumber??(outfit.team.value||variant!=='classic'?27:1),style?.yellowBib?1:0);
     const [hipL,kneeL]=joints.thighL,[hipR,kneeR]=joints.thighR,[,shoulder]=joints.torso;
     outfit.flex.set(bend(hipL,kneeL,joints.shinL[1]),bend(hipR,kneeR,joints.shinR[1]),
       .5*(bend(kneeL,hipL,shoulder)+bend(kneeR,hipR,shoulder)));
@@ -1049,7 +1054,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
+export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
   const layer=renderer.domElement;
   const budget=gpuBudget(renderer.getContext());
@@ -1084,7 +1089,8 @@ export async function create({faces,asset,v27Asset,bootAsset,gogglesAsset,faceAs
   const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
   const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
   const [athlete,skiPrint,mountainMap,...panoramas]=await Promise.all([
-    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset),v27Asset&&fromBase64(v27Asset)),
+    loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset),
+      v27Asset&&fromBase64(v27Asset),v28Asset&&fromBase64(v28Asset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
     mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null,
     ...skyMaps.map(src=>new TextureLoader().loadAsync(src).catch(()=>null))

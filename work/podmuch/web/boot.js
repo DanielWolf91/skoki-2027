@@ -135,9 +135,10 @@ async function launch() {
   for(const [key,value] of Object.entries({...window.SkokiData,...paths.images}))window['Podmuch'+key]=value;
   let done=0;
   const jobs={...paths.models,SurfaceTiles:paths.surface[0],VenueTiles:paths.venue[0]};
+  const total=Object.keys(jobs).length;
   window.SkokiBoot.resources=Promise.all([include(paths.renderer),...Object.entries(jobs).map(async([name,path])=>{
     window['Podmuch'+name]=await unpack(path);
-    progress(++done<5?'Sprzęt i tekstury':'Model skoczka',3+done*10);
+    progress(++done<5?'Sprzęt i tekstury':'Model skoczka',3+Math.round(done/total*72));
   })]).then(()=>progress('Przygotowanie skoczni',78));
   // Observe failures even when a network error prevents the main game from mounting.
   window.SkokiBoot.resources.catch(fail);

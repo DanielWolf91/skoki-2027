@@ -63,7 +63,7 @@ module.exports=function buildPages({markup,flagStyles,flagLicense,flagImages,log
         const key=['image','gear-image','story-image'][i];
         return '.career-'+selector+'{--'+(i===2?'':'career-')+key+':url('+path.basename(image)+')}';
       }).join('\n')),
-    models:Object.fromEntries(['Athlete','Boot','Face','Helmet','Goggles','V27'].map(name=>{
+    models:Object.fromEntries(['Athlete','Boot','Face','Helmet','Goggles','V27','V28'].map(name=>{
       const file=(name==='Athlete'?'':'athlete-kit/')+name.toLowerCase()+'.glb';
       return [name,asset(file+'.bin',deflateSync(read(file),{level:9}))];
     })),

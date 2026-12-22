@@ -2,7 +2,7 @@
   "game-assets/basis-88a51cf3ec69989c/basis_transcoder.wasm",
   "game-assets/basis-88a51cf3ec69989c/basis_transcoder.js",
   "game-assets/9fb34d657ad435f3-loading.webp",
-  "game-assets/7d4ed68b188026c3-graphics.js",
+  "game-assets/405360de6540318b-graphics.js",
   "game-assets/6c0f4179bab9832e-decoder.js",
   "game-assets/6f0c2c1c8cca05cc-career.js",
   "game-assets/042f6df53dec6e3e-multiplayer.js",
@@ -17,6 +17,7 @@
   "game-assets/cb39203c59ed080a-helmet.glb.bin",
   "game-assets/ca344ba229e065a0-goggles.glb.bin",
   "game-assets/9a56e05169a426b1-v27.glb.bin",
+  "game-assets/701aa45b3763a508-v28.glb.bin",
   "game-assets/6086e3c7267255ca-surface-64.bin",
   "game-assets/30d3453ba58bfe5b-surface-128.bin",
   "game-assets/103e4a524aedf695-surface-256.bin",
@@ -28,5 +29,5 @@
   "game-assets/e6cf5df7e71e6197-mountain-diffuse.webp",
   "game-assets/6c46bf18cb197b0a-snow_field_puresky.webp",
   "game-assets/ce5fef77ed1d64e5-qwantani_sunset_puresky.webp",
-  "game-assets/ff62ed6b30f244c4-game.js"
+  "game-assets/1c36022a3d644911-game.js"
 ]
