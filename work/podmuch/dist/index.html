@@ -9427,18 +9427,16 @@ function recordReplayView(actor,landing,aspect=width/height) {
   return {plannedEye,plannedAim,focal:clamp(aspect*(landing?.89:.80),.35,landing?1.0:.93)};
 }
 function takeoffReplayView(actor,lipTime,aspect=width/height) {
-  const {x,y,z,tick}=actor;
-  const lip=tick-lipTime;
-  const close=smooth(-.66,-.13,lip)*(1-.55*smooth(.17,.61,lip));
-  const side=mix(9.4,7.8,close);
-  const eyeX=x+mix(1.45,.40,close);
-  const eyeY=Math.max(y+mix(2.45,2.0,close),snowfield(eyeX,z-side)+1.2);
-  // Keep the edge in view around the push while the camera tracks the skier.
-  const edge=smooth(-.44,-.13,lip)*(1-smooth(.16,.53,lip));
-  const aimX=x+.33+clamp(-x*.43,-2.8,2.8)*edge;
-  const halfWidth=3.0+edge*Math.max(0,Math.abs(aimX)-2.15,Math.abs(aimX-x)-.75);
-  const focal=Math.min(mix(.81,1.00,close),aspect*side/(2*halfWidth));
-  return {plannedEye:[eyeX,eyeY,z-side],plannedAim:[aimX,y+.64,z],focal};
+  const {x,y,z}=actor;
+  const lipY=ramp(0);
+  const side=9.2;
+  const eyeX=.2;
+  const eyeY=Math.max(lipY+2.05,snowfield(eyeX,-side)+1.2);
+  // Fixed broadcast tripod at the takeoff lip: zero zoom pumping, calm monotonic pan.
+  const aimX=x*.78;
+  const aimY=mix(lipY+.62,y+.68,.62);
+  const focal=clamp(aspect*1.08,.52,1.05);
+  return {plannedEye:[eyeX,eyeY,-side],plannedAim:[aimX,aimY,z*.5],focal};
 }
 function gateOpeningShot(actor,goal) {
   const t=smooth(.78,2.05,actor.waited??0);
