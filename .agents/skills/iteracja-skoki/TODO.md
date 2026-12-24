@@ -52,6 +52,7 @@ Statusy: `Todo` · `In Progress` · `Blocked` · `Done`
 -   [ ] P5-002 Dodać automatycznego reżysera kamer.
 -   [ ] P5-003 Dodać powtórki i slow motion.
 -   [ ] P5-004 Dodać belki i grafiki wyników.
+-   [x] P5-005 Pokazać analizę wybicia w powtórce TV: boczna kamera śledzi skoczka, ujęcie zwalnia do 0,35×, a plansza podaje prędkość, moment i ocenę wybicia.
 
 ## P6 -- Zawody
 

@@ -969,6 +969,26 @@ assert(vm.runInContext(`replay.directed && tvRate(s.flightStart)<.5 && tvRate(s.
   tvRate(.2)===1 && [0,1.58,s.flightStart,(s.flightStart+s.outStart)/2,s.outStart,s.outStart+2]
     .map(tvShot).join('/')==='Trener/Najazd/Próg/Profil/Lądowanie/Wybieg'`,context));
 assert(vm.runInContext(`(() => {
+  const lip=s.flightStart;
+  if(!(Math.abs(tvRate(lip)-.35)<1e-9&&tvRate(lip-.50)===1&&tvRate(lip+.58)===1))return false;
+  for(const aspect of [1280/720,390/740]) {
+    for(const offset of [-.14,0,.14]) {
+      const actor=replayFrame(lip+offset);
+      const {plannedEye,plannedAim,focal}=takeoffReplayView(actor,lip,aspect);
+      const forward=normalize(subtract(plannedAim,plannedEye));
+      const right=normalize(cross(forward,[0,1,0]));
+      const up=cross(right,forward);
+      const horizontalPoints=[[0,ramp(0),0],[actor.x-1.6,actor.y,actor.z],[actor.x+1.6,actor.y+1.7,actor.z]];
+      for(const point of horizontalPoints) {
+        const ray=subtract(point,plannedEye),depth=dot(ray,forward);
+        if(!(depth>0&&Math.abs(dot(ray,right)*focal/depth)<aspect*.5&&
+          Math.abs(dot(ray,up)*focal/depth)<.37))return false;
+      }
+    }
+  }
+  return true;
+})()`,context),'Kamera przy progu zachowuje skoczka i krawędź w kadrze także w pionie, a powtórka zwalnia do 0,35×');
+assert(vm.runInContext(`(() => {
   const clean={flightStart:6,outStart:11,landing:'Telemark',takeoffLead:.012,timing:1};
   const loss=replayHighlight(clean,8,2);
   const late=replayHighlight({...clean,landing:'Podparcie',landingReason:'late'},8,3);
@@ -988,7 +1008,32 @@ assert(Math.abs(vm.runInContext('replay.time',context)-.0125)<1e-9);
 el('replay-takeoff').events.click();
 assert(el('replay-phase').textContent.includes('Wybicie 100%'));
 assert(vm.runInContext('replay.time===s.takeoffTime&&!replay.playing',context));
+assert.equal(el('takeoff-analysis').hidden,false);
+assert.equal(el('analysis-score').textContent,'100%');
+assert.equal(el('analysis-press').hidden,false);
+vm.runInContext('seekReplay(s.flightStart)',context);
+assert.match(el('analysis-speed').textContent,/km\/h$/);
+assert(vm.runInContext(`(() => {
+  const original=s;
+  try {
+    const lip=s.flightStart;
+    s={...s,takeoffTime:lip+.024,takeoffLead:-.024,timing:.75};
+    seekReplay(lip);
+    if(!$('analysis-press').hidden||$('analysis-timing').textContent!=='—')return false;
+    seekReplay(lip+.025);
+    if($('analysis-timing').textContent!=='24 ms po krawędzi'||$('analysis-score').textContent!=='75%'||
+      parseFloat($('analysis-press').style.left)<=50)return false;
+    s={...original,timing:0,takeoffTime:undefined,takeoffLead:undefined};
+    seekReplay(lip+.15);
+    return $('analysis-press').hidden&&$('analysis-timing').textContent==='Brak wybicia'&&$('analysis-score').textContent==='0%';
+  } finally {s=original;seekReplay(original.flightStart);}
+})()`,context),'Analiza respektuje czas naciśnięcia i rozpoznaje brak wybicia');
+el('replay-fps').events.click();
+assert.equal(el('takeoff-analysis').hidden,true);
+el('tv-cut').events.click();
+assert.equal(el('takeoff-analysis').hidden,false);
 el('replay-landing').events.click();
+assert.equal(el('takeoff-analysis').hidden,true);
 assert(vm.runInContext('replay.actor.state==="outrun"&&replay.actor.x===s.touchdownX',context));
 assert(el('replay-phase').textContent.includes('Telemark'));
 el('replay-seek').events.input({target:{value:'.36'}});
