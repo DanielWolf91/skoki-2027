@@ -9021,14 +9021,14 @@ function render(elapsed,blend=1,visualTime=0) {
   }
   // Follow the interpolated skier directly. Ease only changes of framing, so
   // the camera cannot trail several metres behind at the end of the inrun.
-  if(!reset&&!swapActive&&(recordReplay||!fixedView(framing.view))) {
+  if(!reset&&!swapActive&&!takeoffShot&&(recordReplay||!fixedView(framing.view))) {
     const dx=actor.x-lastCameraActor.x,dy=actor.y-lastCameraActor.y,dz=actor.z-lastCameraActor.z;
     eye[0]+=dx;eye[1]+=dy;aim[0]+=dx;aim[1]+=dy;
     eye[2]+=dz;aim[2]+=dz;
   }
   lastCameraActor??={};
   lastCameraActor.x=actor.x;lastCameraActor.y=actor.y;lastCameraActor.z=actor.z;
-  const k=reset||swapActive||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
+  const k=reset||swapActive||takeoffShot||recordReplay&&['Wieża','Trener','Reakcja','FPS'].includes(shot)?1:1-Math.exp(-elapsed*(cameraSettling>0?8.6:framing.view===1?8.2:11.4));
   s.camReset=false;cameraReset=false;
   if(!cut&&!swapActive&&cameraSettling>0) {
     const a=[eye[0]-actor.x,eye[2]-actor.z],b=[plannedEye[0]-actor.x,plannedEye[2]-actor.z];
