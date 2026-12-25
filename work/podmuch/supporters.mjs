@@ -52,13 +52,22 @@ export function makeSupporters(faces,scene,clock) {
         float beat=fanClock.x*(3.4+seed*1.6)+phase;
         float response=smoothstep(.04,.85,fanClock.y*(.86+.5*seed));
         vec3 accent=mix(vec3(.64,.025,.045),vec3(.85,.89,.92),step(.46,seed));
+        float h2=fract(seed*13.7);
+        float h3=fract(seed*23.1);
+        vec3 beanieTint=h2<.22?vec3(.64,.04,.06):h2<.44?vec3(.07,.24,.48):h2<.62?vec3(.08,.36,.34):h2<.80?vec3(.76,.56,.12):vec3(.86,.89,.93);
+        vec3 scarfTint=h3<.25?vec3(.72,.08,.10):h3<.50?vec3(.04,.16,.28):h3<.75?vec3(.14,.40,.38):vec3(.84,.87,.90);
+        vec3 goggleTint=h2<.33?vec3(.018,.034,.052):h2<.66?vec3(.09,.28,.46):vec3(.68,.30,.05);
         if(fanPart.y==1.0) vColor.xyz=vec3(.018,.024,.032);
         if(fanPart.y==2.0) vColor.xyz=mix(vec3(.026,.043,.074),vec3(.082,.10,.12),seed);
-        if(fanPart.y==3.0) vColor.xyz=mix(vec3(.42,.21,.115),vec3(.93,.62,.44),fract(seed*7.0));
-        if(fanPart.y==4.0) vColor.xyz=accent;
-        if(fanPart.y==5.0) vColor.xyz=mix(accent,vec3(.025,.065,.11),step(.5,seed));
-        if(fanPart.y==6.0) vColor.xyz=mix(vec3(.94),accent,.35);
-        if(fanPart.y==7.0) vColor.xyz=vec3(.017,.032,.044);
+        if(fanPart.y==3.0){
+          vec3 skin=mix(vec3(.44,.22,.12),vec3(.95,.66,.49),fract(seed*7.0));
+          float blush=smoothstep(.05,.10,position.z)*(1.0-smoothstep(1.29,1.35,position.y))*smoothstep(1.19,1.25,position.y);
+          vColor.xyz=mix(skin,vec3(.88,.44,.42),blush*.22);
+        }
+        if(fanPart.y==4.0) vColor.xyz=beanieTint;
+        if(fanPart.y==5.0) vColor.xyz=scarfTint;
+        if(fanPart.y==6.0) vColor.xyz=mix(vec3(.94),beanieTint,.35);
+        if(fanPart.y==7.0) vColor.xyz=goggleTint;
         if(fanPart.y==0.0){
           float torso=1.0-step(.145,abs(position.x));
           float quilt=sin(position.y*68.0+seed*3.0);
