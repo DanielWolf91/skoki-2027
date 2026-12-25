@@ -73,6 +73,7 @@ Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmu
 
 ## Transmisja i diagnostyka
 
+- Przy wybiciu narty uginają się pod obciążeniem. Po zejściu z progu dzioby sprężynują przed piętkami, a po wyproście nóg tułów przechodzi do pozycji lotnej.
 - W powtórce TV boczna kamera podąża za skoczkiem i zwalnia przy progu do 0,35×. Plansza **Analiza wybicia** pokazuje prędkość na progu, moment naciśnięcia względem krawędzi i ocenę wybicia. Na osi zielony odcinek oznacza okno trafionego wybicia.
 - W pełnej lokalnej powtórce **Zapisz film** przygotowuje WebM bez dźwięku (30 kl./s, VP9 lub VP8) według wybranej kamery i tempa. Przycisk pojawia się po potwierdzeniu dostępności kodera WebCodecs. Po zakodowaniu wybierz **Pobierz WebM**.
 

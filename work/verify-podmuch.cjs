@@ -1417,6 +1417,16 @@ const kneeAngles=vm.runInContext(`(()=>{
 })()`,context);
 console.log('Knee angles at takeoff',kneeAngles);
 for(const pair of Object.values(kneeAngles)) assert(pair.every(angle=>angle>=170),'Straight knees at takeoff');
+assert(vm.runInContext(`(() => {
+  const lip=s.lipTime;
+  while(s.tick<lip+.33&&s.state==='flight') {steerFlight();simulate(step);}
+  const edge=replayFrame(lip), noseReleased=replayFrame(lip+.09), tailReleased=replayFrame(lip+.14);
+  const load=skiDeflection(edge), nose=skiDeflection(noseReleased), tail=skiDeflection(tailReleased);
+  const firm=skiDeflection({...edge,equipment:{flex:.8}}), soft=skiDeflection({...edge,equipment:{flex:1.2}});
+  const atPush=jumperPose(replayFrame(lip+.07)), inFlight=jumperPose(replayFrame(lip+.32));
+  return load[0]>.075&&nose[0]<-.022&&tail[1]<-.015&&soft[0]>firm[0]&&
+    inFlight.shoulder[1]<atPush.shoulder[1]-.12&&inFlight.spread>atPush.spread;
+})()`,context),'Narty sprężynują od dziobów do piętek, a po wyproście skoczek płynnie przechodzi do pozycji lotnej');
 const liftOff=vm.runInContext(`[0,.045,.15].map(delay=>{
   init(0);start();action();
   while(s.state==='inrun') {

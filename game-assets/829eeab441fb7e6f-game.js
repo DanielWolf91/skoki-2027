@@ -7215,14 +7215,15 @@ function skiDeflection(actor) {
   if(actor.state==='inrun'||actor.state==='flight') {
     const releaseAt=actor.lipTime??actor.tick+secondsToLip(actor);
     const lipAge=actor.tick-releaseAt;
-    const pressAge=Math.min(actor.tick,releaseAt)-(actor.extensionTime??Infinity);
-    const effort=(actor.firstExtensionPower||0)*smooth(0,.032,pressAge);
-    const load=flex*(.036+.039*effort)*smooth(-.19,0,lipAge);
+    const press=actor.extensionTime??actor.takeoffTime??Infinity;
+    const effort=(actor.firstExtensionPower??actor.timing??0)*smooth(0,.032,releaseAt-press+.027);
+    const preload=smooth(-.19,0,lipAge);
+    const load=flex*(.057+.058*effort*smooth(0,.028,actor.tick-press))*preload;
     if(actor.state==='inrun'||lipAge<=0) return [load,load*.54];
-    // Free vibration decays after release. The tail leaves the table after the binding.
+    // Let the nose spring back first. The tail releases after it clears the table.
     const tailDelay=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
-    const rebound=time=>Math.exp(-9*time)*(Math.cos(34*time)+9/34*Math.sin(34*time));
-    const settled=1-smooth(.28,.50,lipAge);
+    const rebound=time=>Math.exp(-6.8*time)*(Math.cos(31*time)+6.8/31*Math.sin(31*time));
+    const settled=1-smooth(.22,.40,lipAge);
     // Air pressure keeps a small bend after the release vibration has settled.
     const airLoad=flex*smooth(.08,.38,lipAge)*clamp((actor.v??actor.takeoffSpeed??0)/26,0,1.3)**2;
     const clearance=actor.y-terrain(actor.x);
@@ -7301,10 +7302,14 @@ function airPose(actor,technique) {
   const fold=1-smooth(idealFlightPitch,openFlightPitch,actor.pitch);
   const arms=actor.armFold??fold;
   const timing=actor.timing??0;
-  // Finish the leg extension, then settle the torso and trailing arms into flight.
+  // The legs finish the push as the upper body moves forward over the skis.
   const delay=.105*(1-timing);
   const openAge=age-delay;
-  const open=blendPose(extension,poses.open,smooth(.12,.58,openAge));
+  const open=blendPose(extension,poses.open,key=>{
+    if(key==='head'||key==='shoulder')return smooth(.078,.39,openAge);
+    if(key==='elbow'||key==='hand')return smooth(.125,.49,openAge);
+    return smooth(.155,.52,openAge);
+  });
   const air=blendPose(open,glidePose(actor.pitch,age,gust),key=>
     key==='elbow'||key==='hand'?arms*smooth(.23,.68,openAge):fold*smooth(.16,.65,openAge));
   // The bindings leave the table first. Keep the tips together until the tails clear.
