@@ -61,10 +61,9 @@ function station(role){
   base.oval(0,1.569,.041,.117,.154,.128,0xd49d80);
   base.oval(0,1.679,.021,.146,.114,.147,dark);
   base.oval(0,1.632,.02,.152,.051,.157,vest);
-  // Ears, brows, nose tip, cheeks, mouth, and sleek tinted sport glasses.
+  // Ears, brows, nose, mouth, and sleek tinted sport glasses.
   for(const s of [-1,1]){
     base.oval(s*.114,1.565,.022,.018,.032,.020,0xc99275);
-    base.oval(s*.054,1.552,.138,.029,.019,.012,0xd88d81);
     base.box(s*.042,1.622,.150,.042,.007,.010,0x3a2a24);
     base.oval(s*.042,1.600,.156,.016,.008,.006,0xf0f4f8);
     base.oval(s*.042,1.600,.159,.008,.007,.005,0x31506b);

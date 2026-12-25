@@ -112,14 +112,8 @@ function trim({box,shell}){
 function face({shell,oval}){
   shell(0xfffaf4,0,0,0,[[-.128,0,0,.057],[-.112,.061,.071,.043],
     [-.065,.086,.088,.031],[-.011,.095,.104,.015],[.041,.091,.11,.005],[.095,.079,.095],[.131,0]],14);
-  oval(0xf7cbbd,0,-.025,.118,.016,.032,.023);
-  oval(0xebb2a4,0,-.039,.132,.011,.010,.008,7);
-  for(const s of sides){
-    oval(0xf9dacb,s*.091,-.019,0,.015,.029,.017,7);
-    // Subtle winter flush on cheeks and nostril shading.
-    oval(0xf2b5aa,s*.053,-.028,.097,.027,.017,.010,7);
-    oval(0x9a6357,s*.008,-.046,.126,.004,.003,.003,6);
-  }
+  oval(0xfce1d3,0,-.025,.118,.016,.032,.023);
+  for(const s of sides)oval(0xf9dacb,s*.091,-.019,0,.015,.029,.017,7);
 }
 function features({oval,box,shell}){
   for(const s of sides){
