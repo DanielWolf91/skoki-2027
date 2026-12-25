@@ -484,22 +484,24 @@ export function makeMountainMaterial(detail,map) {
         float strata=sin(p.y*.37+.75*sin(p.x*.056)+p.z*.044);
         vec2 rockUV=vec2(p.x*.006+p.z*.005,p.y*.007+p.z*.006);
         vec4 rock=texture(surfaceTiles,vec3(rockUV,${surfaceLayers.rock}.0));
-        float exposedFace=grade+ridge*.081+(rock.a-.50)*.45;
-        float snowline=.11*smoothstep(-54.0,159.0,p.y);
-        float stone=smoothstep(.018,.28,exposedFace-snowline);
-        float dust=.047*sin(p.x*.147+p.z*.101)*cos(p.z*.16-p.y*.052);
-        vec3 exposed=diffuseColor.rgb*vec3(.43,.50,.55)*(1.0+.13*strata+(rock.a-.50)*1.38);
-        diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+.15*ridge+dust),exposed,stone*(.90-.45*modelCoverage));
-        roughnessFactor=mix(roughnessFactor,clamp(.79+(rock.b-.50)*.50,.65,1.0),stone);
+        float exposedFace=grade+ridge*.095+(rock.a-.50)*.52;
+        float snowline=.13*smoothstep(-48.0,152.0,p.y);
+        float stone=smoothstep(.008,.22,exposedFace-snowline);
+        float dust=.055*sin(p.x*.147+p.z*.101)*cos(p.z*.16-p.y*.052);
+        vec3 exposed=diffuseColor.rgb*vec3(.34,.41,.50)*(1.0+.18*strata+(rock.a-.50)*1.55);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+.18*ridge+dust),exposed,stone*(.94-.42*modelCoverage));
+        roughnessFactor=mix(roughnessFactor,clamp(.74+(rock.b-.50)*.52,.58,.96),stone);
         #ifdef USE_MAP
           vec3 reliefColor=texture2D(map,vMapUv).rgb;
-          diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.44,.49,.56),vec3(1.07),reliefColor),modelCoverage*.92);
+          diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.38,.44,.54),vec3(1.12),reliefColor),modelCoverage*.94);
         #endif
-        float valleyFog=(1.0-smoothstep(-58.0,52.0,p.y))*0.24;
-        float alpinePeak=smoothstep(48.0,165.0,p.y)*(1.0-stone*0.45);
-        vec3 hazeTint=vec3(.78,.86,.95);
-        diffuseColor.rgb=mix(diffuseColor.rgb,hazeTint,valleyFog);
-        diffuseColor.rgb*=1.0+alpinePeak*0.14;
+        float dist=length(vViewPosition);
+        float aerial=smoothstep(240.0,980.0,dist)*.34;
+        float valleyFog=(1.0-smoothstep(-58.0,46.0,p.y))*.16;
+        float alpinePeak=smoothstep(42.0,158.0,p.y)*(1.0-stone*.48);
+        vec3 hazeTint=vec3(.70,.80,.92);
+        diffuseColor.rgb=mix(diffuseColor.rgb,hazeTint,clamp(valleyFog+aerial,0.,.42));
+        diffuseColor.rgb*=1.0+alpinePeak*.22;
       `
     ).replace('#include <map_fragment>','');
   };
