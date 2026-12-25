@@ -592,11 +592,19 @@ function makeSky(reflections=false) {
         vec3 sky=mix(horizon,zenith,min(1.0,mid*1.24));
         sky=mix(sky,low,smoothstep(0.0,.57,-d.y));
         vec2 p=d.xz/max(.11,d.y+.27)*3.2;
-        float coverNoise=noise(p)*.56+noise(p*2.08)*.26+noise(p*4.29)*.14+noise(p*8.52)*.04;
-        float coverage=smoothstep(.54-cover*.23,.78-cover*.15,coverNoise)*smoothstep(.01,.24,d.y);
-        vec3 muted=mix(vec3(.58,.67,.75),vec3(.038,.057,.084),night);
-        sky=mix(sky,muted,cover*cover*.63);
-        sky=mix(sky,mix(cloud,muted,cover*.47),coverage*.93);
+        float coverNoise=noise(p)*.52+noise(p*2.08)*.25+noise(p*4.29)*.14+noise(p*8.52)*.06+noise(p*15.7)*.03;
+        float coverage=smoothstep(.52-cover*.24,.77-cover*.15,coverNoise)*smoothstep(.005,.24,d.y);
+        float cloudEdge=coverage*(1.0-smoothstep(.66,.92,coverNoise));
+        float cloudThick=smoothstep(.62,.90,coverNoise)*coverage;
+        vec3 muted=mix(vec3(.56,.66,.76),vec3(.036,.056,.088),night);
+        vec3 horizonBand=mix(vec3(.92,.96,1.0)*mix(.14,.28,max(0.,1.-sun.y)),vec3(.05,.09,.17),night);
+        sky+=horizonBand*exp(-max(d.y,0.)*12.)*(1.-cover*.55);
+        sky=mix(sky,muted,cover*cover*.62);
+        vec3 cloudBase=mix(cloud,muted,cover*.42);
+        cloudBase=mix(cloudBase,cloudBase*mix(vec3(.68,.75,.86),vec3(.5,.58,.72),night),cloudThick*.58);
+        float sunForward=pow(max(dot(d,sun),0.0),5.0);
+        vec3 rimGlow=mix(vec3(1.0,.94,.82),vec3(.52,.66,.92),night)*(cloudEdge*(.18+.82*sunForward));
+        sky=mix(sky,cloudBase+rimGlow*(1.-night*.65)*(1.-cover*.45),coverage*.94);
         float longitude=atan(d.z,d.x)*.15915494+skyHeading;
         float latitude=asin(clamp(d.y,0.0,1.0))*.63661977;
         vec3 hdr=(exp2(texture2D(panorama,vec2(longitude,latitude)).rgb*10.0)-1.0)/16.0;
@@ -625,11 +633,25 @@ function makeSky(reflections=false) {
           float fade=smoothstep(.012,.065,separation)*(1.-smoothstep(.1,.62,separation));
           sky+=glare*.32*rays*visibility*fade*smoothstep(0.,.04,sun.y-d.y);
         }
-        vec2 stars=vec2(atan(d.z,d.x)*95.0,d.y*181.0);
-        float q=hash(floor(stars));
-        vec2 delta=fract(stars)-vec2(.24+q*.45,.39+q*.28);
-        float spark=(1.0-smoothstep(.055,.16,length(delta)))*smoothstep(.977,.998,q);
-        sky+=vec3(.52,.67,.98)*spark*night*smoothstep(.11,.55,d.y)*(1.0-cover)*(1.0-coverage);
+        // Two-layer starry night sky with subtle Milky Way dust band and stadium light dome.
+        float clearNight=night*smoothstep(.08,.48,d.y)*(1.0-cover)*(1.0-coverage*.92);
+        vec2 stars1=vec2(atan(d.z,d.x)*95.0,d.y*181.0);
+        float q1=hash(floor(stars1));
+        vec2 d1=fract(stars1)-vec2(.24+q1*.45,.39+q1*.28);
+        float spark1=(1.0-smoothstep(.048,.145,length(d1)))*smoothstep(.970,.997,q1);
+        vec3 starHue=mix(vec3(.68,.80,1.0),vec3(1.0,.90,.74),hash(floor(stars1)+17.3));
+        vec2 stars2=vec2(atan(d.z,d.x)*210.0+13.7,d.y*340.0+7.1);
+        float q2=hash(floor(stars2));
+        vec2 d2=fract(stars2)-vec2(.3+.4*q2,.3+.4*hash(floor(stars2)+5.9));
+        float spark2=(1.0-smoothstep(.06,.18,length(d2)))*smoothstep(.978,.998,q2);
+        float mwAxis=exp(-pow((d.y-.52+d.x*.32)*3.8,2.0));
+        float mwDust=noise(vec2(atan(d.z,d.x)*4.5,d.y*7.0))*noise(vec2(atan(d.z,d.x)*11.0+3.1,d.y*14.0));
+        sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.12,.17,.29)*mwAxis*mwDust*.55)*clearNight;
+        // Subtle floodlight light-dome glow rising behind the venue at night.
+        if(night>.5&&stadium<.5) {
+          float dome=exp(-pow(max(d.y,0.)*5.2,1.6))*(.65+.35*smoothstep(.2,1.0,cover));
+          sky+=vec3(.09,.15,.27)*dome*.75;
+        }
         // Snow below the skyline and the dark tree line are visible in glossy equipment.
         if(stadium>.5) {
           float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);
