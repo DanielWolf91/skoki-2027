@@ -61,19 +61,19 @@ export function makeSupporters(faces,scene,clock) {
         if(fanPart.y==2.0) vColor.xyz=mix(vec3(.026,.043,.074),vec3(.082,.10,.12),seed);
         if(fanPart.y==3.0){
           vec3 skin=mix(vec3(.44,.22,.12),vec3(.95,.66,.49),fract(seed*7.0));
-          float blush=smoothstep(.05,.10,position.z)*(1.0-smoothstep(1.29,1.35,position.y))*smoothstep(1.19,1.25,position.y);
-          vColor.xyz=mix(skin,vec3(.88,.44,.42),blush*.22);
+          float blush=smoothstep(.04,.09,position.z)*(1.0-smoothstep(1.62,1.68,position.y))*smoothstep(1.53,1.59,position.y);
+          vColor.xyz=mix(skin,vec3(.88,.44,.42),blush*.18);
         }
         if(fanPart.y==4.0) vColor.xyz=beanieTint;
         if(fanPart.y==5.0) vColor.xyz=scarfTint;
         if(fanPart.y==6.0) vColor.xyz=mix(vec3(.94),beanieTint,.35);
         if(fanPart.y==7.0) vColor.xyz=goggleTint;
         if(fanPart.y==0.0){
-          float torso=1.0-step(.145,abs(position.x));
-          float quilt=sin(position.y*68.0+seed*3.0);
+          float torso=1.0-step(.155,abs(position.x));
+          float quilt=sin(position.y*52.0+seed*3.0);
           vColor.xyz*=1.0+.12*quilt;
           if(abs(position.x)<.009&&position.z>.03) vColor.xyz=vec3(.035);
-          if(seed>.63&&position.y>.96&&position.y<1.014)vColor.xyz=mix(vColor.xyz,accent,torso*.78);
+          if(seed>.63&&position.y>1.26&&position.y<1.33)vColor.xyz=mix(vColor.xyz,accent,torso*.78);
         }
         float side=sign(position.x);
         float enthusiasm=smoothstep(.12,.58,seed);
@@ -89,12 +89,12 @@ export function makeSupporters(faces,scene,clock) {
       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         objectNormal.xy=wave*objectNormal.xy;`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        vec2 shoulder=vec2(side*.135,1.065);
+        vec2 shoulder=vec2(side*.142,1.395);
         transformed.xy=shoulder+wave*(position.xy-shoulder);
-        transformed.x+=.028*sin(beat*.52)*position.y;
+        transformed.x+=.026*sin(beat*.52)*position.y*.8;
         transformed.y+=response*max(0.0,sin(beat*1.55))*.11;
-        transformed.z+=.021*cos(beat*.42)*position.y;
-        float turn=.30*sin(phase+fanClock.x*.87)*smoothstep(1.13,1.20,position.y);
+        transformed.z+=.019*cos(beat*.42)*position.y*.8;
+        float turn=.30*sin(phase+fanClock.x*.87)*smoothstep(1.46,1.54,position.y);
         transformed.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*transformed.xz;
       `);
   };
@@ -111,8 +111,9 @@ export function makeSupporters(faces,scene,clock) {
     const mesh=new InstancedMesh(geometry[1],material,group.length);
     group.forEach(({origin,direction,height,coat},i)=>{
       matrix.makeRotationY(Math.atan2(direction[0],direction[1]));
-      const width=height/1.43*(1+.14*Math.sin(origin[0]*12.7));
-      matrix.scale(scale.set(width,height/1.43,width));
+      const hScale=height/1.74;
+      const wScale=hScale*(.94+.10*Math.sin(origin[0]*12.7));
+      matrix.scale(scale.set(wScale,hScale,wScale));
       matrix.setPosition(...origin);
       mesh.setMatrixAt(i,matrix);
       mesh.setColorAt(i,color.set(coat));
