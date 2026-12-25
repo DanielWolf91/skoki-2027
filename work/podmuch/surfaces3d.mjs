@@ -495,13 +495,8 @@ export function makeMountainMaterial(detail,map) {
           vec3 reliefColor=texture2D(map,vMapUv).rgb;
           diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.38,.44,.54),vec3(1.12),reliefColor),modelCoverage*.94);
         #endif
-        float dist=length(vViewPosition);
-        float aerial=smoothstep(240.0,980.0,dist)*.34;
-        float valleyFog=(1.0-smoothstep(-58.0,46.0,p.y))*.16;
         float alpinePeak=smoothstep(42.0,158.0,p.y)*(1.0-stone*.48);
-        vec3 hazeTint=vec3(.70,.80,.92);
-        diffuseColor.rgb=mix(diffuseColor.rgb,hazeTint,clamp(valleyFog+aerial,0.,.42));
-        diffuseColor.rgb*=1.0+alpinePeak*.22;
+        diffuseColor.rgb*=1.0+alpinePeak*.16;
       `
     ).replace('#include <map_fragment>','');
   };

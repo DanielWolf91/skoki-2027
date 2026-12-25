@@ -5789,13 +5789,8 @@ mountainPoint=position;`),n.fragmentShader=Ru+`varying vec3 mountainPoint;
           vec3 reliefColor=texture2D(map,vMapUv).rgb;
           diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.38,.44,.54),vec3(1.12),reliefColor),modelCoverage*.94);
         #endif
-        float dist=length(vViewPosition);
-        float aerial=smoothstep(240.0,980.0,dist)*.34;
-        float valleyFog=(1.0-smoothstep(-58.0,46.0,p.y))*.16;
         float alpinePeak=smoothstep(42.0,158.0,p.y)*(1.0-stone*.48);
-        vec3 hazeTint=vec3(.70,.80,.92);
-        diffuseColor.rgb=mix(diffuseColor.rgb,hazeTint,clamp(valleyFog+aerial,0.,.42));
-        diffuseColor.rgb*=1.0+alpinePeak*.22;
+        diffuseColor.rgb*=1.0+alpinePeak*.16;
       `).replace("#include <map_fragment>","")},t}function Pu(i,e,t,n,s){let r=i==="venue",o=r?4:11,a=window.SkokiAssets,l=r?1024:256;function c(m,v){let M=l/[4,2,1][v];if(m.byteLength!==M*M*o*4)throw new Error("Niekompletna tekstura "+i);let _=new ms(new Uint8Array(m),M,M,o);return _.generateMipmaps=!0,_}function h(m,v){return m.wrapS=m.wrapT=Gn,m.magFilter=_t,m.minFilter=hn,m.anisotropy=Math.min(n,[1,4,8][v]),m.needsUpdate=!0,m}let u=h(c(e,0),0),f={value:u},p=0,d=!1;async function g(m){if(r&&m===2)try{let v=await window.PodmuchGraphics.compressedVenue(t,a);if(v)return v}catch(v){console.warn("KTX2: używam tekstur RGBA",v)}return c(await window.SkokiBoot.unpack(a[i][m]),m)}async function A(m){let v=++p;try{let M=m?h(await g(m),m):u;if(d||v!==p){M!==u&&M.dispose();return}let _=f.value;f.value=M,_!==u&&_.dispose(),_!==M&&s()}catch(M){console.warn("Pozostaje bieżąca jakość tekstur",M)}}return{sample:f,setProfile:A,dispose(){d=!0,f.value!==u&&f.value.dispose(),u.dispose()}}}var di=(i,e,t)=>Math.max(e,Math.min(t,i)),py=new D(-.48,.82,-.33).normalize();function jp(i,e,t,n,s,r,o=0){return n.subVectors(e,i).normalize(),s.set(-Math.sin(o),0,Math.cos(o)),s.addScaledVector(n,-s.dot(n)).normalize(),t.crossVectors(n,s).normalize(),r.makeBasis(t,n,s)}var Ay=`varying vec3 podmuchRest;
   uniform vec3 podmuchSuit,podmuchLegs,podmuchHelmet,podmuchFlex,podmuchBoots,podmuchLens,podmuchGloves;
   uniform vec2 podmuchBib,podmuchFlow,podmuchTraits,podmuchDust;
@@ -6025,7 +6020,7 @@ roughnessFactor=podmuchRoughness;`),s==="lens"&&(r.fragmentShader=r.fragmentShad
         float cloudEdge=coverage*(1.0-smoothstep(.66,.92,coverNoise));
         float cloudThick=smoothstep(.62,.90,coverNoise)*coverage;
         vec3 muted=mix(vec3(.56,.66,.76),vec3(.036,.056,.088),night);
-        vec3 horizonBand=mix(vec3(.92,.96,1.0)*mix(.14,.28,max(0.,1.-sun.y)),vec3(.05,.09,.17),night);
+        vec3 horizonBand=vec3(.92,.96,1.0)*mix(.14,.28,max(0.,1.-sun.y))*(1.-night);
         sky+=horizonBand*exp(-max(d.y,0.)*12.)*(1.-cover*.55);
         sky=mix(sky,muted,cover*cover*.62);
         vec3 cloudBase=mix(cloud,muted,cover*.42);
@@ -6061,7 +6056,7 @@ roughnessFactor=podmuchRoughness;`),s==="lens"&&(r.fragmentShader=r.fragmentShad
           float fade=smoothstep(.012,.065,separation)*(1.-smoothstep(.1,.62,separation));
           sky+=glare*.32*rays*visibility*fade*smoothstep(0.,.04,sun.y-d.y);
         }
-        // Two-layer starry night sky with subtle Milky Way dust band and stadium light dome.
+        // Two-layer starry night sky with subtle Milky Way dust band.
         float clearNight=night*smoothstep(.08,.48,d.y)*(1.0-cover)*(1.0-coverage*.92);
         vec2 stars1=vec2(atan(d.z,d.x)*95.0,d.y*181.0);
         float q1=hash(floor(stars1));
@@ -6074,12 +6069,7 @@ roughnessFactor=podmuchRoughness;`),s==="lens"&&(r.fragmentShader=r.fragmentShad
         float spark2=(1.0-smoothstep(.06,.18,length(d2)))*smoothstep(.978,.998,q2);
         float mwAxis=exp(-pow((d.y-.52+d.x*.32)*3.8,2.0));
         float mwDust=noise(vec2(atan(d.z,d.x)*4.5,d.y*7.0))*noise(vec2(atan(d.z,d.x)*11.0+3.1,d.y*14.0));
-        sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.12,.17,.29)*mwAxis*mwDust*.55)*clearNight;
-        // Subtle floodlight light-dome glow rising behind the venue at night.
-        if(night>.5&&stadium<.5) {
-          float dome=exp(-pow(max(d.y,0.)*5.2,1.6))*(.65+.35*smoothstep(.2,1.0,cover));
-          sky+=vec3(.09,.15,.27)*dome*.75;
-        }
+        sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.10,.14,.24)*mwAxis*mwDust*.42)*clearNight;
         // Snow below the skyline and the dark tree line are visible in glossy equipment.
         if(stadium>.5) {
           float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);

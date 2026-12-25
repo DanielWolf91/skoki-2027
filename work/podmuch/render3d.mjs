@@ -597,7 +597,7 @@ function makeSky(reflections=false) {
         float cloudEdge=coverage*(1.0-smoothstep(.66,.92,coverNoise));
         float cloudThick=smoothstep(.62,.90,coverNoise)*coverage;
         vec3 muted=mix(vec3(.56,.66,.76),vec3(.036,.056,.088),night);
-        vec3 horizonBand=mix(vec3(.92,.96,1.0)*mix(.14,.28,max(0.,1.-sun.y)),vec3(.05,.09,.17),night);
+        vec3 horizonBand=vec3(.92,.96,1.0)*mix(.14,.28,max(0.,1.-sun.y))*(1.-night);
         sky+=horizonBand*exp(-max(d.y,0.)*12.)*(1.-cover*.55);
         sky=mix(sky,muted,cover*cover*.62);
         vec3 cloudBase=mix(cloud,muted,cover*.42);
@@ -633,7 +633,7 @@ function makeSky(reflections=false) {
           float fade=smoothstep(.012,.065,separation)*(1.-smoothstep(.1,.62,separation));
           sky+=glare*.32*rays*visibility*fade*smoothstep(0.,.04,sun.y-d.y);
         }
-        // Two-layer starry night sky with subtle Milky Way dust band and stadium light dome.
+        // Two-layer starry night sky with subtle Milky Way dust band.
         float clearNight=night*smoothstep(.08,.48,d.y)*(1.0-cover)*(1.0-coverage*.92);
         vec2 stars1=vec2(atan(d.z,d.x)*95.0,d.y*181.0);
         float q1=hash(floor(stars1));
@@ -646,12 +646,7 @@ function makeSky(reflections=false) {
         float spark2=(1.0-smoothstep(.06,.18,length(d2)))*smoothstep(.978,.998,q2);
         float mwAxis=exp(-pow((d.y-.52+d.x*.32)*3.8,2.0));
         float mwDust=noise(vec2(atan(d.z,d.x)*4.5,d.y*7.0))*noise(vec2(atan(d.z,d.x)*11.0+3.1,d.y*14.0));
-        sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.12,.17,.29)*mwAxis*mwDust*.55)*clearNight;
-        // Subtle floodlight light-dome glow rising behind the venue at night.
-        if(night>.5&&stadium<.5) {
-          float dome=exp(-pow(max(d.y,0.)*5.2,1.6))*(.65+.35*smoothstep(.2,1.0,cover));
-          sky+=vec3(.09,.15,.27)*dome*.75;
-        }
+        sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.10,.14,.24)*mwAxis*mwDust*.42)*clearNight;
         // Snow below the skyline and the dark tree line are visible in glossy equipment.
         if(stadium>.5) {
           float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);
