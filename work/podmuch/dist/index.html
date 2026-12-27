@@ -6448,19 +6448,43 @@ for(const sign of [-1,1]) {
   }
   box(start,roofY-.42,eave-.07,end-start,.09,.14,graphite);
   box(start,roofY-.04,back-.08,end-start,.39,.16,beamPaint);
+  // Solid rear windbreak wall (concrete parapet + glazed panels) and stepped end cheeks.
+  const backRowTop=base+1.22+9*.53;
+  box(start,base,back-.11,end-start,backRowTop+1.15-base,.22,terrace);
+  for(let x=start;x<end;x+=2.6) {
+    const w=Math.min(2.6,end-x);
+    if(w>.8) box(x+.08,backRowTop+1.18,back-.05,w-.16,Math.max(.35,roofY-backRowTop-1.24),.09,['#a5c5d8','#6f95ae','#587b92'],mesh,finishes.glass);
+    box(x,backRowTop+1.12,back-.08,Math.min(.10,w),Math.max(.4,roofY-backRowTop-1.16),.16,steel);
+    if(x%13===0&&x+1.2<end) {
+      box(x+.95,roofY-.68,eave+sign*.04-.12,.68,.24,.24,graphite,mesh,finishes.coated);
+      face([[x+1.0,roofY-.685,eave+sign*.04-.08],[x+1.58,roofY-.685,eave+sign*.04-.08],
+        [x+1.58,roofY-.685,eave+sign*.04+.08],[x+1.0,roofY-.685,eave+sign*.04+.08]],'#dff2ff',mesh,4);
+    }
+  }
   for(const x of [start,end-.1]){
+    const endWall=x===start?x:x-.12;
+    box(endWall,base,sign*(edge-.60),0.22,1.22,.02,terrace);
     for(let i=0;i<9;i++){
-      const a=[x,base+2.09+i*.53,sign*(edge+i*1.23)];
-      beam(a,[x,a[1]+.53,a[2]+sign*1.23],.038,steel);
-      box(x-.035,a[1]-.91,a[2]-.035,.07,.91,.07,steel);
+      const z0=sign*(edge+i*1.23-.58),z1=z0+sign*1.23;
+      const top0=base+1.22+i*.53,top1=top0+.53;
+      const a=[endWall,base,z0],b=[endWall,base,z1],c=[endWall,top1,z1],d=[endWall,top0,z0];
+      face([a,b,c,d],terrace[1],mesh,0,null,finishes.concrete);
+      beam([x,top0+.87,z0],[x,top1+.87,z1],.038,steel);
+      box(x-.035,top0-.04,z0-.035,.07,.91,.07,steel);
     }
   }
   face([[start,roofY+.56,eave],[end,roofY+.56,eave],[end,roofY,back],[start,roofY,back]],'#d4dfe8');
   face([[start,roofY+.26,eave],[end,roofY+.26,eave],[end,roofY+.56,eave],[start,roofY+.56,eave]],'#42647e');
+  // Front plinth fascia trim + tempered glass balustrade infill between steel posts.
+  const railZ=sign*(edge-.67);
+  box(start,base+.52,railZ-.065,end-start,.38,.13,beamPaint,mesh,finishes.coated);
+  box(start,base+.90,railZ-.075,end-start,.06,.15,['#d6e6f0','#9eb8c9','#7c97a8'],mesh,finishes.coated);
   for(let x=start;x<end;x+=2.6) {
-    box(x,base+1.21,sign*(edge-.67)-.053,.079,1.05,.105,steel);
+    box(x,base+1.21,railZ-.053,.079,1.05,.105,steel);
+    const w=Math.min(2.6,end-x)-.10;
+    if(w>.3) box(x+.09,base+1.30,railZ-.025,w,.84,.05,['#aac9dc','#7fa3ba','#65879e'],mesh,finishes.glass);
   }
-  for(const h of [.46,1.0]) box(start,base+1.21+h,sign*(edge-.67)-.048,end-start,.056,.101,steel);
+  for(const h of [.46,1.0]) box(start,base+1.21+h,railZ-.048,end-start,.056,.101,steel);
 }
 for(let row=0;row<8;row++) {
   const x=runoutEnd+5.0+row*1.25,base=terrain(runoutEnd)-1.44,top=base+1.38+row*.50;
@@ -6469,6 +6493,10 @@ for(let row=0;row<8;row++) {
     const z=-28.55+column*.80;
     if(column%24<2) {
       box(x+.03,top+.025,z-.36,1.19,.094,.93,hallColors);
+      if(column%24===1) {
+        box(x+.06,top,z-.035,.06,.92,.06,steel);
+        if(row<7) beam([x+.09,top+.88,z],[x+1.34,top+1.38,z],.034,steel);
+      }
       continue;
     }
     const palette=seating[Math.floor(column/24)%3];
@@ -6478,15 +6506,50 @@ for(let row=0;row<8;row++) {
     if(random()>.035) spectator(x+.48,top,z,[-1,0],'fan',row===0);
   }
 }
+{
+  const endFront=runoutEnd+4.92,endBack=runoutEnd+5.0+8*1.25,endBase=terrain(runoutEnd)-1.44,endTop=endBase+1.38+7*.50;
+  // Front plinth ribbon band + double steel balustrade on end grandstand.
+  box(endFront-.08,endBase+.62,-29,.14,.42,58,beamPaint,mesh,finishes.coated);
+  box(endFront-.09,endBase+1.04,-29,.16,.06,58,['#e3f1f8','#a8c3d4','#7e99ab'],mesh,finishes.coated);
+  for(let z=-29;z<=29;z+=2.9) {
+    box(endFront-.04,endBase+1.38,z-.04,.08,1.02,.08,steel);
+    if(z<28) box(endFront-.02,endBase+1.47,z+.07,.04,.82,2.76,['#aac9dc','#7fa3ba','#65879e'],mesh,finishes.glass);
+  }
+  for(const h of [.45,.98]) box(endFront-.045,endBase+1.38+h,-29,.09,.055,58,steel);
+  // Rear concrete windbreak parapet + side end rails + two corner animated stadium flagpoles.
+  box(endBack-.12,endBase,-29,.24,endTop+1.18-endBase,58,terrace);
+  box(endBack-.14,endTop+1.18,-29.06,.28,.08,58.12,graphite,mesh,finishes.coated);
+  for(const side of [-1,1]) {
+    const z=side*28.95;
+    for(let row=0;row<8;row++) {
+      const rx=runoutEnd+5.0+row*1.25,rt=endBase+1.38+row*.50;
+      box(rx,rt,z-.035,.07,.92,.07,steel);
+      if(row<7) beam([rx+.035,rt+.88,z],[rx+1.285,rt+1.38,z],.036,steel);
+    }
+    const px=endBack+.18,pz=side*29.3,py=endTop+1.1;
+    beam([px,endBase,pz],[px,py+5.8,pz],.075,steel);
+    box(px-.09,py+5.76,pz-.09,.18,.12,.18,graphite,mesh,finishes.coated);
+    flagAt([px,py+1.2,pz],[0,-side],[1,0],side*1.7,4.5,1.85,1.12,null,side<0?['#e9f0f4','#ba263d']:['#1d5d8c','#f2c84b']);
+  }
+}
 const standsEnd=mesh.length;
 seed=arenaSeed;
 const boardX=runoutEnd+.66,boardY=terrain(runoutEnd)+2.7;
 box(boardX,boardY-2.6,-5.2,.28,2.6,.17,steel);
 box(boardX,boardY-2.6,4.98,.28,2.6,.17,steel);
+for(const z of [-5.11,5.06]) {
+  beam([boardX+.24,boardY+.35,z],[boardX+1.85,boardY-2.55,z],.075,steel);
+  box(boardX+1.65,boardY-2.65,z-.22,.44,.22,.44,terrace);
+}
 box(boardX,boardY,-6.2,.35,2.48,12.4,['#486a82','#294159','#24374b'],mesh,finishes.coated);
 for(const h of [-.09,2.48]) box(boardX-.06,boardY+h,-6.32,.48,.09,12.64,graphite,mesh,finishes.coated);
 for(const z of [-6.31,6.20]) box(boardX-.05,boardY,z,.45,2.48,.11,brushed,mesh,finishes.coated);
 box(boardX-.04,boardY+2.57,-6.28,.45,.06,12.56,['#fafcff','#d8e6ed','#c2d2e0']);
+for(const z of [-3.6,0,3.6]) {
+  box(boardX-.46,boardY+2.54,z-.38,.48,.11,.76,graphite,mesh,finishes.coated);
+  face([[boardX-.40,boardY+2.535,z-.30],[boardX-.10,boardY+2.535,z-.30],
+    [boardX-.10,boardY+2.535,z+.30],[boardX-.40,boardY+2.535,z+.30]],'#e6f4ff',mesh,4);
+}
 const letterMasks={
   A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],
   D:[30,17,17,17,17,17,30],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],
@@ -6548,16 +6611,45 @@ function eventArch(x,z) {
 }
 // Keep the spectator entrance across the outrun from the ceremony camera.
 eventArch(235,-26);
+for(const side of [-1,1]) {
+  const fx=234.5,fz=-26+side*5.4,fy=snowfield(fx,fz);
+  beam([fx,fy-.1,fz],[fx,fy+6.4,fz],.065,steel);
+  flagAt([fx,fy+2.2,fz],[0,side],[1,0],side*.9+2.1,4.1,1.65,.98,null,side<0?['#e9f0f4','#ba263d']:['#24567d','#e8eef3']);
+}
 for(const [x,z,ink] of [[208,-32,'#b13943'],[215,-34,'#426886'],[232,34,'#b13943'],[241,35,'#365c82'],[192,30,'#426886']]) {
-  const y=snowfield(x+2,z+2);
-  box(x,y-1.1,z,4.2,3.4,4.2,['#dce3e7','#d9e0e6','#b5c4d0']);
+  const y=snowfield(x+2,z+2),frontSide=z<0?1:-1,fz=frontSide>0?z+4.2:z;
+  box(x,y-1.1,z,4.2,3.4,4.2,['#dce3e7','#c8d3dc','#aab8c6'],mesh,finishes.wood);
+  // Dark base plinth and corner trims.
+  box(x-.04,y-.12,z-.04,4.28,.42,4.28,graphite,mesh,finishes.concrete);
+  for(const cx of [x-.03,x+4.13]) for(const cz of [z-.03,z+4.13]) {
+    box(cx,y-.1,cz,.10,2.42,.10,brushed,mesh,finishes.coated);
+  }
+  // Recessed service counter facing the outrun + warm interior glow strip + wooden ledge + awning.
+  const winZ=frontSide>0?fz-.02:fz-.08;
+  box(x+.55,y+.96,winZ,3.1,1.02,.10,graphite,mesh,finishes.coated);
+  face([[x+.70,y+1.12,fz+frontSide*.015],[x+3.50,y+1.12,fz+frontSide*.015],
+    [x+3.50,y+1.84,fz+frontSide*.015],[x+.70,y+1.84,fz+frontSide*.015]],'#ffe4b0',mesh,4);
+  box(x+.42,y+.88,frontSide>0?fz-.08:fz-.32,3.36,.10,.40,['#b98657','#8f633c','#6d492b'],mesh,finishes.oak);
+  const aw0=fz+frontSide*.05,aw1=fz+frontSide*.92;
+  face([[x+.30,y+2.20,aw0],[x+3.90,y+2.20,aw0],[x+3.90,y+1.84,aw1],[x+.30,y+1.84,aw1]],ink);
+  // Pyramid roof with light snow-capped ridge trim.
   const roof=[[x-.25,y+2.3,z-.25],[x+4.45,y+2.3,z-.25],[x+4.45,y+2.3,z+4.45],[x-.25,y+2.3,z+4.45]];
   for(let j=0;j<4;j++) face([roof[j],roof[(j+1)%4],[x+2.1,y+4.08,z+2.1]],ink);
+  const cap=[[x-.29,y+2.26,z-.29],[x+4.49,y+2.26,z-.29],[x+4.49,y+2.26,z+4.49],[x-.29,y+2.26,z+4.49]];
+  box(cap[0][0],y+2.25,cap[0][2],4.78,.09,.12,['#eef5fa','#d1dfe9','#b7c8d6']);
+  box(cap[0][0],y+2.25,cap[2][2]-.12,4.78,.09,.12,['#eef5fa','#d1dfe9','#b7c8d6']);
 }
 for(const side of [-1,1]) for(let x=180;x<275;x+=2) {
   const z=side*(26+10*smooth(222,263,x)),edge=z+side*3.1;
   const p=(x,z)=>[x,snowfield(x,z)+.068,z];
   face([p(x,z),p(x+2,z),p(x+2,edge),p(x,edge)],x%6===0?'#c1cbd0':'#c5cfd4');
+  // Low alpine safety fence along the outer spectator walkway.
+  if((x-180)%6===0) {
+    const py=snowfield(x,edge);
+    box(x-.045,py-.12,edge-.045,.09,1.02,.09,steel);
+  }
+  const py0=snowfield(x,edge),py1=snowfield(x+2,edge);
+  beam([x,py0+.82,edge],[x+2,py1+.82,edge],.032,brushed);
 }
 const hillsideHouseStart=hillsideInrun.length,towerHouseStart=towerInrun.length;
 startHouse(hillsideInrun,false);
