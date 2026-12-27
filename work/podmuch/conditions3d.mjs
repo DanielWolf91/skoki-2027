@@ -1083,11 +1083,146 @@ function windStreaks() {
   }};
 }
 
+function aeroTrails() {
+  const segsPerSki=10;
+  const totalSegs=segsPerSki*2;
+  const positions=new Float32Array(totalSegs*2*3);
+  const meta=new Float32Array(totalSegs*2*2);
+  for(let side=0;side<2;side++) {
+    for(let i=0;i<segsPerSki;i++) {
+      const idx=side*segsPerSki+i;
+      const b=idx*6;
+      positions[b]=side*2-1;positions[b+1]=i/segsPerSki;positions[b+2]=0;
+      positions[b+3]=side*2-1;positions[b+4]=(i+1)/segsPerSki;positions[b+5]=0;
+      meta[idx*4]=side*2-1;meta[idx*4+1]=i/segsPerSki;
+      meta[idx*4+2]=side*2-1;meta[idx*4+3]=(i+1)/segsPerSki;
+    }
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(positions,3));
+  geometry.setAttribute('meta',new BufferAttribute(meta,2));
+  const uniforms={
+    origin:{value:new Vector3()},
+    back:{value:new Vector3(-1,0,0)},
+    across:{value:new Vector3(0,0,1)},
+    clock:{value:0},
+    opacity:{value:0},
+    span:{value:.55},
+    length:{value:2.6},
+    tint:{value:new Color(0xf4f9ff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec2 meta;
+      uniform vec3 origin,back,across;
+      uniform float clock,opacity,span,length;
+      varying float alpha;
+      void main(){
+        float side=meta.x,u=meta.y;
+        float sway=sin(clock*18.0+u*11.0+side*1.7)*.03*u;
+        vec3 p=origin+across*(side*(span+u*.18))+back*(.95+u*length)+vec3(0.,-.10+u*.08+sway,0.);
+        alpha=(1.-smoothstep(.08,1.,u))*smoothstep(0.,.14,u)*opacity;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        if(alpha<.008)discard;
+        gl_FragColor=vec4(tint,alpha);
+      }`
+  });
+  const object=new LineSegments(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(actor,settings,time,darkness) {
+    const speed=actor.v??0;
+    const active=actor.state==='flight'&&!actor.hidden&&speed>20&&settings.quality>=0;
+    object.visible=active;
+    if(!active)return;
+    const p=clamp((speed-20)/11,0,1);
+    const humidity=settings.weather==='snow'||settings.weather==='fog'?1.25:settings.weather==='overcast'?.95:.72;
+    const vx=actor.vx??speed,vy=actor.vy??0,vz=actor.vz??0;
+    const len=Math.max(1,Math.hypot(vx,vy,vz));
+    const bx=-vx/len,by=-vy/len,bz=-vz/len;
+    const ax=Math.hypot(bz,bx)||1;
+    uniforms.origin.value.set(actor.x,actor.y,actor.z||0);
+    uniforms.back.value.set(bx,by,bz);
+    uniforms.across.value.set(-bz/ax,0,bx/ax);
+    uniforms.clock.value=time;
+    uniforms.span.value=.52+.16*p;
+    uniforms.length.value=2.0+2.1*p;
+    uniforms.opacity.value=p*p*.13*humidity;
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xc4dcfa:dusk?0xffe9d8:0xf4f9ff);
+  }};
+}
+
+function iceMotes() {
+  const count=56,seeds=new Float32Array(count*3);
+  for(let i=0;i<count;i++) {
+    seeds[i*3]=seeded(7717+i*3);
+    seeds[i*3+1]=seeded(7717+i*3+1);
+    seeds[i*3+2]=seeded(7717+i*3+2);
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(seeds,3));
+  const uniforms={
+    origin:{value:new Vector3()},
+    clock:{value:0},
+    focal:{value:1},
+    opacity:{value:0},
+    tint:{value:new Color(0xdcebff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      uniform vec3 origin;
+      uniform float clock,focal,opacity;
+      varying float alpha;
+      void main(){
+        vec3 volume=vec3(28.,14.,24.);
+        vec3 drift=vec3(sin(clock*.28+position.y*19.)*.9,-clock*.18*(.6+position.z),cos(clock*.22+position.x*17.)*.9);
+        vec3 p=mod(position*volume+drift-origin+volume*.5,volume)-volume*.5+origin;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float dist=max(1.8,-mv.z);
+        float twinkle=pow(.5+.5*sin(clock*3.4+position.x*97.+position.y*61.),6.);
+        gl_PointSize=clamp((.025+.035*position.z)*focal/dist,1.5,6.5);
+        alpha=opacity*twinkle*(1.-smoothstep(10.,22.,dist))*smoothstep(2.,4.5,dist);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        if(alpha<.01)discard;
+        float d=length(gl_PointCoord-.5)*2.;
+        if(d>1.)discard;
+        gl_FragColor=vec4(tint*(1.-d*d)*alpha,1.);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(view,actor,settings,time,ratio,darkness) {
+    const active=darkness>.5&&settings.weather!=='fog'&&!actor.hidden&&settings.quality>=1;
+    object.visible=active;
+    if(!active)return;
+    const budget=settings.quality===2?count:30;
+    geometry.setDrawRange(0,budget);
+    uniforms.origin.value.set(actor.x,actor.y+1.5,actor.z||0);
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=.46;
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
-  const snow=flurries(lamps),powder=spray(terrain),cloud=landingCloud(terrain),gusts=windStreaks(),breath=breathVapor(),mist=lipMist(),trackMist=inrunMist(),flares=stadiumFlares(),flashes=crowdFlashes();
-  scene.add(snow.object,powder.object,cloud.object,gusts.object,breath.object,mist.object,trackMist.object,flares.object,flashes.object);
+  const snow=flurries(lamps),powder=spray(terrain),cloud=landingCloud(terrain),gusts=windStreaks(),trails=aeroTrails(),motes=iceMotes(),breath=breathVapor(),mist=lipMist(),trackMist=inrunMist(),flares=stadiumFlares(),flashes=crowdFlashes();
+  scene.add(snow.object,powder.object,cloud.object,gusts.object,trails.object,motes.object,breath.object,mist.object,trackMist.object,flares.object,flashes.object);
   return {dispose(){
-    for(const {object} of [snow,powder,cloud,gusts,breath,mist,trackMist,flares,flashes]){
+    for(const {object} of [snow,powder,cloud,gusts,trails,motes,breath,mist,trackMist,flares,flashes]){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
@@ -1097,6 +1232,8 @@ export function makeParticles(scene,terrain,lamps) {
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
     cloud.update(view,actor,settings,ratio,darkness,contact);
     gusts.update(actor,settings,time,darkness);
+    trails.update(actor,settings,time,darkness);
+    motes.update(view,actor,settings,time,ratio,darkness);
     breath.update(view,actor,settings,time,ratio,darkness);
     mist.update(view,actor,settings,time,ratio,darkness);
     trackMist.update(view,actor,settings,time,ratio,darkness);

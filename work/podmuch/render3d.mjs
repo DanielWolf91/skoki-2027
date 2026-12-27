@@ -272,17 +272,17 @@ function finishMaterial(material,outfit) {
     name==='Carbon Pro · szyba'?'lens':name.startsWith('Twarz')?'skin':name==='TAHTO · Skan buta Ahonena'?'boots':null;
   if(!kind) return;
   if(kind==='shell') {
-    material.envMapIntensity=.94;
-    material.clearcoat=.24;
-    material.clearcoatRoughness=.32;
+    material.envMapIntensity=1.12;
+    material.clearcoat=.62;
+    material.clearcoatRoughness=.18;
   } else if(kind==='lens') {
-    material.envMapIntensity=1.39;
-    material.roughness=.12;
-    material.clearcoat=.54;
-    material.clearcoatRoughness=.085;
-    material.iridescence=.082;
+    material.envMapIntensity=1.52;
+    material.roughness=.09;
+    material.clearcoat=.88;
+    material.clearcoatRoughness=.055;
+    material.iridescence=.14;
     material.iridescenceThicknessMinimum=220;
-    material.iridescenceThicknessMaximum=310;
+    material.iridescenceThicknessMaximum=320;
   }
   material.customProgramCacheKey=()=>`podmuch-finish-${kind}`;
   material.onBeforeCompile=shader=>{
