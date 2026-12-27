@@ -255,16 +255,13 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     uniforms:{
       tDiffuse:{value:null},
       shadowTint:{value:new Vector3(.95,.98,1.04)},
-      highTint:{value:new Vector3(1.03,1.0,.96)},
-      grain:{value:.014},
-      seed:{value:0}
+      highTint:{value:new Vector3(1.03,1.0,.96)}
     },
     vertexShader:fullscreenVertex,
     fragmentShader:`
       varying vec2 coords;
       uniform sampler2D tDiffuse;
       uniform vec3 shadowTint,highTint;
-      uniform float grain,seed;
       void main() {
         vec2 off=coords-.5;
         float ca=dot(off,off)*.0026;
@@ -275,8 +272,6 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
         float luma=dot(col,vec3(.2126,.7152,.0722));
         col*=mix(shadowTint,highTint,smoothstep(.18,.86,luma));
         col=col/(1.0+col*.09);
-        float g=fract(sin(dot(gl_FragCoord.xy+seed,vec2(12.9898,78.233)))*43758.5453)-.5;
-        col+=g*grain*(1.0-smoothstep(.25,.92,luma)*.65);
         gl_FragColor=vec4(max(vec3(0.0),col),tex.a);
       }`
   });
@@ -344,17 +339,13 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       if(night) {
         grade.uniforms.shadowTint.value.set(.92,.96,1.06);
         grade.uniforms.highTint.value.set(1.01,1.01,1.03);
-        grade.uniforms.grain.value=.022;
       } else if(dusk) {
         grade.uniforms.shadowTint.value.set(.94,.95,1.05);
         grade.uniforms.highTint.value.set(1.06,1.00,.93);
-        grade.uniforms.grain.value=.014;
       } else {
         grade.uniforms.shadowTint.value.set(.96,.99,1.04);
         grade.uniforms.highTint.value.set(1.03,1.01,.97);
-        grade.uniforms.grain.value=.010;
       }
-      grade.uniforms.seed.value=frame.still?0:((frame.actor?.tick??0)*17.3)%100;
     }
     bloom.visor=visor;
     bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();
