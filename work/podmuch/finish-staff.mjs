@@ -242,7 +242,7 @@ export function makeStaff(scene){
   fade.addColorStop(0,'#1b314f77');fade.addColorStop(.5,'#23375333');fade.addColorStop(1,'#23375300');
   ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
   const contact=new InstancedMesh(new PlaneGeometry(1.05,.72).rotateX(-Math.PI/2),
-    new MeshBasicMaterial({map:new CanvasTexture(patch),transparent:true,depthWrite:false}),limit+5);
+    new MeshBasicMaterial({map:new CanvasTexture(patch),transparent:true,depthWrite:false}),limit+8);
   contact.visible=contact.frustumCulled=false;
   contact.instanceMatrix.setUsage(DynamicDrawUsage);
   scene.add(contact);
@@ -344,9 +344,10 @@ export function makeStaff(scene){
     pose.updateMatrix();
     return dst.multiplyMatrices(base.matrix,pose.matrix);
   }
-  function update(people,time,still,cameraView,skiers=[]){
+  function update(people,time,still,cameraView,skiers=[],extras=[]){
     contact.count=0;
-    for(const person of skiers)ground(person);
+    for(const person of skiers)if(contact.count<contact.instanceMatrix.count)ground(person);
+    for(const person of extras)if(contact.count<contact.instanceMatrix.count)ground(person);
     for(const mesh of batches)mesh.count=0;
     for(const bulb of bulbs)bulb.visible=false;
     let flashes=0,badgeCount=0;

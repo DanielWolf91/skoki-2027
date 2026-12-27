@@ -1424,12 +1424,14 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       for(const material of materials) material.needsUpdate=true;
     }
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
-    const extent=panorama?136*hill.scale:close?(currentQuality===2?26:36):(currentQuality===2?44:54);
+    const exitWalk=actor.exitAge!==undefined&&!actor.hidden;
+    const extent=panorama?136*hill.scale:exitWalk?(currentQuality===2?24:32):close?(currentQuality===2?26:36):(currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
+    else if(exitWalk) key.target.position.set(actor.x,actor.y,actor.z);
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
-      const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony;
+      const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony||exitWalk;
       const stressed=settings.adaptive&&settings.renderScale<.91;
       const interval=moving?(currentQuality===2?15:stressed||panorama?48:32):actor.outfitPreview?66:140;
       if(now-lastShadow>=interval||shadowDay!==selection.day||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
@@ -1495,7 +1497,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);
     const zone=hill.finishZone;
-    staff.update(zone?.staff??[],zone?.time??0,settings.still,camera,zone?.skiers);
+    const playerShadow=exitWalk?[{x:actor.x,y:actor.y,z:actor.z,yaw:actor.yaw??0}]:[];
+    staff.update(zone?.staff??[],zone?.time??0,settings.still,camera,zone?.skiers,playerShadow);
     facilities.update(zone?.venue,zone?.rows,zone?.time??0,settings.still,zone?.level);
     flags.update(hill.awardFlags);
     fireworks.update(hill.fireworks,camera,renderHeight);
