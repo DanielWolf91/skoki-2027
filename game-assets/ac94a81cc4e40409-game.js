@@ -4317,7 +4317,7 @@ function updateConditions() {
   $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?'Losowa':
     conditionMode.weather!=='mixed'&&conditionMode.day!=='mixed'?`${weatherNames[conditionMode.weather]} · ${dayNames[conditionMode.day]}`:
     weatherNames[conditionMode.weather]??dayNames[conditionMode.day]??'Losowa';
-  $('snow-screen').hidden=active.weather!=='snow';
+  $('snow-screen').hidden=active.weather!=='snow'||Boolean(gpu?.usesRig);
   if(stage) {
     stage.dataset.day=active.day;
     stage.dataset.weather=active.weather;
@@ -9186,7 +9186,7 @@ const flakes=Array.from({length:348},(_,i)=>{
 });
 let snowClock=null,snowDrift=0;
 function drawSnow(time,actor=s,weather=conditions) {
-  if(!snowContext||!width||!height) return;
+  if(!snowContext||!width||!height||gpu?.usesRig) return;
   const elapsed=snowClock===null?0:clamp(time-snowClock,0,.05);
   snowClock=time;
   const across=(actor.wind*windView.z+actor.windSide*windView.x)/Math.max(.1,Math.hypot(windView.x,windView.z));
