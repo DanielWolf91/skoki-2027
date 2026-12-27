@@ -110,9 +110,9 @@ const gtao={
           float angle=atan(offset.x,max(.001,-offset.y));
           float fan=.6+.23*cos(angle*17.)+.17*sin(angle*29.);
           float haze=openSky/6.*fan*smoothstep(10.,85.,-p.z)*smoothstep(.0,.08,-offset.y);
-          float flare=.065*exp(-distanceFromSun*7.);
-          color+=vec3(1.,.61,.26)*source*sunScreen.z*(haze*.18+flare)
-            *(1.-smoothstep(.14,.64,distanceFromSun));
+          float flare=.105*exp(-distanceFromSun*6.2)+.032*exp(-distanceFromSun*2.4);
+          color+=vec3(1.,.63,.27)*source*sunScreen.z*(haze*.24+flare)
+            *(1.-smoothstep(.16,.68,distanceFromSun));
         }
       }
       gl_FragColor=vec4(color,packDepth?-p.z:1.);
@@ -288,12 +288,13 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     if(contact.enabled) {
       const source=contact.uniforms.sunScreen.value;
       source.set(0,0,0);
-      if(frame.sun&&frame.weather==='clear'&&(frame.day==='dawn'||frame.day==='sunset')) {
+      if(frame.sun&&frame.weather!=='fog'&&(frame.day==='dawn'||frame.day==='sunset')) {
+        const weatherScale=frame.weather==='clear'?1:frame.weather==='overcast'?.5:.38;
         source.copy(frame.sun).transformDirection(camera.matrixWorldInverse);
         if(source.z<-.1) {
           source.applyMatrix4(camera.projectionMatrix);
           const edge=Math.max(Math.abs(source.x),Math.abs(source.y));
-          source.set(.5+.5*source.x,.5+.5*source.y,Math.min(1,Math.max(0,(1-edge)*8)));
+          source.set(.5+.5*source.x,.5+.5*source.y,Math.min(1,Math.max(0,(1-edge)*8))*weatherScale);
         } else source.z=0;
       }
       contact.uniforms.packDepth.value=temporal.enabled;

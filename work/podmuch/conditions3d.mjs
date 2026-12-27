@@ -872,11 +872,84 @@ function crowdFlashes() {
   }};
 }
 
+function inrunMist() {
+  const count=40,seeds=new Float32Array(count*3);
+  for(let i=0;i<count;i++) {
+    seeds[i*3]=seeded(6619+i*3);
+    seeds[i*3+1]=seeded(6619+i*3+1);
+    seeds[i*3+2]=seeded(6619+i*3+2);
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
+  geometry.setAttribute('seed',new BufferAttribute(seeds,3));
+  const uniforms={
+    origin:{value:new Vector3()},
+    back:{value:new Vector3(-1,0,0)},
+    wind:{value:new Vector3()},
+    clock:{value:0},
+    focal:{value:1},
+    opacity:{value:0},
+    tint:{value:new Color(0xf4f9ff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec3 seed;
+      uniform vec3 origin,back,wind;
+      uniform float clock,focal,opacity;
+      varying float alpha;
+      void main(){
+        float life=.28+.24*seed.x;
+        float t=fract((clock+seed.y*life)/life);
+        float side=seed.z<.5?-0.27:0.27;
+        vec3 spread=vec3(0.,t*(.18+.22*seed.x),(seed.z-.5)*t*.55);
+        vec3 p=origin+vec3(0.,.06,side)+back*(.65+t*3.8)+spread+wind*t*.45;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float dist=max(1.2,-mv.z);
+        gl_PointSize=clamp((.10+.36*t)*focal/dist,2.,58.);
+        alpha=smoothstep(0.,.14,t)*(1.-smoothstep(.35,1.,t))*opacity;
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        float d=length(gl_PointCoord-.5)*2.;
+        if(d>1.)discard;
+        float soft=pow(1.-d,2.1);
+        gl_FragColor=vec4(tint,soft*alpha);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(view,actor,settings,time,ratio,darkness) {
+    const speed=actor.v??0;
+    const active=actor.state==='inrun'&&!actor.hidden&&speed>4;
+    object.visible=active&&settings.quality>=0;
+    if(!object.visible)return;
+    const budget=settings.quality===2?count:settings.quality===1?26:12;
+    geometry.setDrawRange(0,budget);
+    const power=clamp((speed-4)/21,0,1);
+    const {soft=0,fresh=0}=settings.snow??{};
+    const dirX=actor.vx??speed,dirY=actor.vy??0;
+    const len=Math.max(1,Math.hypot(dirX,dirY));
+    uniforms.origin.value.set(actor.x,actor.y,actor.z||0);
+    uniforms.back.value.set(-dirX/len,-dirY/len,0);
+    uniforms.wind.value.set(-(actor.wind??0)*.35,0,(actor.windSide??0)*.35);
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=power*power*(.14+.10*fresh+.05*soft);
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xc2d8f5:dusk?0xffe8d6:0xf4f9ff);
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
-  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist(),flares=stadiumFlares(),flashes=crowdFlashes();
-  scene.add(snow.object,powder.object,breath.object,mist.object,flares.object,flashes.object);
+  const snow=flurries(lamps),powder=spray(terrain),breath=breathVapor(),mist=lipMist(),trackMist=inrunMist(),flares=stadiumFlares(),flashes=crowdFlashes();
+  scene.add(snow.object,powder.object,breath.object,mist.object,trackMist.object,flares.object,flashes.object);
   return {dispose(){
-    for(const {object} of [snow,powder,breath,mist,flares,flashes]){
+    for(const {object} of [snow,powder,breath,mist,trackMist,flares,flashes]){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
@@ -886,6 +959,7 @@ export function makeParticles(scene,terrain,lamps) {
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
     breath.update(view,actor,settings,time,ratio,darkness);
     mist.update(view,actor,settings,time,ratio,darkness);
+    trackMist.update(view,actor,settings,time,ratio,darkness);
     flares.update(view,actor,settings,time,ratio,darkness);
     flashes.update(view,settings,time,ratio,darkness,cheer);
   }};

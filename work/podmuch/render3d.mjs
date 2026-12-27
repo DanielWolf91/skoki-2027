@@ -647,6 +647,15 @@ function makeSky(reflections=false) {
         float mwAxis=exp(-pow((d.y-.52+d.x*.32)*3.8,2.0));
         float mwDust=noise(vec2(atan(d.z,d.x)*4.5,d.y*7.0))*noise(vec2(atan(d.z,d.x)*11.0+3.1,d.y*14.0));
         sky+=(starHue*spark1*1.15+vec3(.64,.76,.98)*spark2*.52+vec3(.10,.14,.24)*mwAxis*mwDust*.42)*clearNight;
+        // Subtle procedural aurora curtain across clear northern night skies (zero extra draw calls).
+        if(clearNight>.01&&stadium<.5) {
+          float az=atan(d.z,d.x);
+          float band=exp(-pow((d.y-.33-.085*sin(az*2.1+.6)-.038*sin(az*5.0-1.1))*7.2,2.0));
+          float curtain=noise(vec2(az*4.6+.5,d.y*3.2))*noise(vec2(az*11.5-1.3,d.y*2.0));
+          float ray=smoothstep(.22,.82,curtain)*(.55+.45*sin(az*14.0+sin(az*3.0)*2.5));
+          vec3 auroraCol=mix(vec3(.08,.78,.56),vec3(.34,.22,.78),smoothstep(.28,.56,d.y));
+          sky+=auroraCol*band*ray*clearNight*.28;
+        }
         // Snow below the skyline and the dark tree line are visible in glossy equipment.
         if(stadium>.5) {
           float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);
