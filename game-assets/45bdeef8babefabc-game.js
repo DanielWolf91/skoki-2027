@@ -5511,7 +5511,9 @@ for(let row=0;row<8;row++) {
     const px=endBack+.18,pz=side*29.3,py=endTop+1.1;
     beam([px,endBase,pz],[px,py+5.8,pz],.075,steel);
     box(px-.09,py+5.76,pz-.09,.18,.12,.18,graphite,mesh,finishes.coated);
-    flagAt([px,py+1.2,pz],[0,-side],[1,0],side*1.7,4.5,1.85,1.12,null,side<0?['#e9f0f4','#ba263d']:['#1d5d8c','#f2c84b']);
+    const fs=mesh.length;
+    flagAt([px,py+1.2,pz],[0,-side],[1,0],side*1.7,4.5,1.85,1.12,null,['#f4f6f8','#dc143c']);
+    for(let k=fs;k<mesh.length;k++) mesh[k].hostFlag=(k-fs)%2;
   }
 }
 const standsEnd=mesh.length;
@@ -5596,7 +5598,9 @@ eventArch(235,-26);
 for(const side of [-1,1]) {
   const fx=234.5,fz=-26+side*5.4,fy=snowfield(fx,fz);
   beam([fx,fy-.1,fz],[fx,fy+6.4,fz],.065,steel);
-  flagAt([fx,fy+2.2,fz],[0,side],[1,0],side*.9+2.1,4.1,1.65,.98,null,side<0?['#e9f0f4','#ba263d']:['#24567d','#e8eef3']);
+  const fs=mesh.length;
+  flagAt([fx,fy+2.2,fz],[0,side],[1,0],side*.9+2.1,4.1,1.65,.98,null,['#f4f6f8','#dc143c']);
+  for(let k=fs;k<mesh.length;k++) mesh[k].hostFlag=(k-fs)%2;
 }
 for(const [x,z,ink] of [[208,-32,'#b13943'],[215,-34,'#426886'],[232,34,'#b13943'],[241,35,'#365c82'],[192,30,'#426886']]) {
   const y=snowfield(x+2,z+2),frontSide=z<0?1:-1,fz=frontSide>0?z+4.2:z;
@@ -6214,18 +6218,42 @@ function venueLandscape(setting) {
   venueLandscapes.set(setting,landscape);
   return landscape;
 }
+const hostFlagColors={
+  zakopane:['#f4f6f8','#dc143c'],wisla:['#f4f6f8','#dc143c'],sosnowa:['#f4f6f8','#dc143c'],graniowa:['#f4f6f8','#dc143c'],srebrna:['#f4f6f8','#dc143c'],
+  'career-small':['#f4f6f8','#dc143c'],'career-medium':['#f4f6f8','#dc143c'],'career-iron':['#f4f6f8','#dc143c'],'career-fis-szczyrk':['#f4f6f8','#dc143c'],
+  innsbruck:['#ed2939','#f4f6f8'],bischofshofen:['#ed2939','#f4f6f8'],'career-stams':['#ed2939','#f4f6f8'],'career-villach':['#ed2939','#f4f6f8'],
+  planica:['#f4f6f8','#005da4'],'career-kranj':['#f4f6f8','#005da4'],
+  willingen:['#181818','#dd0000'],oberstdorf:['#181818','#dd0000'],garmisch:['#181818','#dd0000'],titisee:['#181818','#dd0000'],
+  'career-hinterzarten':['#181818','#dd0000'],'career-klingenthal-large':['#181818','#dd0000'],'career-brotterode':['#181818','#dd0000'],
+  vikersund:['#ba0c2f','#00205b'],lillehammer:['#ba0c2f','#00205b'],oslo:['#ba0c2f','#00205b'],'career-notodden':['#ba0c2f','#00205b'],
+  ruka:['#f4f6f8','#003580'],lahti:['#f4f6f8','#003580'],'lahti-duza':['#f4f6f8','#003580'],
+  engelberg:['#da291c','#f4f6f8'],'career-einsiedeln':['#da291c','#f4f6f8'],'career-kandersteg':['#da291c','#f4f6f8'],
+  sapporo:['#f4f6f8','#bc002d'],
+  'lake-placid':['#b22234','#3c3b6e'],'career-iron-mountain':['#b22234','#3c3b6e'],
+  'career-falun':['#006aa7','#fecc00'],'career-falun-large':['#006aa7','#fecc00'],
+  'career-frenstat':['#f4f6f8','#d7141a'],
+  'career-rasnov':['#002b7f','#fcd116'],
+  'career-zhangjiakou':['#de2910','#ffde00'],
+  'career-predazzo-nh':['#009246','#ce2b37'],'career-predazzo-lh':['#009246','#ce2b37']
+};
 function venueFaces(hill,inrun) {
+  const flagPair=hostFlagColors[hill.id]??['#f4f6f8','#dc143c'];
+  const tintFlag=f=>f.hostFlag!==undefined?{...f,color:flagPair[f.hostFlag]}:f;
   const seats=venueSeats[hill.id];
-  if(!seats) return [...mesh,...inrun];
+  if(!seats) return [...mesh.map(tintFlag),...inrun];
   const stands=mesh.slice(standsStart,standsEnd);
   const colors=new Map(seating.flatMap((row,i)=>row.map((old,j)=>[old,seats[i][j]])));
   for(let i=0;i<stands.length;i++) {
-    const color=colors.get(stands[i].color);
-    if(color) stands[i]={...stands[i],color};
+    if(stands[i].hostFlag!==undefined) stands[i]={...stands[i],color:flagPair[stands[i].hostFlag]};
+    else {
+      const color=colors.get(stands[i].color);
+      if(color) stands[i]={...stands[i],color};
+    }
   }
   const style=landscapeStyle[hill.id];
   const backdrop=style?venueLandscape(style):mesh.slice(mountainsStart,townEnd);
-  return [...mesh.slice(0,standsStart),...stands,...mesh.slice(standsEnd,mountainsStart),...backdrop,
+  const afterStands=mesh.slice(standsEnd,mountainsStart).map(tintFlag);
+  return [...mesh.slice(0,standsStart),...stands,...afterStands,...backdrop,
     ...(hill.id==='innsbruck'?mesh.slice(mountainsEnd,townEnd):[]),...mesh.slice(townEnd),...inrun];
 }
 
