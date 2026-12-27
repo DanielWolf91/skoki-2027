@@ -2973,7 +2973,7 @@ function awardConfetti(into) {
   if(ceremony.still||ceremony.time>7.5)return;
   const {x,y,z,prop}=resultsVenue(),t=ceremony.time;
   const colors=['#ffc54d','#f9f8df','#4be4d9','#ed6756','#ffdb71'];
-  for(let i=0;i<[84,155,250][cameraSettings.quality];i++){
+  for(let i=0;i<([84,155,250,320][cameraSettings.quality]??250);i++){
     const a=t-.42-(i%11)*.043-(i%3)*1.28;
     if(a<=0||a>4.1)continue;
     const sign=i%2?1:-1,spin=i*5.7+a*8;
@@ -4348,11 +4348,12 @@ const cameraPoseLimits=[['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,
 const cameraFrameLimits=[['frameX',-frameLimit,frameLimit],['frameY',-frameLimit,frameLimit]];
 const cameraPresetLimits=[...cameraPoseLimits,...cameraFrameLimits];
 const cameraPresetFields=cameraPresetLimits.map(([key])=>key);
-const cameraDefaults={view:0,zoom:100,height:0,angle:0,frameX:0,frameY:0,quality:1,adaptive:true};
+const cameraDefaults={view:3,zoom:111.42,height:9.41,angle:12.94,frameX:-22.39,frameY:0,quality:1,adaptive:true};
+const neutralCameraPreset={zoom:100,height:0,angle:0,frameX:0,frameY:0};
 let cameraSettings={...cameraDefaults};
 try {
   const saved=stored('podmuch-camera',null);
-  if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],...cameraPresetLimits,['quality',0,2]]) {
+  if(saved) for(const [key,min,max] of [['view',0,cameraNames.length-1],...cameraPresetLimits,['quality',0,3]]) {
     if(Number.isFinite(saved[key])) {
       const value=clamp(saved[key],min,max);
       cameraSettings[key]=key==='view'||key==='quality'?Math.round(value):value;
@@ -4380,7 +4381,7 @@ for(let i=0;i<cameraNames.length;i++) {
   const preset=cameraPreset(savedPresets?.[i]);
   if(preset) cameraPresets[i]=preset;
 }
-let jumpingView=cameraSettings.view===6?0:cameraSettings.view;
+let jumpingView=cameraSettings.view===6?3:cameraSettings.view;
 function saveCamera() {
   cameraPresets[cameraSettings.view]=Object.fromEntries(cameraPresetFields.map(key=>[key,cameraSettings[key]]));
   remember('podmuch-camera-views',cameraPresets);
@@ -4394,7 +4395,7 @@ function useCamera(index,preset=null) {
   if(index!==6) jumpingView=index;
   if(index!==cameraSettings.view||preset) {
     cameraPresets[cameraSettings.view]=Object.fromEntries(cameraPresetFields.map(key=>[key,cameraSettings[key]]));
-    const framing=preset??cameraPresets[index]??cameraDefaults;
+    const framing=preset??cameraPresets[index]??(index===3?cameraDefaults:neutralCameraPreset);
     for(const key of cameraPresetFields) cameraSettings[key]=framing[key];
   }
   cameraSettings.view=index;
@@ -10765,7 +10766,8 @@ function settingsPanel(refresh=false) {
     settingsPanel(true);$('view').focus();
   });
   $('camera-preset-defaults').addEventListener('click',()=>{
-    for(const key of cameraPresetFields) cameraSettings[key]=cameraDefaults[key];
+    const base=cameraSettings.view===3?cameraDefaults:neutralCameraPreset;
+    for(const key of cameraPresetFields) cameraSettings[key]=base[key];
     saveCamera();
     settingsPanel(true);$('view').focus();
   });
