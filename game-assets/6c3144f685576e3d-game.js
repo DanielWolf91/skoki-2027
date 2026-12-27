@@ -7083,10 +7083,10 @@ function createRenderer() {
 const poses={
   seat:{hip:[-.48,.59,0],shoulder:[-.32,1.12,0],head:[-.19,1.34,0],knee:[.10,.54,.27],elbow:[-.42,.85,.38],hand:[-.51,.64,.49],spread:0,stride:0,roll:0},
   push:{hip:[-.33,.74,0],shoulder:[.15,1.07,0],head:[.36,1.25,0],knee:[.20,.50,.27],elbow:[-.19,.89,.35],hand:[-.54,.74,.40],spread:0,stride:0,roll:0},
-  tuck:{hip:[-.32,.64,0],shoulder:[.28,.80,0],head:[.52,.88,0],knee:[.20,.43,.27],elbow:[.00,.71,.24],hand:[-.36,.64,.29],spread:0,stride:0,roll:0},
-  release:{hip:[-.075,.945,0],shoulder:[.50,1.12,0],head:[.73,1.22,0],knee:[-.080,.552,.208],elbow:[.23,1.035,.24],hand:[-.08,.96,.29],spread:0,stride:0,roll:0},
-  extend:{hip:[.178,.894,0],shoulder:[.674,1.225,0],head:[.874,1.375,0],knee:[.043,.526,.208],elbow:[.31,1.025,.24],hand:[-.004,.913,.31],spread:0,stride:0,roll:0},
-  open:{hip:[.19,.755,0],shoulder:[.725,.986,0],head:[.936,1.072,0],knee:[.063,.470,.23],elbow:[.466,.864,.25],hand:[.213,.770,.31],spread:0,stride:0,roll:0},
+  tuck:{hip:[-.34,.59,0],shoulder:[.26,.70,0],head:[.50,.77,0],knee:[.20,.41,.27],elbow:[-.02,.73,.23],hand:[-.39,.79,.27],spread:0,stride:0,roll:0},
+  release:{hip:[-.075,.945,0],shoulder:[.505,1.075,0],head:[.73,1.165,0],knee:[-.080,.552,.208],elbow:[.205,1.035,.23],hand:[-.12,1.01,.28],spread:0,stride:0,roll:0},
+  extend:{hip:[.178,.894,0],shoulder:[.705,1.145,0],head:[.92,1.255,0],knee:[.043,.526,.208],elbow:[.34,1.03,.23],hand:[.01,.965,.29],spread:0,stride:0,roll:0},
+  open:{hip:[.19,.755,0],shoulder:[.745,.925,0],head:[.958,.992,0],knee:[.063,.470,.23],elbow:[.475,.835,.24],hand:[.21,.765,.29],spread:0,stride:0,roll:0},
   approach:{hip:[-.22,.76,0],shoulder:[.17,1.24,0],head:[.32,1.44,0],knee:[.15,.49,.27],elbow:[.08,1,.46],hand:[.29,.91,.72],spread:0,stride:0,roll:0},
   absorb:{hip:[-.30,.54,0],shoulder:[.23,.95,0],head:[.43,1.13,0],knee:[.22,.36,.28],elbow:[.16,.80,.46],hand:[.30,.79,.69],spread:0,stride:0,roll:0},
   support:{hip:[-.26,.43,0],shoulder:[.24,.60,0],head:[.45,.77,0],knee:[.27,.28,.31],elbow:[.32,.32,.44],hand:[.48,.027,.49],spread:.06,stride:0,roll:0},
@@ -7292,7 +7292,7 @@ function preparedLandingPose(actor) {
 function skiOpening(actor,age,fold,arms,technique) {
   const tailClear=-skiTail/Math.max(10,actor.takeoffSpeed??actor.vx);
   const opening=age-tailClear-.105*(1-(actor.timing??0))*.72;
-  return 7.5*smooth(0,.42,opening)+7.1*mix(fold,arms,.65)*smooth(.19,.72,opening)
+  return 7.9*smooth(0,.36,opening)+7.1*mix(fold,arms,.65)*smooth(.17,.68,opening)
     +(technique?.flightV??0)*.5*smooth(.19,.85,opening);
 }
 function airPose(actor,technique) {
