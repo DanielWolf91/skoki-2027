@@ -48,7 +48,7 @@ function tileArray(packed,maxAnisotropy,profile,tileSize,layerCount) {
     texture.generateMipmaps=true;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(maxAnisotropy,[1,4,8][quality]);
+    texture.anisotropy=Math.min(maxAnisotropy,[1,4,16][quality]);
     texture.needsUpdate=true;
     sample.value?.dispose();
     sample.value=texture;
@@ -254,9 +254,10 @@ export function makeSnowMaterial(style,detail,shadows) {
 // One alpha atlas keeps the vector artwork sharp without drawing each letter as a mesh.
 export function makeBoardPrints(insert,sello,anisotropy) {
   const canvas=document.createElement('canvas');
-  canvas.width=1024;
-  canvas.height=1024;
+  canvas.width=2048;
+  canvas.height=2048;
   const ctx=canvas.getContext('2d');
+  ctx.scale(2,2);
   ctx.fillStyle='white';
   function drawLogo(art,row,draw) {
     ctx.save();
@@ -290,7 +291,7 @@ export function makeBoardPrints(insert,sello,anisotropy) {
   }
   const atlas=new CanvasTexture(canvas);
   atlas.flipY=false;
-  atlas.anisotropy=Math.min(anisotropy,8);
+  atlas.anisotropy=Math.min(anisotropy,16);
   return atlas;
 }
 
@@ -551,7 +552,7 @@ export function streamTiles(name,initial,renderer,anisotropy,refresh) {
     texture.wrapS=texture.wrapT=RepeatWrapping;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(anisotropy,[1,4,8][level]);
+    texture.anisotropy=Math.min(anisotropy,[1,4,16][level]);
     texture.needsUpdate=true;
     return texture;
   }
