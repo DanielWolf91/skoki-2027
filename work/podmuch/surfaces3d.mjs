@@ -23,8 +23,9 @@ function tileArray(packed,maxAnisotropy,profile,tileSize,layerCount) {
   }
   const sample={value:null};
   function setProfile(quality) {
-    const size=tileSize/[4,2,1][quality];
-    if(sample.value?.image.width===size) return;
+    const q=Math.min(3,Math.max(0,quality));
+    const size=tileSize/[4,2,1,1][q];
+    if(sample.value?.image.width===size&&sample.value.anisotropy===Math.min(maxAnisotropy,[1,4,8,16][q])) return;
     const stride=tileSize/size;
     let data=source;
     if(stride>1) {
@@ -48,7 +49,7 @@ function tileArray(packed,maxAnisotropy,profile,tileSize,layerCount) {
     texture.generateMipmaps=true;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(maxAnisotropy,[1,4,8][quality]);
+    texture.anisotropy=Math.min(maxAnisotropy,[1,4,8,16][Math.min(3,Math.max(0,quality))]);
     texture.needsUpdate=true;
     sample.value?.dispose();
     sample.value=texture;
@@ -574,7 +575,8 @@ export function streamTiles(name,initial,renderer,anisotropy,refresh) {
   const paths=window.SkokiAssets;
   const maxSize=stadium?1024:256;
   function rgba(buffer,level) {
-    const side=maxSize/[4,2,1][level];
+    const tier=Math.min(2,Math.max(0,level));
+    const side=maxSize/[4,2,1][tier];
     if(buffer.byteLength!==side*side*layers*4)throw new Error('Niekompletna tekstura '+name);
     const tile=new DataArrayTexture(new Uint8Array(buffer),side,side,layers);
     tile.generateMipmaps=true;
@@ -584,7 +586,7 @@ export function streamTiles(name,initial,renderer,anisotropy,refresh) {
     texture.wrapS=texture.wrapT=RepeatWrapping;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(anisotropy,[1,4,8][level]);
+    texture.anisotropy=Math.min(anisotropy,[1,4,8,16][Math.min(3,Math.max(0,level))]);
     texture.needsUpdate=true;
     return texture;
   }
@@ -592,13 +594,14 @@ export function streamTiles(name,initial,renderer,anisotropy,refresh) {
   const sample={value:base};
   let revision=0,disposed=false;
   async function load(level) {
-    if(stadium&&level===2) {
+    const tier=Math.min(2,Math.max(0,level));
+    if(stadium&&tier===2) {
       try {
         const texture=await window.PodmuchGraphics.compressedVenue(renderer,paths);
         if(texture)return texture;
       } catch(error) {console.warn('KTX2: używam tekstur RGBA',error);}
     }
-    return rgba(await window.SkokiBoot.unpack(paths[name][level]),level);
+    return rgba(await window.SkokiBoot.unpack(paths[name][tier]),tier);
   }
   async function setProfile(level) {
     const request=++revision;

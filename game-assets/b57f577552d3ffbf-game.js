@@ -7191,7 +7191,7 @@ function createRenderer() {
     gl.bindBuffer(gl.ARRAY_BUFFER,athlete.buffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
     athlete.count=data.length/10;
     const quality=cameraSettings.quality;
-    if(quality>0) texture(quality===2?2048:1024);
+    if(quality>0) texture(quality>=2?2048:1024);
     const matrix=lightMatrix(actor);
     if(quality>0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,mapSize,mapSize);
@@ -8831,7 +8831,7 @@ function landingPowder(actor,age,impact,quality) {
   const blades=landingPaths(actor);
   const speed=actor.touchdownSpeed??actor.v,lateral=actor.touchdownVZ??0;
   const telemark=actor.landing==='Telemark',strength=clamp(impact,.35,1.3);
-  const budget=quality===2?64:quality===1?46:28;
+  const budget=quality===3?96:quality===2?64:quality===1?46:28;
   const powder=[];
   for(let i=0;i<budget;i++) {
     const sample=landingPowderSamples[i],blade=i%2,side=blade*2-1;
@@ -9395,8 +9395,8 @@ function adaptiveRenderScale() {
 }
 const renderScale=adaptiveRenderScale();
 function resizeScene() {
-  const high=cameraSettings.quality===2,low=cameraSettings.quality===0;
-  const pixelCap=high?4608000:2073600;
+  const high=cameraSettings.quality>=2,low=cameraSettings.quality===0;
+  const pixelCap=cameraSettings.quality===3?8294400:high?4608000:2073600;
   const budgetRatio=Math.sqrt(pixelCap/Math.max(1,width*height));
   const normalRatio=low?Math.min(.76,budgetRatio):Math.min(devicePixelRatio||1,high?2:1.35,budgetRatio);
   ratio=cameraSettings.adaptive&&gpu?.usesRig?clamp(normalRatio*renderScale.factor,Math.min(.58,normalRatio),normalRatio):normalRatio;
@@ -10689,10 +10689,10 @@ function settingsPanel(refresh=false) {
     selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
-    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Automatyczny','Ultra'],cameraSettings.quality)+
+    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Automatyczny','Ultra','Ultra (PC)'],cameraSettings.quality)+
     (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
       '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
-    `<p class="setting-note">Automatyczny dopasowuje rozdzielczość sceny i efekty do obciążenia. Wydajność ogranicza koszt cieni na słabszym sprzęcie. Ultra włącza dodatkowe cieniowanie i wygładzanie w ruchu.</p>
+    `<p class="setting-note">Automatyczny dopasowuje rozdzielczość sceny i efekty do obciążenia. Wydajność ogranicza koszt cieni na słabszym sprzęcie. Ultra włącza dodatkowe cieniowanie i wygładzanie w ruchu. Ultra (PC) to profil dla komputerów: cienie 4096×4096, anizotropia 16×, gęstszy las i tłum w oddali.</p>
     <div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button>
     ${gpu?'<button type="button" id="scene-compatibility">Przywróć obraz w trybie zgodności</button>':''}</div></section>`;
   if(refresh) $('panel-body').innerHTML=body;

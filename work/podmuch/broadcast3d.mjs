@@ -297,7 +297,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   },render(view,height,quality,night,visor,reducedEffects,frame={}){
     const w=Math.max(32,renderer.domElement.width);
     const h=Math.max(32,renderer.domElement.height);
-    const bloomScale=reducedEffects?.22:quality===2?.46:.30;
+    const bloomScale=reducedEffects?.22:quality===3?.52:quality===2?.46:.30;
     if(w!==scaledWidth||h!==scaledHeight) {
       bloom.resolutionScale=bloomScale;
       scaledWidth=w;scaledHeight=h;
@@ -306,7 +306,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       bloom.resolutionScale=bloomScale;
       bloom.setSize(w,h);
     }
-    contact.enabled=quality===2&&!reducedEffects;
+    contact.enabled=quality>=2&&!reducedEffects;
     if(contact.enabled&&w*h<=4200000&&frame.actor&&!frame.still) {
       temporal.begin(camera,frame);
     } else {
@@ -346,7 +346,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     bloom.visor=visor;
     bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();
     bloom.sceneTarget=composer.readBuffer;
-    bloom.glow.strength=quality===2?.49:.38;
+    bloom.glow.strength=quality===3?.54:quality===2?.49:.38;
     try {
       composer.render();
     } finally {

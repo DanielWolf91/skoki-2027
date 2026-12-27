@@ -1394,7 +1394,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const {eye,aim,up,focal,centerX,centerY}=view;
     camera.position.fromArray(eye);camera.up.fromArray(up);
     // Spend fewer vertices on distant details as the projected image shrinks.
-    const detailScale=Math.min(1,renderRatio,settings.renderScale??1)*(settings.quality===2?1:settings.quality===1?.74:.46);
+    const detailScale=Math.min(1,renderRatio,settings.renderScale??1)*(settings.quality>=2?1:settings.quality===1?.74:.46);
     for(const {chunk,detail} of detailChunks) {
       const bound=chunk.geometry.boundingSphere;
       const reach=detail*detailScale+bound.radius;
@@ -1415,7 +1415,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       renderer.shadowMap.enabled=currentQuality>0;
       renderer.shadowMap.autoUpdate=false;
       renderer.shadowMap.needsUpdate=true;
-      const size=currentQuality===2?2048:1024;
+      const maxTex=renderer.capabilities.maxTextureSize||2048;
+      const size=Math.min(maxTex,currentQuality===3?4096:currentQuality===2?2048:1024);
       key.shadow.map?.dispose();
       key.shadow.map=null;
       key.shadow.mapSize.set(size,size);
@@ -1425,7 +1426,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     }
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
     const exitWalk=actor.exitAge!==undefined&&!actor.hidden;
-    const extent=panorama?136*hill.scale:exitWalk?(currentQuality===2?24:32):close?(currentQuality===2?26:36):(currentQuality===2?44:54);
+    const pcUltra=currentQuality===3;
+    const extent=panorama?(pcUltra?120:136)*hill.scale:exitWalk?(pcUltra?20:currentQuality===2?24:32):close?(pcUltra?22:currentQuality===2?26:36):(pcUltra?38:currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
     else if(exitWalk) key.target.position.set(actor.x,actor.y,actor.z);
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
@@ -1433,7 +1435,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       const now=performance.now();
       const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony||exitWalk;
       const stressed=settings.adaptive&&settings.renderScale<.91;
-      const interval=moving?(currentQuality===2?15:stressed||panorama?48:32):actor.outfitPreview?66:140;
+      const interval=moving?(currentQuality>=2?15:stressed||panorama?48:32):actor.outfitPreview?66:140;
       if(now-lastShadow>=interval||shadowDay!==selection.day||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
       if(renderer.shadowMap.needsUpdate) {
         lastShadow=now;

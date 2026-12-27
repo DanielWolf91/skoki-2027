@@ -126,7 +126,7 @@ export function makeVideoBoard(scene,renderer) {
       const clock=clip?clip.age-first:time;
       const pixels=width*camera.projectionMatrix.elements[5]*(renderer.domElement?.height??720)
         /(2*Math.max(depth,.01));
-      const fps=(clip?[12,18,24]:[6,10,15])[quality];
+      const fps=(clip?[12,18,24,30]:[6,10,15,30])[quality]??15;
       // A small live screen cannot resolve the full update rate.
       // Replays, cuts and large screens retain their normal cadence.
       const interval=!clip&&pixels<56?2/fps:1/fps;
@@ -282,7 +282,7 @@ export function makeForest(scene) {
     update(camera,quality){
       for(const group of groups) {
         const b=group.boundingSphere;
-        group.geometry=shapes[Number(camera.position.distanceTo(b.center)>b.radius+[0,35,75][quality])];
+        group.geometry=shapes[Number(camera.position.distanceTo(b.center)>b.radius+([0,35,75,140][quality]??75))];
       }
     },
     dispose(){clear();map.dispose();mat.dispose();for(const geo of shapes)geo.dispose();}

@@ -335,7 +335,7 @@ function flurries(lamps) {
   return {object,setLamps,update(view,actor,settings,time,ratio,darkness) {
     object.visible=settings.weather==='snow';
     if(!object.visible) return;
-    const budget=settings.quality===2?count:settings.quality===1?620:280;
+    const budget=settings.quality>=2?count:settings.quality===1?620:280;
     const dt=lastTime===null||settings.still?0:clamp(time-lastTime,-.12,.12);
     lastTime=time;
     if(prevEye&&dt>.001) {
@@ -486,7 +486,7 @@ function spray(terrain) {
     object.visible=braking||impact>0||launch;
     if(!object.visible)return;
     const landing=!braking&&!launch&&!fall;
-    const budget=settings.quality===2?capacity:settings.quality===1?210:90;
+    const budget=settings.quality>=2?capacity:settings.quality===1?210:90;
     const {soft,fresh}=settings.snow;
     const density=.62+.17*soft+.21*fresh;
     const particles=launch?.25:landing?.58*density:density;
@@ -581,7 +581,7 @@ function breathVapor() {
     const cold=(darkness?.75:.32)+.35*clamp(settings.snowfall??0,0,1);
     object.visible=waiting&&cold>.15&&settings.quality>=0;
     if(!object.visible)return;
-    const budget=settings.quality===2?count:settings.quality===1?20:10;
+    const budget=settings.quality>=2?count:settings.quality===1?20:10;
     geometry.setDrawRange(0,budget);
     uniforms.origin.value.set(actor.x+.16,actor.y+1.46,actor.z||0);
     uniforms.wind.value.set(-(actor.wind??0)*.35,0,(actor.windSide??0)*.35);
@@ -651,7 +651,7 @@ function lipMist() {
     const strength=clamp((breeze-.55)/4.2+snowfall*.55,0,1);
     object.visible=strength>.05&&!actor.hidden;
     if(!object.visible)return;
-    const budget=settings.quality===2?count:settings.quality===1?36:16;
+    const budget=settings.quality>=2?count:settings.quality===1?36:16;
     geometry.setDrawRange(0,budget);
     uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
     uniforms.clock.value=time;
@@ -863,7 +863,7 @@ function crowdFlashes() {
     const night=clamp(darkness??0,0,1);
     object.visible=activeCount>0&&night>.1&&settings.quality>=0;
     if(!object.visible)return;
-    const budget=settings.quality===2?activeCount:settings.quality===1?Math.min(activeCount,32):Math.min(activeCount,18);
+    const budget=settings.quality>=2?activeCount:settings.quality===1?Math.min(activeCount,32):Math.min(activeCount,18);
     geometry.setDrawRange(0,budget);
     uniforms.clock.value=time;
     uniforms.focal.value=view.focal*ratio;
@@ -928,7 +928,7 @@ function inrunMist() {
     const active=actor.state==='inrun'&&!actor.hidden&&speed>4;
     object.visible=active&&settings.quality>=0;
     if(!object.visible)return;
-    const budget=settings.quality===2?count:settings.quality===1?26:12;
+    const budget=settings.quality>=2?count:settings.quality===1?26:12;
     geometry.setDrawRange(0,budget);
     const power=clamp((speed-4)/21,0,1);
     const {soft=0,fresh=0}=settings.snow??{};
@@ -1002,7 +1002,7 @@ function landingCloud(terrain) {
     const active=impact>.08&&age>=0&&age<1.45&&!actor.hidden;
     object.visible=active&&settings.quality>=0;
     if(!object.visible)return;
-    const budget=settings.quality===2?count:settings.quality===1?18:10;
+    const budget=settings.quality>=2?count:settings.quality===1?18:10;
     geometry.setDrawRange(0,budget);
     const {soft=0,fresh=0}=settings.snow??{};
     const x=actor.touchdownX??actor.x,z=actor.touchdownZ??actor.z;
@@ -1073,7 +1073,7 @@ function windStreaks() {
     const active=breeze>.65&&!actor.hidden&&settings.quality>=0;
     object.visible=active;
     if(!active)return;
-    const budget=settings.quality===2?count:settings.quality===1?18:10;
+    const budget=settings.quality>=2?count:settings.quality===1?18:10;
     geometry.setDrawRange(0,budget*2);
     uniforms.clock.value=time;
     uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
@@ -1209,7 +1209,7 @@ function iceMotes() {
     const active=darkness>.5&&settings.weather!=='fog'&&!actor.hidden&&settings.quality>=1;
     object.visible=active;
     if(!active)return;
-    const budget=settings.quality===2?count:30;
+    const budget=settings.quality>=2?count:30;
     geometry.setDrawRange(0,budget);
     uniforms.origin.value.set(actor.x,actor.y+1.5,actor.z||0);
     uniforms.clock.value=time;

@@ -46,7 +46,7 @@ export function planFinish(v,actor,scene){
   const movingOff=actor.exitAge!==undefined&&scene.takesLead;
   const active=!interview&&(ceremony||actor.state==='outrun'||actor.exitAge!==undefined);
   const responding=active&&(ceremony||age<6);
-  const count=Math.max(media?6+Math.min(rivals.length,4):ceremony?7:3,Math.round(counts[level]*[.5,.9,1][quality]));
+  const count=Math.max(media?6+Math.min(rivals.length,4):ceremony?7:3,Math.round(counts[level]*([.5,.9,1,1][quality]??1)));
   const subject=actor.hidden?pos(0,0):actor;
   const focus=ceremony?pos(3.2,7.1):subject;
   const meeting=pos(0,1.72);
@@ -68,7 +68,7 @@ export function planFinish(v,actor,scene){
   if(!interview&&!ceremony){
     if(rivals[1]&&quality>=1)skiers.push({...pos(-3.55,6.24),appearance:rivals[1],action:'watch',yaw:1.28});
     if(rivals[2]&&quality>=1&&!media)skiers.push({...pos(4.46,5.65),appearance:rivals[2],action:'gear',yaw:-1.84});
-    if(rivals[3]&&quality===2){
+    if(rivals[3]&&quality>=2){
       const f=still?0:(time%10)/10,u=.5-.5*Math.cos(Math.PI*2*f);
       skiers.push({...pos(-1.37,4.2+3.16*u),appearance:rivals[3],action:'walk',
         yaw:Math.PI*(.5-ease((f-.44)/.12)+ease((f-.94)/.06)),

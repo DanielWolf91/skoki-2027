@@ -173,7 +173,7 @@ export function makeCrew(scene) {
       }
     },
     update(actor,camera,quality,still){
-      const range=[45,84,150][quality]**2;
+      const range=([45,84,150,260][quality]??150)**2;
       for(const group of batches.values())group.count=0;
       for(const station of crew){
         const {body,head,group,yaw,bulb,wax,delay}=station;
