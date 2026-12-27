@@ -1,4 +1,4 @@
-import {CanvasTexture,DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping} from 'three';
+import {CanvasTexture,DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping,Vector2} from 'three';
 
 export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8,wornSnow:9,oak:10};
 
@@ -48,7 +48,7 @@ function tileArray(packed,maxAnisotropy,profile,tileSize,layerCount) {
     texture.generateMipmaps=true;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(maxAnisotropy,[1,4,16][quality]);
+    texture.anisotropy=Math.min(maxAnisotropy,[1,4,8][quality]);
     texture.needsUpdate=true;
     sample.value?.dispose();
     sample.value=texture;
@@ -135,9 +135,11 @@ export function makeSnowMaterial(style,detail,shadows) {
       vec2 rotUv=vec2(snowUv.x*.866-snowUv.y*.500,snowUv.x*.500+snowUv.y*.866)*1.17+vec2(.37,.71);
       vec4 grain=texture(surfaceTiles,vec3(snowUv+vec2(drift,wind)*${style==='ice'?'.009':'.058'},${surfaceLayers[layer]}.0));
       ${style==='groomed'||style==='powder'?`
-      vec4 grainRot=texture(surfaceTiles,vec3(rotUv+vec2(wind,-drift)*.044,${surfaceLayers[layer]}.0));
-      float stochW=smoothstep(-.62,.62,sin(ground.x*.11+ground.y*.09)*cos(ground.y*.13-ground.x*.07));
-      grain=mix(grain,grainRot,stochW*.52);
+      if(length(vViewPosition)<95.0) {
+        vec4 grainRot=texture(surfaceTiles,vec3(rotUv+vec2(wind,-drift)*.044,${surfaceLayers[layer]}.0));
+        float stochW=smoothstep(-.62,.62,sin(ground.x*.11+ground.y*.09)*cos(ground.y*.13-ground.x*.07));
+        grain=mix(grain,grainRot,stochW*.52);
+      }
       // A second grain scale breaks up the repeating tile. Mipmaps average it at distance.
       vec4 crystals=texture(surfaceTiles,vec3(snowUv.yx*3.71+vec2(.27,.63),${surfaceLayers.powder}.0));
       float loose=smoothstep(-.70,.82,wind+.25*drift)*${style==='groomed'?'.25':'.58'};
@@ -172,15 +174,15 @@ export function makeSnowMaterial(style,detail,shadows) {
       float track=0.0,bank=0.0;
       ${style==='groomed'||style==='packed'?`
         vec2 stamp=vec2(ground.x/(240.0*snowScene.x),.5+ground.y/16.0);
-        // 4-step Parallax Occlusion Mapping (POM) gives ski tracks real optical depth up close.
-        float pomFade=1.0-smoothstep(24.,88.,length(vViewPosition));
-        if(pomFade>.02) {
+        // 2-step Parallax Occlusion Mapping (POM) near the camera keeps optical depth at half the bandwidth cost.
+        float pomFade=1.0-smoothstep(10.,28.,length(vViewPosition));
+        if(pomFade>.02&&stamp.x>=0.&&stamp.x<=1.&&stamp.y>=0.&&stamp.y<=1.) {
           vec3 vObj=normalize(cameraPosition-snowPoint);
           vec2 pStep=vec2(vObj.x/(240.0*snowScene.x),vObj.z/16.0)*(.018+.024*snowSurface.y)*pomFade/max(.22,abs(vObj.y));
           float depth=0.0,hSample=0.0;
-          for(int k=0;k<4;k++){
-            hSample=texture2D(runHistory,stamp-pStep*float(k)).r;
-            if(hSample>depth) depth=mix(depth,hSample,.55);
+          for(int k=0;k<2;k++){
+            hSample=texture2D(runHistory,stamp-pStep*float(k)*1.6).r;
+            if(hSample>depth) depth=mix(depth,hSample,.6);
           }
           stamp-=pStep*(depth*2.2);
         }
@@ -275,10 +277,9 @@ export function makeSnowMaterial(style,detail,shadows) {
 // One alpha atlas keeps the vector artwork sharp without drawing each letter as a mesh.
 export function makeBoardPrints(insert,sello,anisotropy) {
   const canvas=document.createElement('canvas');
-  canvas.width=2048;
-  canvas.height=2048;
+  canvas.width=1024;
+  canvas.height=1024;
   const ctx=canvas.getContext('2d');
-  ctx.scale(2,2);
   ctx.fillStyle='white';
   function drawLogo(art,row,draw) {
     ctx.save();
@@ -312,7 +313,7 @@ export function makeBoardPrints(insert,sello,anisotropy) {
   }
   const atlas=new CanvasTexture(canvas);
   atlas.flipY=false;
-  atlas.anisotropy=Math.min(anisotropy,16);
+  atlas.anisotropy=Math.min(anisotropy,8);
   return atlas;
 }
 
@@ -529,13 +530,18 @@ export function makeMountainMaterial(detail,map,shadows) {
         float grade=1.0-abs(dot(normal,up));
         float ridge=sin(p.x*.028+p.z*.029+.75*sin(p.y*.059));
         float strata=sin(p.y*.37+.75*sin(p.x*.056)+p.z*.044);
-        // Triplanar rock projection removes vertical stretching on steep cliffs and couloirs.
-        vec3 triW=pow(abs(normalize(mountainNormal))+vec3(.001),vec3(3.5));
-        triW/=max(.001,triW.x+triW.y+triW.z);
-        vec4 rockX=texture(surfaceTiles,vec3(p.zy*.0085,${surfaceLayers.rock}.0));
-        vec4 rockY=texture(surfaceTiles,vec3(p.xz*.0075,${surfaceLayers.rock}.0));
-        vec4 rockZ=texture(surfaceTiles,vec3(p.xy*.0085,${surfaceLayers.rock}.0));
-        vec4 rock=rockX*triW.x+rockY*triW.y+rockZ*triW.z;
+        // Triplanar 3-tap rock only on steep, elevated cliffs; flat/low slopes use a single tap.
+        vec4 rock;
+        if(grade>.12&&p.y>-45.0) {
+          vec3 triW=pow(abs(normalize(mountainNormal))+vec3(.001),vec3(3.5));
+          triW/=max(.001,triW.x+triW.y+triW.z);
+          vec4 rockX=texture(surfaceTiles,vec3(p.zy*.0085,${surfaceLayers.rock}.0));
+          vec4 rockY=texture(surfaceTiles,vec3(p.xz*.0075,${surfaceLayers.rock}.0));
+          vec4 rockZ=texture(surfaceTiles,vec3(p.xy*.0085,${surfaceLayers.rock}.0));
+          rock=rockX*triW.x+rockY*triW.y+rockZ*triW.z;
+        } else {
+          rock=texture(surfaceTiles,vec3(p.xz*.0075,${surfaceLayers.rock}.0));
+        }
         float exposedFace=grade+ridge*.095+(rock.a-.50)*.52;
         float snowline=.13*smoothstep(-48.0,152.0,p.y);
         float stone=smoothstep(.008,.22,exposedFace-snowline);
@@ -578,7 +584,7 @@ export function streamTiles(name,initial,renderer,anisotropy,refresh) {
     texture.wrapS=texture.wrapT=RepeatWrapping;
     texture.magFilter=LinearFilter;
     texture.minFilter=LinearMipmapLinearFilter;
-    texture.anisotropy=Math.min(anisotropy,[1,4,16][level]);
+    texture.anisotropy=Math.min(anisotropy,[1,4,8][level]);
     texture.needsUpdate=true;
     return texture;
   }

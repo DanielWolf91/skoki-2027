@@ -263,12 +263,8 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       uniform sampler2D tDiffuse;
       uniform vec3 shadowTint,highTint;
       void main() {
-        vec2 off=coords-.5;
-        float ca=dot(off,off)*.0026;
-        float r=texture2D(tDiffuse,coords+off*ca).r;
         vec4 tex=texture2D(tDiffuse,coords);
-        float b=texture2D(tDiffuse,coords-off*ca).b;
-        vec3 col=max(vec3(0.0),vec3(r,tex.g,b));
+        vec3 col=max(vec3(0.0),tex.rgb);
         float luma=dot(col,vec3(.2126,.7152,.0722));
         col*=mix(shadowTint,highTint,smoothstep(.18,.86,luma));
         col=col/(1.0+col*.09);

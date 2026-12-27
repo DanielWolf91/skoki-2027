@@ -10766,6 +10766,15 @@ if(frameSamples) window.skokiPerf={
       renderWidth:(gpu?.layer||canvas).width,renderHeight:(gpu?.layer||canvas).height};
   }
 };
+let perfBadge=null,perfBadgeAt=0;
+if(frameSamples&&typeof document!=='undefined') {
+  perfBadge=document.createElement('div');
+  perfBadge.id='perf-badge';
+  perfBadge.setAttribute('aria-hidden','true');
+  perfBadge.style.cssText='position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:9999;pointer-events:none;font:600 11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#f3f7ff;background:rgba(10,18,30,.72);backdrop-filter:blur(4px);padding:4px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.16);letter-spacing:.02em;font-variant-numeric:tabular-nums';
+  perfBadge.textContent='FPS …';
+  document.body?.appendChild(perfBadge);
+}
 function resultsPanelOpen() {
   return $('panel').open&&$('panel').dataset.kind==='round-results';
 }
@@ -10921,6 +10930,14 @@ function frame(time) {
   if(frameSamples&&previousTime) {
     if(frameSamples.length===1800) frameSamples.splice(0,300);
     frameSamples.push({active:!!playScene,phase:ceremony?'podium':shownActor.state,interval:time-previousTime,cpu:performance.now()-started,scene:sceneTime});
+    if(perfBadge&&time-perfBadgeAt>=500) {
+      perfBadgeAt=time;
+      const tail=frameSamples.slice(-45).map(sample=>sample.interval).sort((a,b)=>a-b);
+      const med=tail.length?tail[Math.floor((tail.length-1)*.5)]:0;
+      const fps=med>0?Math.round(1000/med):0;
+      const scale=cameraSettings.adaptive&&gpu?.usesRig?Math.round(renderScale.factor*100):100;
+      perfBadge.textContent=`${fps} FPS · ${med.toFixed(1)} ms · ${scale}% · ${cameraSettings.quality}`;
+    }
   }
 }
 const careerButton=$('menu-career');
