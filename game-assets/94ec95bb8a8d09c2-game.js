@@ -772,7 +772,7 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   $('replay-panel').hidden=true;
   $('takeoff-analysis').hidden=true;
   if($('replay-show')) $('replay-show').hidden=true;
-  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
+  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');stage.style?.removeProperty?.('--fps-frost');}
   $('career-review-controls').hidden=true;
   $('online-replay-controls').hidden=true;
   updateWind();
@@ -3211,7 +3211,7 @@ function updateReplay() {
   }
   if(stage) {
     if(replay.fps) stage.dataset.replayFps='';
-    else {delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
+    else {delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');stage.style?.removeProperty?.('--fps-frost');}
   }
   const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-time').textContent=clock;
@@ -3684,7 +3684,7 @@ function closeReplay() {
   $('replay-panel').hidden=true;
   $('takeoff-analysis').hidden=true;
   if($('replay-show')) $('replay-show').hidden=true;
-  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');}
+  if(stage){delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');stage.style?.removeProperty?.('--fps-frost');}
   $('result').hidden=!!cpuShow;
   broadcastMode(cpuShow?'cpu':'result');
   showSpeed(s);
@@ -3851,20 +3851,24 @@ function crowdReaction(actor) {
   const target=actor.windTarget;
   const chasing=Number.isFinite(target?.leader);
   if(actor.state==='flight') {
-    const progress=distanceAtX(actor.x)/activeHill.k;
-    const close=chasing?smooth(.78,1,distanceAtX(actor.x)/Math.max(1,targetDistance(actor))):0;
-    return smooth(.05,.70,actor.tick-actor.flightStart)*(mix(.10,.51,smooth(.40,.98,progress))+
-      (home?.12:0)+close*(home?.24:.12));
+    const dist=distanceAtX(actor.x);
+    const progress=dist/activeHill.k;
+    const hsSwell=smooth(activeHill.k*.94,activeHill.hs*1.02,dist)*.22;
+    const close=chasing?smooth(.78,1,dist/Math.max(1,targetDistance(actor))):0;
+    return Math.min(1.05,smooth(.05,.70,actor.tick-actor.flightStart)*(mix(.10,.56,smooth(.38,.98,progress))+
+      hsSwell+(home?.14:0)+close*(home?.26:.14)));
   }
+  if(actor.state==='waiting'||actor.state==='ready') return .035;
   if(actor.outStart===undefined||(actor.state!=='outrun'&&actor.exitAge===undefined)) return 0;
   const age=actor.tick-actor.outStart;
   const distance=(actor.distance??0)/activeHill.k;
+  const hsBonus=(actor.distance??0)>=activeHill.hs?.16:0;
   const strength=actor.landing==='Upadek'?.08:actor.crowdRecord?1:
-    mix(.19,actor.landing==='Telemark'?.95:actor.landing==='Podparcie'?.36:.72,smooth(.85,1.06,distance));
+    Math.min(1.08,mix(.19,actor.landing==='Telemark'?.98:actor.landing==='Podparcie'?.38:.75,smooth(.84,1.04,distance))+hsBonus);
   if(actor.landing==='Upadek') return strength*(1-smooth(.22,1.3,age));
   const leads=chasing&&actor.audiencePoints+target.previous>target.leader;
   const surge=leads?smooth(.38,.96,age)*(1-smooth(3.1,6.6,age))*(home?.45:.31):0;
-  return Math.min(1.18,strength*(home?1.22:.91)*smooth(0,.21,age)*(1-smooth(home?3:2,5.5,age))+surge);
+  return Math.min(1.25,strength*(home?1.24:.94)*smooth(0,.20,age)*(1-smooth(home?3:2,5.5,age))+surge);
 }
 function landingShock(actor) {
   const speed=normalLandingSpeed(actor);
@@ -4136,11 +4140,11 @@ function updateFlightAudio(actor,playing) {
     stadiumHorn(flightAudio);
   }
   const surge=playing&&controls.sound&&actor.state==='flight'?
-    landingApproach(actor)*mix(.08,.27,smooth(activeHill.k*.67,activeHill.hs,distanceAtX(actor.x))):0;
+    landingApproach(actor)*mix(.09,.34,smooth(activeHill.k*.65,activeHill.hs,distanceAtX(actor.x))):0;
   const crowdLevel=Math.round((response+surge)*100)/100;
   const clapLevel=actor.outStart!==undefined||actor.ceremony?Math.max(0,crowdLevel-.22):0;
   if(crowdLevel!==flightAudio.crowdLevel||clapLevel!==flightAudio.clapLevel) {
-    crowd.gain.setTargetAtTime(crowdLevel*.29,context.currentTime,.12);
+    crowd.gain.setTargetAtTime(crowdLevel*.31,context.currentTime,.10);
     applause.gain.setTargetAtTime(clapLevel*.48,context.currentTime,.10);
     flightAudio.crowdLevel=crowdLevel;flightAudio.clapLevel=clapLevel;
   }
@@ -8325,7 +8329,12 @@ function tvCamera(actor,shot,aspect=width/height) {
       Math.exp(-landDt*5.2)*landIntensity:0;
     if(stage?.style?.setProperty) {
       const vig=clamp(speedLoad*.82+landPulse*.28,0,1);
+      const cond=replay?recording?.conditions:conditions;
+      const cold=cond?.weather==='snow'?.48+(cond.snowfall??.5)*.45:
+        cond?.day==='night'?.28:cond?.day==='dawn'||cond?.day==='sunset'?.18:.08;
+      const frost=clamp(cold*(1-.38*speedLoad)+landPulse*.12,0,1);
       stage.style.setProperty('--fps-vignette',vig.toFixed(3));
+      stage.style.setProperty('--fps-frost',frost.toFixed(3));
     }
     const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let shakeY=0,shakeSide=0,pitchShake=0,yawShake=0;
