@@ -124,7 +124,7 @@ export function makeSnowMaterial(style,detail,shadows) {
         vec2 direction=vec2(cos(path.w),sin(path.w));
         vec2 axis=vec2(dot(d,direction),dot(d,vec2(-direction.y,direction.x)));
         float depth=abs(p.y-path.y-axis.x*snowContact.y);
-        return .34*exp(-dot(axis,axis*vec2(1.36,64.0)))*(1.0-smoothstep(.025,.20,depth));
+        return .48*exp(-dot(axis,axis*vec2(1.36,64.0)))*(1.0-smoothstep(.025,.20,depth));
       }
     `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 ground=snowPoint.xz;
@@ -264,11 +264,11 @@ export function makeSnowMaterial(style,detail,shadows) {
       float contactShade=1.0;
       if(snowContact.w>0.0) {
         vec2 body=snowPoint.xz-snowContact.xz;
-        float under=.057*exp(-dot(body,body)*1.35);
+        float under=.14*exp(-dot(body,body)*1.35);
         contactShade-=(max(skiShade(snowSkis[0],snowPoint),skiShade(snowSkis[1],snowPoint))+under)*snowContact.w;
       }
       reflectedLight.indirectDiffuse*=contactShade;
-      reflectedLight.directDiffuse*=mix(1.0,contactShade,.58);
+      reflectedLight.directDiffuse*=mix(1.0,contactShade,.68);
     `);
   };
   return material;

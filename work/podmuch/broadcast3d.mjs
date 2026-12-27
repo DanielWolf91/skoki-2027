@@ -64,7 +64,7 @@ const gtao={
     }
     float occlusion(vec3 p,vec3 normal){
       vec3 eyeDir=normalize(-p);
-      float radius=clamp(focalPixels*.82/max(-p.z,1.),3.,31.);
+      float radius=clamp(focalPixels*1.02/max(-p.z,1.),3.,31.);
       // Interleave slice orientations so individual taps do not leave rings.
       float rotation=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
       float visible=0.,open=0.;
@@ -81,7 +81,7 @@ const gtao={
         visible+=weight*(visibilityIntegral(right,n)+visibilityIntegral(-left,n));
         open+=weight*(visibilityIntegral(halfPi+n,n)+visibilityIntegral(n-halfPi,n));
       }
-      return clamp(1.-visible/max(.001,open),0.,.68)*(1.-smoothstep(42.,94.,-p.z));
+      return clamp(1.-visible/max(.001,open),0.,.72)*(1.-smoothstep(42.,94.,-p.z));
     }
     void main() {
       vec3 p=surface(coords);
@@ -93,7 +93,7 @@ const gtao={
         if(dot(area,area)>1e-15){
           float brightness=max(color.r,max(color.g,color.b));
           float diffuse=1.-smoothstep(.65,2.4,brightness);
-          color*=1.-.44*diffuse*occlusion(p,normalize(area));
+          color*=1.-.52*diffuse*occlusion(p,normalize(area));
         }
       }
       // Reuse scene depth to stop shafts at the skyline and keep near objects clear.

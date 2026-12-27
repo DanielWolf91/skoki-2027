@@ -1108,10 +1108,10 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   key.position.copy(lightDirection).multiplyScalar(124);
   key.castShadow=true;
   key.shadow.camera.layers.enable(stadiumShadowLayer);
-  key.shadow.normalBias=.048;
-  key.shadow.bias=-.00014;
-  key.shadow.radius=2;
-  key.shadow.intensity=.72;
+  key.shadow.normalBias=.022;
+  key.shadow.bias=-.00009;
+  key.shadow.radius=1.25;
+  key.shadow.intensity=.92;
   scene.add(key,key.target);
   const fill=new DirectionalLight(0x9ebde5,.35);
   fill.position.set(3,3,5);
@@ -1424,7 +1424,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       for(const material of materials) material.needsUpdate=true;
     }
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
-    const extent=panorama?164*hill.scale:close?(currentQuality===2?44:54):70;
+    const extent=panorama?136*hill.scale:close?(currentQuality===2?26:36):(currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
     if(renderer.shadowMap.enabled) {
@@ -1445,7 +1445,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         const position=key.target.position.dot(axis);
         key.target.position.addScaledVector(axis,Math.round(position/texel)*texel-position);
       }
-      Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.5,far:330});
+      Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:panorama?.5:18,far:panorama?330:260});
       key.shadow.camera.updateProjectionMatrix();
     }
     key.position.copy(key.target.position).addScaledVector(skyConditions.sun,124);

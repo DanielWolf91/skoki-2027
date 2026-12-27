@@ -165,9 +165,9 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     if(!current.night)renderer.toneMappingExposure=current.exposure;
     key.color.set(current.direct);
     key.intensity=current.key*currentWeather.key;
-    key.shadow.intensity=mix(.77,.33,cover);
-    key.shadow.normalBias=current.night?.062:.040;
-    key.shadow.radius=1.55+cover*3.5;
+    key.shadow.intensity=mix(.92,.48,cover);
+    key.shadow.normalBias=current.night?.034:.022;
+    key.shadow.radius=1.25+cover*2.4;
     hemi.color.set(current.ambient);
     hemi.groundColor.set(current.ground).lerp(hemi.color,current.night?.13:.24);
     hemi.intensity=current.hemi+diffuse;
