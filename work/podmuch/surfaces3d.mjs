@@ -131,8 +131,13 @@ export function makeSnowMaterial(style,detail,shadows) {
       vec2 snowUv=ground*vec2(${f(scale[0])},${f(scale[1])});
       float drift=sin(dot(ground,vec2(.39,.54))+.70*sin(ground.x*.19));
       float wind=sin(dot(ground,vec2(.13,-.21)))*cos(dot(ground,vec2(.32,.19)));
+      // Stochastic rotated dual-tap breaks tile repetition across large slopes.
+      vec2 rotUv=vec2(snowUv.x*.866-snowUv.y*.500,snowUv.x*.500+snowUv.y*.866)*1.17+vec2(.37,.71);
       vec4 grain=texture(surfaceTiles,vec3(snowUv+vec2(drift,wind)*${style==='ice'?'.009':'.058'},${surfaceLayers[layer]}.0));
       ${style==='groomed'||style==='powder'?`
+      vec4 grainRot=texture(surfaceTiles,vec3(rotUv+vec2(wind,-drift)*.044,${surfaceLayers[layer]}.0));
+      float stochW=smoothstep(-.62,.62,sin(ground.x*.11+ground.y*.09)*cos(ground.y*.13-ground.x*.07));
+      grain=mix(grain,grainRot,stochW*.52);
       // A second grain scale breaks up the repeating tile. Mipmaps average it at distance.
       vec4 crystals=texture(surfaceTiles,vec3(snowUv.yx*3.71+vec2(.27,.63),${surfaceLayers.powder}.0));
       float loose=smoothstep(-.70,.82,wind+.25*drift)*${style==='groomed'?'.25':'.58'};
@@ -167,6 +172,18 @@ export function makeSnowMaterial(style,detail,shadows) {
       float track=0.0,bank=0.0;
       ${style==='groomed'||style==='packed'?`
         vec2 stamp=vec2(ground.x/(240.0*snowScene.x),.5+ground.y/16.0);
+        // 4-step Parallax Occlusion Mapping (POM) gives ski tracks real optical depth up close.
+        float pomFade=1.0-smoothstep(24.,88.,length(vViewPosition));
+        if(pomFade>.02) {
+          vec3 vObj=normalize(cameraPosition-snowPoint);
+          vec2 pStep=vec2(vObj.x/(240.0*snowScene.x),vObj.z/16.0)*(.018+.024*snowSurface.y)*pomFade/max(.22,abs(vObj.y));
+          float depth=0.0,hSample=0.0;
+          for(int k=0;k<4;k++){
+            hSample=texture2D(runHistory,stamp-pStep*float(k)).r;
+            if(hSample>depth) depth=mix(depth,hSample,.55);
+          }
+          stamp-=pStep*(depth*2.2);
+        }
         track=texture2D(runHistory,stamp).r;
         vec2 side=vec2(0.,1./512.);
         bank=texture2D(runHistory,stamp+side).r-texture2D(runHistory,stamp-side).r;
@@ -178,7 +195,11 @@ export function makeSnowMaterial(style,detail,shadows) {
       float grooves=sin(ridges)*groom;
       ${style==='ice'?`
       float polish=1.0-smoothstep(.018,.049,abs(abs(ground.y+.005)-.27));
-      diffuseColor.rgb*=mix(vec3(.79,.88,.94),vec3(.94,1.01,1.04),polish);
+      // Longitudinal anisotropic micro-scratches from ski edges in the ice groove.
+      float scratchCoord=ground.y*420.0+sin(ground.x*1.4)*2.8;
+      float scratchFade=1.0-smoothstep(.45,2.4,fwidth(scratchCoord));
+      float scratches=sin(scratchCoord)*cos(ground.y*173.0-ground.x*.35)*scratchFade*polish;
+      diffuseColor.rgb*=mix(vec3(.79,.88,.94),vec3(.94,1.01,1.04),polish)*(1.0+.045*scratches);
       // More fresh snow sticks to the lips of the groove than the ski contact patch.
       float dust=trackSnow*(1.-.73*polish)*(.6+.4*smoothstep(.15,.83,grain.a+.24*wind));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.925,.975),dust);
@@ -203,14 +224,14 @@ export function makeSnowMaterial(style,detail,shadows) {
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
       ${style==='groomed'?'roughnessFactor=clamp(roughnessFactor-.11*(1.-snowSurface.x)+.08*freshCover,.28,.99);':''}
-      ${style==='ice'?'roughnessFactor=mix(mix(.44,roughnessFactor*.60,polish),.81,dust);':''}
+      ${style==='ice'?'roughnessFactor=clamp(mix(mix(.44,roughnessFactor*.58,polish)-.055*scratches,.81,dust),.10,.95);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};
       slopes.y+=cos(ridges)*groom*.135;
       ${style==='groomed'||style==='packed'?`
       // The height gradient follows both axes, including sideways braking marks.
-      float compression=(.003+.005*snowSurface.x+.008*snowSurface.y);
-      float trackHeight=compression*(lip*.6-track);
+      float compression=(.004+.006*snowSurface.x+.010*snowSurface.y);
+      float trackHeight=compression*(lip*.65-track);
       normal=heightNormal(-vViewPosition,normal,trackHeight);
       `:''}
       normal=tileNormal(-vViewPosition,normal,dFdx(snowUv),dFdy(snowUv),slopes);
@@ -493,10 +514,10 @@ export function makeMountainMaterial(detail,map,shadows) {
     shader.uniforms.surfaceTiles=detail;
     shader.uniforms.mtnCloud=shadows?.cloud??{value:new Vector2(0,0)};
     shader.uniforms.mtnScene=shadows?.scene??{value:new Vector2(1,0)};
-    shader.vertexShader='varying vec3 mountainPoint;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nmountainPoint=position;'
+    shader.vertexShader='varying vec3 mountainPoint,mountainNormal;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nmountainPoint=position;mountainNormal=normal;'
     );
-    shader.fragmentShader=tileUniform+'varying vec3 mountainPoint;\nuniform vec2 mtnCloud,mtnScene;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=tileUniform+'varying vec3 mountainPoint,mountainNormal;\nuniform vec2 mtnCloud,mtnScene;\n'+shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         vec3 p=mountainPoint;
         float modelCoverage=0.0;
@@ -508,8 +529,13 @@ export function makeMountainMaterial(detail,map,shadows) {
         float grade=1.0-abs(dot(normal,up));
         float ridge=sin(p.x*.028+p.z*.029+.75*sin(p.y*.059));
         float strata=sin(p.y*.37+.75*sin(p.x*.056)+p.z*.044);
-        vec2 rockUV=vec2(p.x*.006+p.z*.005,p.y*.007+p.z*.006);
-        vec4 rock=texture(surfaceTiles,vec3(rockUV,${surfaceLayers.rock}.0));
+        // Triplanar rock projection removes vertical stretching on steep cliffs and couloirs.
+        vec3 triW=pow(abs(normalize(mountainNormal))+vec3(.001),vec3(3.5));
+        triW/=max(.001,triW.x+triW.y+triW.z);
+        vec4 rockX=texture(surfaceTiles,vec3(p.zy*.0085,${surfaceLayers.rock}.0));
+        vec4 rockY=texture(surfaceTiles,vec3(p.xz*.0075,${surfaceLayers.rock}.0));
+        vec4 rockZ=texture(surfaceTiles,vec3(p.xy*.0085,${surfaceLayers.rock}.0));
+        vec4 rock=rockX*triW.x+rockY*triW.y+rockZ*triW.z;
         float exposedFace=grade+ridge*.095+(rock.a-.50)*.52;
         float snowline=.13*smoothstep(-48.0,152.0,p.y);
         float stone=smoothstep(.008,.22,exposedFace-snowline);

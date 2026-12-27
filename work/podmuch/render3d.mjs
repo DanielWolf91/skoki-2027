@@ -312,7 +312,11 @@ function finishMaterial(material,outfit) {
         {${finishCode[kind]}}
       `)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,podmuchRelief);')
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;');
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;')
+      .replace('#include <aomap_fragment>',kind==='cloth'?`#include <aomap_fragment>
+        float fabricRim=pow(1.0-max(0.0,dot(normalize(vViewPosition),normal)),2.8);
+        vec3 sheenTint=mix(diffuseColor.rgb,vec3(.92,.96,1.0),0.55);
+        totalEmissiveRadiance+=sheenTint*fabricRim*(.065+.045*podmuchFlex.z);`:'#include <aomap_fragment>');
     if(kind==='lens')shader.fragmentShader=shader.fragmentShader.replace(
       '#include <opaque_fragment>',lensHorizon+'\n#include <opaque_fragment>'
     );
@@ -977,7 +981,10 @@ function equipmentMaterial(skiMap,tiles) {
       `)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         material.clearcoat*=lacquer;
-        material.clearcoatRoughness=clamp(.15+.19*fwidth(skiUV.x),.15,.42);
+        float skiScratchCoord=skiUV.y*165.0+sin(skiUV.x*14.0)*.9;
+        float skiScratchFade=(1.0-smoothstep(.35,1.8,fwidth(skiScratchCoord)))*lacquer;
+        float skiScratch=sin(skiScratchCoord)*cos(skiUV.y*71.0-skiUV.x*4.5)*skiScratchFade;
+        material.clearcoatRoughness=clamp(.13+.17*fwidth(skiUV.x)+.045*skiScratch,.09,.42);
       `);
   };
   return material;
