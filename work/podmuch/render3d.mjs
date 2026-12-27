@@ -1417,6 +1417,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       renderer.shadowMap.needsUpdate=true;
       const maxTex=renderer.capabilities.maxTextureSize||2048;
       const size=Math.min(maxTex,currentQuality===3?4096:currentQuality===2?2048:1024);
+      key.shadow.bias=currentQuality===3?-.00006:-.00009;
+      key.shadow.normalBias=currentQuality===3?.016:.022;
       key.shadow.map?.dispose();
       key.shadow.map=null;
       key.shadow.mapSize.set(size,size);
@@ -1427,7 +1429,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
     const exitWalk=actor.exitAge!==undefined&&!actor.hidden;
     const pcUltra=currentQuality===3;
-    const extent=panorama?(pcUltra?120:136)*hill.scale:exitWalk?(pcUltra?20:currentQuality===2?24:32):close?(pcUltra?22:currentQuality===2?26:36):(pcUltra?38:currentQuality===2?44:54);
+    const extent=panorama?(pcUltra?120:136)*hill.scale:exitWalk?(pcUltra?20:currentQuality===2?24:32):close?(pcUltra?24:currentQuality===2?26:36):(pcUltra?52:currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
     else if(exitWalk) key.target.position.set(actor.x,actor.y,actor.z);
     else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);

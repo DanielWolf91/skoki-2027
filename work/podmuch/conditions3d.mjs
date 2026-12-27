@@ -165,9 +165,10 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     if(!current.night)renderer.toneMappingExposure=current.exposure;
     key.color.set(current.direct);
     key.intensity=current.key*currentWeather.key;
-    key.shadow.intensity=mix(.92,.48,cover);
-    key.shadow.normalBias=current.night?.034:.022;
-    key.shadow.radius=1.25+cover*2.4;
+    const ultraShadow=key.shadow.mapSize.x>=4096;
+    key.shadow.intensity=mix(ultraShadow?.95:.92,.48,cover);
+    key.shadow.normalBias=current.night?(ultraShadow?.026:.034):(ultraShadow?.016:.022);
+    key.shadow.radius=(ultraShadow?.92:1.25)+cover*(ultraShadow?1.9:2.4);
     hemi.color.set(current.ambient);
     hemi.groundColor.set(current.ground).lerp(hemi.color,current.night?.13:.24);
     hemi.intensity=current.hemi+diffuse;
@@ -183,7 +184,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
 
       beam.material.uniforms.mist.value=haze;
-      beam.material.uniforms.strength.value=.056+haze*.28;
+      beam.material.uniforms.strength.value=(ultraShadow?.078:.056)+haze*(ultraShadow?.34:.28);
     }
     environment(selection.day,cover);
   }

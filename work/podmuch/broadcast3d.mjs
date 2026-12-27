@@ -12,8 +12,8 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 // Indirect Occlusion). Radius and falloff are expressed in game metres.
 const gtao={
   name:'SkiGTAO',
-  uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false}},
+  uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
+    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -23,11 +23,11 @@ const gtao={
   fragmentShader:`
     varying vec2 coords;
     uniform sampler2D tDiffuse,tDepth;
-    uniform mat4 inverseProjection;
+    uniform mat4 inverseProjection,projection;
     uniform vec2 size;
-    uniform float focalPixels;
+    uniform float focalPixels,ssrNight;
     uniform vec3 sunScreen;
-    uniform bool packDepth;
+    uniform bool packDepth,pcUltra;
     const float halfPi=1.570796327;
 
     vec3 surface(vec2 uv) {
@@ -91,9 +91,58 @@ const gtao={
         vec3 dy=slopeAt(p,vec2(0.,1./size.y));
         vec3 area=cross(dx,dy);
         if(dot(area,area)>1e-15){
+          vec3 n=normalize(area);
           float brightness=max(color.r,max(color.g,color.b));
           float diffuse=1.-smoothstep(.65,2.4,brightness);
-          color*=1.-.52*diffuse*occlusion(p,normalize(area));
+          float occ=occlusion(p,n);
+          color*=1.-.52*diffuse*occ;
+          if(pcUltra) {
+            // Subtle SSGI snow bounce: nearby bright surfaces tint facing shadow creases.
+            vec3 bounce=vec3(0.0);
+            vec2 off=(focalPixels*.55/max(-p.z,1.))/size;
+            for(int i=0;i<3;i++) {
+              float ang=float(i)*2.0943951+.5;
+              vec2 suv=coords+vec2(cos(ang),sin(ang))*off;
+              if(any(greaterThan(abs(suv-.5),vec2(.5)))) continue;
+              vec3 sc=texture2D(tDiffuse,suv).rgb;
+              float lum=dot(sc,vec3(.2126,.7152,.0722));
+              bounce+=sc*smoothstep(.38,1.25,lum);
+            }
+            vec3 bounceTint=mix(vec3(.88,.95,1.08),vec3(.82,.88,1.02),ssrNight);
+            color+=bounce*bounceTint*occ*diffuse*.052;
+            // Screen-Space Reflections (SSR) on glossy/grazing surfaces (ice track, glass, helmets).
+            vec3 viewDir=normalize(p);
+            float fresnel=pow(1.-max(0.,dot(-viewDir,n)),3.0);
+            float ssrMask=smoothstep(.16,.58,fresnel)*diffuse*(1.-smoothstep(28.,86.,-p.z));
+            if(ssrMask>.02) {
+              vec3 refl=reflect(viewDir,n);
+              if(refl.z<.15) {
+                vec3 ray=p+n*.06;
+                float hit=0.0;
+                vec2 hitUv=coords;
+                for(int k=1;k<=6;k++) {
+                  float stepLen=.65*float(k);
+                  ray=p+refl*stepLen;
+                  vec4 clip=projection*vec4(ray,1.0);
+                  if(clip.w<=0.0) break;
+                  vec2 ruv=clip.xy/clip.w*.5+.5;
+                  if(any(greaterThan(abs(ruv-.5),vec2(.495)))) break;
+                  vec3 scenePos=surface(ruv);
+                  float diff=scenePos.z-ray.z;
+                  if(diff>.02&&diff<.85+stepLen*.45) {
+                    hit=1.0;
+                    hitUv=ruv;
+                    break;
+                  }
+                }
+                if(hit>.5) {
+                  vec2 edgeFade=smoothstep(vec2(0.),vec2(.09),min(hitUv,1.-hitUv));
+                  float fade=edgeFade.x*edgeFade.y*ssrMask*.24;
+                  color=mix(color,texture2D(tDiffuse,hitUv).rgb,fade);
+                }
+              }
+            }
+          }
         }
       }
       // Reuse scene depth to stop shafts at the skyline and keep near objects clear.
@@ -327,6 +376,9 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       }
       contact.uniforms.packDepth.value=temporal.enabled;
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
+      contact.uniforms.projection.value.copy(camera.projectionMatrix);
+      contact.uniforms.pcUltra.value=quality===3;
+      contact.uniforms.ssrNight.value=night?1:0;
       contact.uniforms.focalPixels.value=view.focal*h/height;
     }
     grade.enabled=!reducedEffects;
