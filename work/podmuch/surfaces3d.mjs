@@ -208,12 +208,23 @@ export function makeSnowMaterial(style,detail,shadows) {
     `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
       ${style==='powder'?'totalEmissiveRadiance+=vec3(.84,.38,.115)*windowSpill*snowScene.y;':''}
       ${style==='groomed'||style==='powder'?`
-      // Stable, view-dependent glints from the existing crystal layer, faded at subpixel scale.
+      // Two-tier crystal glints (tight specular diamond flecks + soft icy sheen), faded at subpixel scale.
+      vec3 viewDir=normalize(vViewPosition);
+      vec3 sunView=normalize(mat3(viewMatrix)*snowSun);
       float resolved=1.-smoothstep(.018,.091,max(fwidth(snowUv.x),fwidth(snowUv.y)));
-      float fleck=smoothstep(.57,.84,crystals.a)*smoothstep(.47,.78,crystals.b);
-      vec3 halfRay=normalize(normalize(vViewPosition)+mat3(viewMatrix)*snowSun);
-      float sparkle=pow(max(0.,dot(halfRay,normal)),24.)*resolved*fleck*(1.-track);
-      totalEmissiveRadiance+=vec3(.31,.41,.53)*sparkle*(.42+.58*(1.-snowScene.y))*(1.-.75*snowSurface.x);
+      float fleck=smoothstep(.55,.84,crystals.a)*smoothstep(.45,.78,crystals.b);
+      vec3 halfRay=normalize(viewDir+sunView);
+      float nDotH=max(0.,dot(halfRay,normal));
+      float glint=pow(nDotH,76.)*.68+pow(nDotH,196.)*1.15;
+      float sheen=pow(nDotH,18.)*.16;
+      float freshBoost=1.0+.42*snowSurface.y;
+      vec3 glintTint=mix(vec3(1.0,.96,.88),vec3(.74,.86,1.05),snowScene.y);
+      totalEmissiveRadiance+=glintTint*(glint*fleck*resolved*freshBoost+sheen*(1.-.55*snowSurface.x))*(1.-track)*(.46+.54*(1.-snowScene.y))*(1.-.55*snowSurface.x);
+      // Subtle subsurface ice-blue shadow bounce and grazing warm forward translucency.
+      float fresnel=pow(1.-max(0.,dot(normal,viewDir)),3.0);
+      float backScatter=pow(max(0.,dot(-viewDir,sunView)),3.5)*fresnel*(1.-snowScene.y);
+      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.88,.94,1.05),clamp(1.-max(0.,dot(normal,sunView)),0.,1.)*.32);
+      reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.0,.92,.78)*backScatter*.26;
       `:''}
       float contactShade=1.0;
       if(snowContact.w>0.0) {

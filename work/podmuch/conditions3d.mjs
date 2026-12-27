@@ -8,18 +8,18 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const ease=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 
 const times={
-  dawn:{sun:[1,.078,-.25],horizon:[.81,.39,.23],zenith:[.045,.15,.34],low:[.19,.24,.38],
-    cloud:[.96,.52,.34],glare:[1,.40,.15],fog:0xbcb0b4,ambient:0xb6c7ee,ground:0x75829e,
-    direct:0xffbd85,key:2.34,hemi:1.22,fill:.42,exposure:1.08,disc:3.4,night:0},
-  day:{sun:[-.48,.82,-.33],horizon:[.36,.58,.83],zenith:[.030,.18,.46],low:[.21,.32,.45],
-    cloud:[.96,1.02,1.08],glare:[.64,.43,.25],fog:0xa7c6db,ambient:0xc7e1ff,ground:0x7b8fa4,
-    direct:0xffefd9,key:2.96,hemi:1.54,fill:.35,exposure:1.02,disc:5.0,night:0},
-  sunset:{sun:[1,.073,.28],horizon:[.90,.31,.18],zenith:[.060,.105,.30],low:[.22,.20,.30],
-    cloud:[1,.48,.33],glare:[1,.31,.13],fog:0xc4a6ae,ambient:0xa6b7e0,ground:0x79758b,
-    direct:0xffa76d,key:2.65,hemi:1.12,fill:.44,exposure:1.13,disc:4.1,night:0},
+  dawn:{sun:[1,.086,-.25],horizon:[.86,.42,.24],zenith:[.042,.15,.36],low:[.19,.24,.40],
+    cloud:[1.0,.54,.36],glare:[1,.43,.17],fog:0xc2b2b8,ambient:0xaec3f0,ground:0x6e7c9c,
+    direct:0xffbc7e,key:2.62,hemi:1.18,fill:.40,exposure:1.09,disc:3.6,night:0},
+  day:{sun:[-.48,.80,-.33],horizon:[.35,.58,.85],zenith:[.028,.175,.48],low:[.21,.33,.47],
+    cloud:[.97,1.02,1.08],glare:[.72,.50,.31],fog:0xa5c6de,ambient:0xc0deff,ground:0x748aa3,
+    direct:0xfff1dc,key:3.22,hemi:1.48,fill:.33,exposure:1.03,disc:5.2,night:0},
+  sunset:{sun:[1,.078,.28],horizon:[.94,.33,.18],zenith:[.055,.10,.31],low:[.22,.19,.30],
+    cloud:[1,.50,.34],glare:[1,.33,.14],fog:0xc7a7b0,ambient:0x9eb2e2,ground:0x726e8a,
+    direct:0xffa364,key:2.90,hemi:1.08,fill:.42,exposure:1.14,disc:4.3,night:0},
   night:{sun:[1,.076,-.19],horizon:[.018,.042,.096],zenith:[.002,.008,.034],low:[.009,.018,.041],
-    cloud:[.022,.042,.085],glare:[.048,.082,.16],fog:0x1f314e,ambient:0xa8bfe6,ground:0x4b5f7a,
-    direct:0xb4cbff,key:.52,hemi:.62,fill:.28,exposure:1.14,disc:1.38,night:1}
+    cloud:[.022,.042,.085],glare:[.048,.082,.16],fog:0x1c2f4d,ambient:0x9eb8e6,ground:0x445875,
+    direct:0xb4cbff,key:.58,hemi:.56,fill:.26,exposure:1.16,disc:1.42,night:1}
 };
 const weather={
   clear:{cover:.16,fog:.00113,haze:0,key:1,diffuse:0},
@@ -91,16 +91,19 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
           float span=inside?length(ray):min(2.,(dir.y>0.?.5-start.y:-.5-start.y)/((abs(dir.y)<.0001)?.0001:dir.y));
           float ds=max(0.,span)*.125;
           float jitter=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
+          float forward=pow(max(0.,dot(-dir,normalize(vec3(0.,1.,0.)-localPos))),2.2);
+          float mie=.78+.48*forward;
           float density=0.;
           for(int i=0;i<8;i++){
             vec3 p=start+dir*((float(i)+.33+.34*jitter)*ds);
             float h=.5-p.y,r=length(p.xz)/max(.001,h);
             if(r>1.||h>1.)break;
             float drift=sin(17.*p.x+8.*p.z+clock*.45)*sin(21.*p.y-6.*p.z+clock*.31);
-            float light=(1.-smoothstep(.10,.99,r))*(1.-smoothstep(.61,1.,h));
-            density+=light*(1.+.27*mist*drift)*ds/(.18+h*h*2.7);
+            float light=(1.-smoothstep(.08,.99,r))*(1.-smoothstep(.58,1.,h));
+            float lowMist=1.0+.28*smoothstep(.35,.95,h)*mist;
+            density+=light*lowMist*(1.+.32*mist*drift)*ds/(.17+h*h*2.6);
           }
-          gl_FragColor=vec4(tint,1.-exp(-density*strength));
+          gl_FragColor=vec4(tint*mie,1.-exp(-density*strength*1.12));
           #include <colorspace_fragment>
         }`
     }));
@@ -212,7 +215,7 @@ function snowFragment(airborne) {return `
   varying vec2 grainAxis;
   varying float resolved;
   uniform vec3 tint;
-  ${airborne?'varying float illuminated,stretch;':''}
+  ${airborne?'varying float illuminated,stretch;':'varying float glint;'}
   void main() {
     vec2 p=(gl_PointCoord-.5)*2.0;
     float rad=dot(p,p);
@@ -224,12 +227,16 @@ function snowFragment(airborne) {return `
     q.y*=mix(1.24,4.4,tStretch);
     float edge=max(abs(q.x),dot(abs(q),vec2(.5,.866)));
     float coverage=1.0-smoothstep(.42,.88,edge);`:`
-    // A compact grain with an irregular fringe of powder.
-    float clump=length(q*vec2(.92,1.18))+.11*sin(q.x*7.0+q.y*3.0)*sin(q.y*5.0);
-    float coverage=.68*(1.0-smoothstep(.27,.93,clump))+.32*(1.0-smoothstep(.13,.5,clump));`}
+    // A compact crystalline grain wrapped in a soft fringe of powder.
+    float clump=length(q*vec2(.90,1.16))+.12*sin(q.x*7.5+q.y*3.2)*sin(q.y*5.4);
+    float core=1.0-smoothstep(.10,.46,clump);
+    float coverage=.64*(1.0-smoothstep(.24,.94,clump))+.36*core;`}
     float a=mix(1.0-smoothstep(.03,1.0,rad),coverage,resolved)*visibleAmount;
     if(a<.018) discard;
-    gl_FragColor=vec4(${airborne?'mix(tint,vec3(1.16,1.15,1.13),illuminated*.65)':'tint'},a);
+    ${airborne
+      ?'vec3 col=mix(tint,vec3(1.16,1.15,1.13),illuminated*.65);'
+      :'vec3 col=mix(tint*.90,tint*1.24,core*(.45+.55*glint));'}
+    gl_FragColor=vec4(col,a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;}
@@ -265,7 +272,7 @@ function flurries(lamps) {
       uniform vec3 origin,relFlow;
       uniform vec3 lights[${lamps.length}],directions[${lamps.length}];
       uniform float dark;
-      varying float alpha,illuminated;
+      varying float alpha,illuminated,shimmer;
       void main() {
         vec3 volume=vec3(54.0,26.0,44.0);
         float fallSpeed=1.15+position.z*1.15;
@@ -303,16 +310,17 @@ function flurries(lamps) {
           }
           fade*=.22+illuminated*.95;
         }
+        shimmer=pow(max(0.0,sin(clock.x*4.2+position.x*193.0+position.z*137.0)),8.0)*(.35+.65*illuminated);
         // Soft tail fade -> crisp head tip, low overall intensity so the jump stays clear.
-        alpha=fade*mix(.02,.32,end)*(.58+.42*position.y);
+        alpha=fade*mix(.02,.32,end)*(.58+.42*position.y)*(1.0+.35*shimmer);
         gl_Position=clip;
       }`,
     fragmentShader:`
       uniform vec3 tint;
-      varying float alpha,illuminated;
+      varying float alpha,illuminated,shimmer;
       void main() {
         if(alpha<.012) discard;
-        vec3 col=mix(tint,vec3(1.18,1.16,1.14),illuminated*.55);
+        vec3 col=mix(tint,vec3(1.22,1.20,1.16),clamp(illuminated*.55+shimmer*.35,0.0,1.0));
         gl_FragColor=vec4(col,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -391,7 +399,7 @@ function spray(terrain) {
       uniform bool telemark;
       uniform vec4 blade[2];
       uniform vec3 wind;
-      varying float visibleAmount,resolved;
+      varying float visibleAmount,resolved,glint;
       varying vec2 grainAxis;
       float surface(float x) {
         float u=clamp((x-floorStart)/floorStep,0.0,23.999);
@@ -403,10 +411,10 @@ function spray(terrain) {
         float side=foot==0?-1.0:1.0;
         bool launch=mode==0,landing=mode==1,braking=mode==2,fall=mode==3;
         float load=landing&&telemark?(foot==0?.64:1.12):1.0;
-        float delay=landing?.014+position.x*.083+(telemark&&foot==0?.032:0.0):
-          position.x*(fall?.26:.077);
-        float life=landing?.16+.18*shape.z:(fall?.59:.23)+.32*shape.y;
-        if(!launch)life*=1.0+.32*freshSnow;
+        float delay=landing?.012+position.x*.078+(telemark&&foot==0?.030:0.0):
+          position.x*(fall?.25:.072);
+        float life=landing?.19+.22*shape.z:(fall?.64:.26)+.36*shape.y;
+        if(!launch)life*=1.0+.34*freshSnow;
         float t=braking?mod(eventTime*.81+position.x*1.7,life):eventTime-delay;
         if(t<=0.0||t>=life){
           gl_Position=vec4(2.0,2.0,2.0,1.0);
@@ -420,47 +428,48 @@ function spray(terrain) {
         vec2 xz=ski.xy+axis*tail+across*(side*.047);
         float vx=2.6+position.y*5.6;
         float vz=(position.z-.5)*6.5;
-        float lift=.82+3.2*shape.x;
-        float diameter=.028+shape.y*.103;
+        float lift=.88+3.3*shape.x;
+        float diameter=.028+shape.y*.108;
         float intensity=1.0;
         if(landing){
-          float eject=side*mix(.18,1.45,position.z)*(.68+.32*strength)*load;
+          float eject=side*mix(.20,1.58,position.z)*(.68+.32*strength)*load;
           xz+=vec2(speed*(delay+t*mix(.61,.86,position.y)),lateral*(delay+t*.7))+across*t*eject;
-          lift=mix(.65,2.2,shape.x)*sqrt(strength)*load*(telemark?.82:1.04);
-          diameter=mix(.036,.104,shape.y)*(1.0+t*2.0);
-          intensity=(.21+.26*strength)*load;
+          lift=mix(.72,2.45,shape.x)*sqrt(strength)*load*(telemark?.84:1.08);
+          diameter=mix(.038,.108,shape.y)*(1.0+t*2.2);
+          intensity=(.24+.28*strength)*load;
         }else if(braking){
-          xz+=t*vec2(-speed*.47-vx,vz*(1.0+strength*.55)+(fan==0.0?side:fan)*strength*5.2);
-          lift*=.70+strength;
-          diameter*=1.0+strength*1.20;
-          intensity=.78*strength;
+          xz+=t*vec2(-speed*.47-vx,vz*(1.0+strength*.60)+(fan==0.0?side:fan)*strength*5.6);
+          lift*=.76+strength*1.05;
+          diameter*=1.0+strength*1.25;
+          intensity=.84*strength;
         }else if(fall){
           xz+=vec2(delay*speed+t*(speed*.33-vx),delay*lateral+t*vz*2.5);
           lift*=strength;
           diameter*=sqrt(strength);
-          intensity=.46*strength;
+          intensity=.50*strength;
         }else{
           xz+=t*vec2(-vx-3.7,vz*.47);
-          lift*=.69+.38*strength;
-          intensity=.16+.25*strength;
+          lift*=.74+.42*strength;
+          intensity=.18+.28*strength;
         }
         if(!launch){
           lift*=.76+.24*softSnow+.37*freshSnow;
           diameter*=.78+.22*softSnow+.28*freshSnow;
           intensity*=.62+.38*softSnow+.37*freshSnow;
         }
-        xz+=wind.xz*t*t*(.46+.6*shape.z);
+        xz+=wind.xz*t*t*(.52+.65*shape.z);
         float height=max(0.0,t*lift-4.9*t*t);
         if(!landing){
-          height*=braking?.78:fall?.64:.48;
+          height*=braking?.82:fall?.66:.52;
           diameter*=1.0+t*2.8;
         }
         float y=launch?.075-xz.x*.183:surface(xz.x)+.034;
         vec4 mv=modelViewMatrix*vec4(xz.x,y+height,xz.y,1.0);
-        gl_PointSize=clamp(diameter*focal/max(.35,-mv.z),1.0,32.0);
-        float decay=smoothstep(0.0,.026,t)*(1.0-smoothstep(life*.22,life,t));
+        gl_PointSize=clamp(diameter*focal/max(.35,-mv.z),1.0,34.0);
+        float decay=smoothstep(0.0,.024,t)*(1.0-smoothstep(life*.24,life,t));
         visibleAmount=decay*intensity*smoothstep(.35,1.2,-mv.z);
         resolved=smoothstep(2.5,6.0,gl_PointSize);
+        glint=pow(max(0.0,sin(t*18.0+shape.z*47.0+position.y*23.0)),6.0);
         float angle=shape.y*27.0+t*shape.x*12.0;
         grainAxis=vec2(cos(angle),sin(angle));
         gl_Position=projectionMatrix*mv;
@@ -480,7 +489,7 @@ function spray(terrain) {
     const budget=settings.quality===2?capacity:settings.quality===1?210:90;
     const {soft,fresh}=settings.snow;
     const density=.62+.17*soft+.21*fresh;
-    const particles=launch?.23:landing?.53*density:density;
+    const particles=launch?.25:landing?.58*density:density;
     uniforms.softSnow.value=soft;
     uniforms.freshSnow.value=fresh;
     geometry.setDrawRange(0,Math.ceil(budget*particles*(settings.renderScale??1)*.5)*2);
@@ -510,7 +519,8 @@ function spray(terrain) {
       uniforms.floorStart.value=start;
     }
     uniforms.focal.value=view.focal*ratio;
-    uniforms.tint.value.set(darkness?0xb9d1f2:0xf3f9ff);
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xb9d4f7:dusk?0xffe4cf:0xf4faff);
   }};
 }
 
@@ -540,15 +550,17 @@ function breathVapor() {
       uniform float clock,focal,opacity;
       varying float alpha;
       void main(){
-        float cycle=2.45;
+        float cycle=2.85;
+        float burst=smoothstep(-.25,.55,sin(clock*2.2));
         float t=fract((clock+seed.x*cycle)/cycle);
-        float puff=smoothstep(0.,.14,t)*(1.-smoothstep(.38,1.,t));
-        vec3 p=origin+vec3(.12+t*.28+seed.y*.06,.02+t*.26+seed.z*.05,(seed.z-.5)*.08);
-        p+=wind*t*.18;
+        float puff=smoothstep(0.,.12,t)*(1.-smoothstep(.35,1.,t));
+        vec3 curl=vec3(sin(clock*1.9+seed.y*12.)*.04*t,t*.28+seed.z*.05,(seed.z-.5)*.09+cos(clock*1.5+seed.x*9.)*.04*t);
+        vec3 p=origin+vec3(.12+t*.32+seed.y*.06,.02,0.)+curl;
+        p+=wind*t*.22;
         vec4 mv=modelViewMatrix*vec4(p,1.);
         float dist=max(1.,-mv.z);
-        gl_PointSize=clamp((.09+.28*t)*focal/dist,1.5,54.);
-        alpha=puff*opacity*(1.-t*.35);
+        gl_PointSize=clamp((.08+.31*t)*focal/dist,1.5,56.);
+        alpha=puff*opacity*(.65+.55*burst)*(1.-t*.38);
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
@@ -575,13 +587,14 @@ function breathVapor() {
     uniforms.wind.value.set(-(actor.wind??0)*.35,0,(actor.windSide??0)*.35);
     uniforms.clock.value=time;
     uniforms.focal.value=view.focal*ratio;
-    uniforms.opacity.value=clamp(.22*cold,0,.32);
-    uniforms.tint.value.set(darkness?0xc8dcf7:0xf2f7ff);
+    uniforms.opacity.value=clamp(.24*cold,0,.35);
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xc8dcf7:dusk?0xffead8:0xf2f7ff);
   }};
 }
 
 function lipMist() {
-  const count=44,seeds=new Float32Array(count*3);
+  const count=56,seeds=new Float32Array(count*3);
   for(let i=0;i<count;i++) {
     seeds[i*3]=seeded(8821+i*3);
     seeds[i*3+1]=seeded(8821+i*3+1);
@@ -603,26 +616,30 @@ function lipMist() {
       attribute vec3 seed;
       uniform vec3 wind;
       uniform float clock,focal,opacity;
-      varying float alpha;
+      varying float alpha,isGrain;
       void main(){
-        float life=1.4+seed.x*1.1;
+        isGrain=step(.72,seed.z);
+        float life=mix(1.3+seed.x*1.1,.85+seed.x*.65,isGrain);
         float t=fract((clock+seed.y*life)/life);
-        vec3 base=vec3(-1.35+seed.x*1.45,.08+seed.y*.22,(seed.z-.5)*4.6);
-        vec3 p=base+wind*t*1.15+vec3(t*.85,t*.36-t*t*.42,sin(clock*1.7+seed.x*9.)*.18*t);
+        float gust=.80+.35*sin(clock*1.4+seed.x*7.0);
+        vec3 base=vec3(-1.45+seed.x*1.6,.06+seed.y*.26,(seed.z-.5)*4.9);
+        vec3 p=base+wind*t*1.25*gust+vec3(t*mix(.85,1.45,isGrain),t*.38-t*t*.42,sin(clock*1.8+seed.x*9.)*.20*t);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         float dist=max(1.5,-mv.z);
-        gl_PointSize=clamp((.35+t*.85)*focal/dist,1.5,72.);
-        alpha=smoothstep(0.,.18,t)*(1.-smoothstep(.45,1.,t))*opacity;
+        float sz=mix(.36+t*.92,.06+t*.09,isGrain);
+        gl_PointSize=clamp(sz*focal/dist,1.5,76.);
+        alpha=smoothstep(0.,.16,t)*(1.-smoothstep(.42,1.,t))*opacity*mix(1.0,1.55,isGrain);
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
       uniform vec3 tint;
-      varying float alpha;
+      varying float alpha,isGrain;
       void main(){
         float d=length(gl_PointCoord-.5)*2.;
         if(d>1.)discard;
-        float soft=pow(1.-d,2.2);
-        gl_FragColor=vec4(tint,soft*alpha);
+        float soft=mix(pow(1.-d,2.2),1.-smoothstep(.15,.9,d),isGrain);
+        vec3 col=mix(tint,tint*1.22,isGrain);
+        gl_FragColor=vec4(col,soft*alpha);
       }`
   });
   const object=new Points(geometry,material);
@@ -634,20 +651,22 @@ function lipMist() {
     const strength=clamp((breeze-.55)/4.2+snowfall*.55,0,1);
     object.visible=strength>.05&&!actor.hidden;
     if(!object.visible)return;
-    const budget=settings.quality===2?count:settings.quality===1?28:14;
+    const budget=settings.quality===2?count:settings.quality===1?36:16;
     geometry.setDrawRange(0,budget);
     uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
     uniforms.clock.value=time;
     uniforms.focal.value=view.focal*ratio;
-    uniforms.opacity.value=.16*strength;
-    uniforms.tint.value.set(darkness?0xb8cff0:0xf4f9ff);
+    uniforms.opacity.value=.18*strength;
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xb8d1f2:dusk?0xffe5d0:0xf4f9ff);
   }};
 }
 
 function stadiumFlares() {
   const maxFlares=6;
   const smokePerFlare=10;
-  const total=maxFlares*(1+smokePerFlare);
+  const sparksPerFlare=6;
+  const total=maxFlares*(1+smokePerFlare+sparksPerFlare);
   const positions=new Float32Array(total*3);
   const meta=new Float32Array(total*3);
   let activeCount=0;
@@ -668,50 +687,66 @@ function stadiumFlares() {
       attribute vec3 meta;
       uniform float clock,focal,intensity;
       uniform vec3 wind;
-      varying float isCore;
+      varying float kind;
       varying float alpha;
       varying float lifeT;
       void main(){
-        isCore=step(meta.x,.5);
+        kind=meta.x<.01?0.:meta.x<1.5?1.:2.;
         vec3 p=position;
         float t=0.;
-        if(isCore>.5){
-          float flicker=.84+.16*sin(clock*13.7+meta.y*19.)*cos(clock*7.3+meta.y*11.);
+        if(kind<.5){
+          float flicker=.82+.18*sin(clock*14.7+meta.y*19.)*cos(clock*7.9+meta.y*11.);
           alpha=intensity*flicker;
           lifeT=0.;
           vec4 mv=modelViewMatrix*vec4(p,1.);
           float dist=max(2.,-mv.z);
-          gl_PointSize=clamp(5.2*focal/dist,10.,96.);
+          gl_PointSize=clamp(5.6*focal/dist,10.,98.);
           gl_Position=projectionMatrix*mv;
-        } else {
+        } else if(kind<1.5) {
           float cycle=2.8+meta.z*1.1;
           t=fract((clock+meta.x*cycle)/cycle);
           lifeT=t;
-          p+=vec3(sin(clock*1.4+meta.y*15.)*.45*t,t*5.4+meta.z*.6,cos(clock*1.1+meta.y*13.)*.35*t);
-          p+=wind*t*1.25;
-          alpha=intensity*smoothstep(0.,.18,t)*(1.-smoothstep(.35,1.,t))*.28;
+          p+=vec3(sin(clock*1.4+meta.y*15.)*.48*t,t*5.6+meta.z*.6,cos(clock*1.1+meta.y*13.)*.38*t);
+          p+=wind*t*1.3;
+          alpha=intensity*smoothstep(0.,.18,t)*(1.-smoothstep(.35,1.,t))*.30;
           vec4 mv=modelViewMatrix*vec4(p,1.);
           float dist=max(2.,-mv.z);
           gl_PointSize=clamp((2.2+t*6.8)*focal/dist,6.,120.);
           gl_Position=projectionMatrix*mv;
+        } else {
+          float cycle=.95+meta.z*.65;
+          t=fract((clock+(meta.x-2.)*cycle)/cycle);
+          lifeT=t;
+          float ang=meta.y*6.28318+clock*2.4;
+          p+=vec3(cos(ang)*(.15+t*1.35),t*(2.8+meta.z*2.6)-t*t*1.4,sin(ang)*(.15+t*1.35));
+          p+=wind*t*1.4;
+          alpha=intensity*smoothstep(0.,.08,t)*(1.-smoothstep(.55,1.,t))*(.75+.25*sin(clock*26.+meta.y*41.));
+          vec4 mv=modelViewMatrix*vec4(p,1.);
+          float dist=max(2.,-mv.z);
+          gl_PointSize=clamp((.55+.35*(1.-t))*focal/dist,2.,12.);
+          gl_Position=projectionMatrix*mv;
         }
       }`,
     fragmentShader:`
-      varying float isCore;
+      varying float kind;
       varying float alpha;
       varying float lifeT;
       void main(){
         float d=length(gl_PointCoord-.5)*2.;
         if(d>1.)discard;
-        if(isCore>.5){
+        if(kind<.5){
           float core=exp(-d*d*18.);
-          float halo=pow(1.-d,2.4)*.42;
-          vec3 col=mix(vec3(1.,.26,.04),vec3(1.,.94,.72),clamp(core*1.6,0.,1.));
+          float halo=pow(1.-d,2.4)*.46;
+          vec3 col=mix(vec3(1.,.24,.04),vec3(1.,.95,.74),clamp(core*1.6,0.,1.));
           gl_FragColor=vec4(col*(core+halo)*alpha,1.);
-        } else {
+        } else if(kind<1.5) {
           float soft=pow(1.-d,2.0);
           vec3 col=mix(vec3(1.,.38,.12),vec3(.62,.30,.24),lifeT);
           gl_FragColor=vec4(col*soft*alpha,1.);
+        } else {
+          float spark=exp(-d*d*9.);
+          vec3 col=mix(vec3(1.,.90,.48),vec3(1.,.32,.06),lifeT);
+          gl_FragColor=vec4(col*spark*alpha*1.35,1.);
         }
       }`
   });
@@ -735,6 +770,13 @@ function stadiumFlares() {
         meta[at*3+2]=seeded(1201+f*29+k*3);
         at++;
       }
+      for(let k=0;k<sparksPerFlare;k++) {
+        positions[at*3]=x;positions[at*3+1]=y+1.52;positions[at*3+2]=z;
+        meta[at*3]=2+k/sparksPerFlare;
+        meta[at*3+1]=seeded(1511+f*37+k*5);
+        meta[at*3+2]=seeded(1801+f*41+k*5);
+        at++;
+      }
     }
     posAttr.needsUpdate=true;
     metaAttr.needsUpdate=true;
@@ -742,7 +784,7 @@ function stadiumFlares() {
   }
   return {object,setFlares,update(view,actor,settings,time,ratio,darkness) {
     const night=clamp(darkness??0,0,1);
-    const dusk=settings.time==='sunset'||settings.time==='dawn'?.35:0;
+    const dusk=settings.time==='sunset'||settings.time==='dawn'?.38:0;
     const strength=Math.max(night,dusk);
     object.visible=activeCount>0&&strength>.05&&settings.quality>=0;
     if(!object.visible)return;
@@ -774,19 +816,20 @@ function crowdFlashes() {
     vertexShader:`
       attribute vec3 meta;
       uniform float clock,focal,intensity,cheer;
-      varying float alpha;
+      varying float alpha,warmth;
       void main(){
         float rate=mix(1.4,4.2,cheer);
         float cycle=fract(clock*rate*meta.y+meta.x*11.3);
-        float burst=smoothstep(.962,1.0,cycle);
-        alpha=intensity*burst*(.65+.55*cheer);
+        float burst=smoothstep(.960,1.0,cycle);
+        alpha=intensity*burst*(.68+.58*cheer);
+        warmth=meta.z;
         vec4 mv=modelViewMatrix*vec4(position,1.);
         float dist=max(2.,-mv.z);
-        gl_PointSize=clamp((2.6+2.8*cheer)*focal/dist,3.,34.);
+        gl_PointSize=clamp((2.8+3.0*cheer)*focal/dist,3.,36.);
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
-      varying float alpha;
+      varying float alpha,warmth;
       void main(){
         if(alpha<.02)discard;
         vec2 q=(gl_PointCoord-.5)*2.;
@@ -794,7 +837,8 @@ function crowdFlashes() {
         if(d>1.)discard;
         float core=exp(-d*12.);
         float star=exp(-abs(q.x)*11.)*exp(-abs(q.y)*3.2)+exp(-abs(q.y)*11.)*exp(-abs(q.x)*3.2);
-        vec3 col=vec3(.92,.96,1.)*(core+star*.35)*alpha;
+        vec3 tint=mix(vec3(.88,.95,1.),vec3(1.,.93,.80),smoothstep(.62,.95,warmth));
+        vec3 col=tint*(core+star*.42)*alpha;
         gl_FragColor=vec4(col,1.);
       }`
   });

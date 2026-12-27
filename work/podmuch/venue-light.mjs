@@ -78,8 +78,8 @@ export function venueLighting(materials,scene){
         float roof=dot(baked.ba,vec2(510.,1.9921875))-192.;
         float cover=smoothstep(.55,4.,roof-lightPoint.y);
         float shelter=min(.58,.68*baked.r+.28*cover);
-        reflectedLight.indirectDiffuse*=1.-shelter;
-        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.11,.125,.15)*baked.g*venueCycle.y*(1.-cover);
+        reflectedLight.indirectDiffuse*=(1.-shelter)*mix(vec3(1.),vec3(.86,.93,1.06),shelter*.55);
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.13,.15,.185)*baked.g*venueCycle.y*(1.-cover);
         reflectedLight.directDiffuse*=1.-.18*shelter;`);
     };
   }
