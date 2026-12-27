@@ -2189,6 +2189,16 @@ function lateralAcceleration(side,speed,age) {
   const crosswind=side*(1+.12*Math.sin(age*3.1)+.07*Math.sin(age*6.4));
   return (crosswind*1.27-speed)*.58;
 }
+function airDensityFactor(cond=conditions) {
+  const w=cond?.weather??'clear';
+  return w==='fog'?.988:w==='snow'?.994:w==='overcast'?.996:1;
+}
+function trackSnowFriction(cond=conditions) {
+  const w=cond?.weather??'clear';
+  const fresh=w==='snow'?clamp((cond.trackSnow??0)*.65+(cond.snowfall??.5)*.30,0,1):0;
+  const wet=w==='fog'?.035:0;
+  return fresh*.11+wet;
+}
 function windPitchChange(actor,gust,age,dt) {
   const speed=Math.hypot(actor.wind,actor.windSide);
   const amplitude=smooth(.08,.45,speed)*mix(.55,4.35,smooth(.42,1.90,speed));
@@ -2303,7 +2313,7 @@ function simulate(stepSize) {
   simWind(s.tick+(s.waited||0));
   if(s.state==='inrun') {
     const gradient=slope(ramp,s.x);
-    const friction=updateInrunBalance(dt);
+    const friction=updateInrunBalance(dt)+trackSnowFriction(conditions);
     s.v=Math.max(0,s.v+(inrunAcceleration(gradient,s.v*s.v,inrunDrive)-friction)*dt);
     const nextX=s.x+s.v/Math.hypot(1,gradient)*dt;
     s.x=Math.min(0,nextX);
@@ -2395,10 +2405,15 @@ function simulate(stepSize) {
     const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError)+suit*.058;
     const preparing=landingPreparation(s);
     // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
+    const airAbove=Math.max(0,s.y-terrain(s.x));
+    const groundEffect=1+.020*smooth(.45,.95,age)*(1-preparing)*
+      Math.exp(-airAbove/(1.35*Math.sqrt(hillScale)));
+    const density=airDensityFactor(conditions);
+    const sideDrag=1+.018*Math.min(2.5,Math.abs(s.windSide))*skiWeight;
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*mix(1,.58,preparing);
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36,preparing);
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*mix(1,.58,preparing)*groundEffect*density;
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36,preparing)*density*sideDrag;
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
     s.vz+=lateralAcceleration(s.windSide,s.vz,age)*dt;
