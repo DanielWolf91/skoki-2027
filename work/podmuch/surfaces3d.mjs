@@ -104,6 +104,7 @@ export function makeSnowMaterial(style,detail,shadows) {
     shader.uniforms.snowScene=shadows.scene;
     shader.uniforms.snowSurface=shadows.surface;
     shader.uniforms.snowSun=shadows.sun;
+    shader.uniforms.snowCloud=shadows.cloud??{value:new Vector2(0,0)};
     shader.uniforms.snowContact={value:shadows.contact};
     shader.uniforms.snowSkis={value:shadows.skis};
     shader.uniforms.snowLanding={value:shadows.landing};
@@ -114,7 +115,7 @@ export function makeSnowMaterial(style,detail,shadows) {
       varying vec3 snowPoint;
       varying float windowSpill;
       uniform sampler2D runHistory;
-      uniform vec2 snowScene,snowSurface;
+      uniform vec2 snowScene,snowSurface,snowCloud;
       uniform vec3 snowSun;
       uniform float trackSnow;
       uniform vec4 snowContact,snowSkis[2],snowLanding;
@@ -191,6 +192,14 @@ export function makeSnowMaterial(style,detail,shadows) {
         float shade=exp(-1.6*dot(footprint,footprint))*snowLanding.w;
         diffuseColor.rgb*=1.0-vec3(1.28,1.18,1.05)*shade;
       }
+      // Drifting procedural cloud shadows during daytime (zero extra draw calls).
+      if(snowScene.y<.5&&snowCloud.y>.05) {
+        vec2 cp=ground*.012+vec2(snowCloud.x*.032,snowCloud.x*.014);
+        float c1=sin(cp.x+sin(cp.y*1.3)*.7)*cos(cp.y-sin(cp.x*.9)*.6);
+        float c2=sin(cp.x*2.1-cp.y*1.4+.8)*.5;
+        float shadowBand=smoothstep(.15,.85,(c1+c2)*.5+.5)*snowCloud.y;
+        diffuseColor.rgb*=mix(vec3(1.0),vec3(.86,.90,.97),shadowBand*.26);
+      }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
       ${style==='groomed'?'roughnessFactor=clamp(roughnessFactor-.11*(1.-snowSurface.x)+.08*freshCover,.28,.99);':''}
@@ -226,6 +235,9 @@ export function makeSnowMaterial(style,detail,shadows) {
       reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.88,.94,1.05),clamp(1.-max(0.,dot(normal,sunView)),0.,1.)*.32);
       reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.0,.92,.78)*backScatter*.26;
       `:''}
+      // Subtle valley height fog enhances vertical scale below the takeoff tower (daytime only).
+      float valleyFog=(1.-smoothstep(-78.,-8.,snowPoint.y))*smoothstep(18.,140.,length(vViewPosition))*(1.-snowScene.y);
+      reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,vec3(.68,.79,.92),valleyFog*.22);
       float contactShade=1.0;
       if(snowContact.w>0.0) {
         vec2 body=snowPoint.xz-snowContact.xz;
@@ -473,15 +485,17 @@ export function makeSceneryMaterial(detail) {
   return material;
 }
 
-export function makeMountainMaterial(detail,map) {
+export function makeMountainMaterial(detail,map,shadows) {
   const material=new MeshStandardMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,envMapIntensity:.15});
   material.customProgramCacheKey=()=>'podmuch-distant-mountains';
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
+    shader.uniforms.mtnCloud=shadows?.cloud??{value:new Vector2(0,0)};
+    shader.uniforms.mtnScene=shadows?.scene??{value:new Vector2(1,0)};
     shader.vertexShader='varying vec3 mountainPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nmountainPoint=position;'
     );
-    shader.fragmentShader=tileUniform+'varying vec3 mountainPoint;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=tileUniform+'varying vec3 mountainPoint;\nuniform vec2 mtnCloud,mtnScene;\n'+shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         vec3 p=mountainPoint;
         float modelCoverage=0.0;
@@ -508,6 +522,13 @@ export function makeMountainMaterial(detail,map) {
         #endif
         float alpinePeak=smoothstep(42.0,158.0,p.y)*(1.0-stone*.48);
         diffuseColor.rgb*=1.0+alpinePeak*.16;
+        if(mtnScene.y<.5&&mtnCloud.y>.05) {
+          vec2 mcp=p.xz*.007+vec2(mtnCloud.x*.022,mtnCloud.x*.010);
+          float mc=smoothstep(.15,.85,(sin(mcp.x+sin(mcp.y*1.2)*.6)*cos(mcp.y))*.5+.5)*mtnCloud.y;
+          diffuseColor.rgb*=mix(vec3(1.0),vec3(.80,.86,.95),mc*.30);
+        }
+        float mtnHaze=(1.-smoothstep(-60.,48.,p.y))*(1.-mtnScene.y);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.94,1.06),mtnHaze*.24);
       `
     ).replace('#include <map_fragment>','');
   };

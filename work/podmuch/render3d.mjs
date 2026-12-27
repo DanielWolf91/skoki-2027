@@ -263,7 +263,7 @@ function finishMaterial(material,outfit) {
   const name=material.name;
   const channel=material.userData.channel;
   if(['suit','legs','gloves','boots','helmet','trim'].includes(channel)) {
-    if(channel==='helmet')material.envMapIntensity=.94;
+    if(channel==='helmet')material.envMapIntensity=1.12;
     material.color=outfit[channel==='trim'?'suit':channel];
     return;
   }
@@ -689,7 +689,7 @@ function materialSet(detail,shadows,mountainMap) {
   return [
     makeSceneryMaterial(detail),
     snow('powder'),snow('groomed'),
-    makeMountainMaterial(detail,mountainMap),
+    makeMountainMaterial(detail,mountainMap,shadows),
     new MeshStandardMaterial({vertexColors:true,side:DoubleSide,emissive:0xffb362,emissiveIntensity:.04,roughness:.54}),
     snow('packed'),snow('ice')
   ];
@@ -931,8 +931,8 @@ function writer(count,dynamic=false,scenery=false,withUV=false) {
 
 function equipmentMaterial(skiMap,tiles) {
   const material=new MeshPhysicalMaterial({
-    vertexColors:true,side:DoubleSide,roughness:.59,metalness:.08,envMapIntensity:.76,
-    clearcoat:.69,clearcoatRoughness:.19
+    vertexColors:true,side:DoubleSide,roughness:.54,metalness:.10,envMapIntensity:1.05,
+    clearcoat:.92,clearcoatRoughness:.11
   });
   material.onBeforeCompile=shader=>{
     shader.uniforms.traceSnow=tiles;
@@ -1164,7 +1164,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   const video=makeVideoBoard(scene,renderer);
   const shadowRight=new Vector3(),shadowUp=new Vector3(),worldUp=new Vector3(0,1,0);
   const history=makeTrackMap();
-  const shadows={trackSnow:{value:0},tracks:{value:history.texture},surface:{value:new Vector2()},sun:{value:new Vector3(0,1,0)},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
+  const shadows={trackSnow:{value:0},tracks:{value:history.texture},surface:{value:new Vector2()},sun:{value:new Vector3(0,1,0)},cloud:{value:new Vector2()},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
   const venueWeather={value:new Vector2()};
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints,venueWeather));
@@ -1381,6 +1381,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     history.update(hill,snow.fresh);
     shadows.surface.value.set(snow.soft,snow.fresh);
     shadows.sun.value.copy(skyConditions.sun);
+    shadows.cloud.value.set(settings.still?0:time,sky.material.uniforms.cover.value);
     shadows.scene.value.set(hill.scale,skyConditions.darkness);
     materials[4].emissiveIntensity=skyConditions.darkness?.78:.025;
     const {eye,aim,up,focal,centerX,centerY}=view;

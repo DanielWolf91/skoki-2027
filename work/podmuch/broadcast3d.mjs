@@ -171,12 +171,20 @@ class SelectiveBloom extends ShaderPass {
         vec2 d=(coords-source.xy)*size/max(.1,source.w);
         return 1.0-smoothstep(.06,1.0,dot(d,d));
       }
+      float streak(vec4 source) {
+        vec2 d=(coords-source.xy)*size/max(.1,source.w);
+        return exp(-abs(d.x)*.26)*exp(-abs(d.y)*2.8);
+      }
       void main() {
         vec3 light=vec3(0.0);
         float surface=depthAt(coords);
         for(int i=0;i<${sources.length};i++) {
           vec4 source=points[i];
-          if(source.w>0.0&&source.z<=surface+.46) light+=tints[i]*3.5*core(source);
+          if(source.w>0.0&&source.z<=surface+.46) {
+            float c=core(source);
+            float anam=streak(source)*.16;
+            light+=tints[i]*(3.5*c+anam*vec3(.78,.90,1.08));
+          }
         }
         vec4 lens=points[${sources.length}];
         float glint=lens.w>0.0&&lens.z<=surface+.12?core(lens):0.0;
@@ -243,10 +251,35 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   const antialias=new SMAAPass();
   // Resolve low-contrast edges of the skis against bright snow.
   antialias._materialEdges.defines.SMAA_THRESHOLD='0.075';
+  const grade=new ShaderPass({
+    uniforms:{
+      tDiffuse:{value:null},
+      shadowTint:{value:new Vector3(.95,.98,1.04)},
+      highTint:{value:new Vector3(1.03,1.0,.96)},
+      grain:{value:.014},
+      seed:{value:0}
+    },
+    vertexShader:fullscreenVertex,
+    fragmentShader:`
+      varying vec2 coords;
+      uniform sampler2D tDiffuse;
+      uniform vec3 shadowTint,highTint;
+      uniform float grain,seed;
+      void main() {
+        vec4 tex=texture2D(tDiffuse,coords);
+        vec3 col=max(vec3(0.0),tex.rgb);
+        float luma=dot(col,vec3(.2126,.7152,.0722));
+        col*=mix(shadowTint,highTint,smoothstep(.18,.86,luma));
+        col=col/(1.0+col*.09);
+        float g=fract(sin(dot(gl_FragCoord.xy+seed,vec2(12.9898,78.233)))*43758.5453)-.5;
+        col+=g*grain*(1.0-smoothstep(.25,.92,luma)*.65);
+        gl_FragColor=vec4(max(vec3(0.0),col),tex.a);
+      }`
+  });
   const output=new OutputPass();
   const scenePass=new RenderPass(scene,camera);
   const temporal=new TemporalPass();
-  const passes=[scenePass,contact,bloom,temporal,antialias,output];
+  const passes=[scenePass,contact,bloom,temporal,antialias,grade,output];
   // Keep the bloom pyramid valid before the first resize, including on 1×1 canvases.
   composer.setPixelRatio(1);
   composer.setSize(32,32);
@@ -300,6 +333,24 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.packDepth.value=temporal.enabled;
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.focalPixels.value=view.focal*h/height;
+    }
+    grade.enabled=!reducedEffects;
+    if(grade.enabled) {
+      const dusk=frame.day==='dawn'||frame.day==='sunset';
+      if(night) {
+        grade.uniforms.shadowTint.value.set(.92,.96,1.06);
+        grade.uniforms.highTint.value.set(1.01,1.01,1.03);
+        grade.uniforms.grain.value=.022;
+      } else if(dusk) {
+        grade.uniforms.shadowTint.value.set(.94,.95,1.05);
+        grade.uniforms.highTint.value.set(1.06,1.00,.93);
+        grade.uniforms.grain.value=.014;
+      } else {
+        grade.uniforms.shadowTint.value.set(.96,.99,1.04);
+        grade.uniforms.highTint.value.set(1.03,1.01,.97);
+        grade.uniforms.grain.value=.010;
+      }
+      grade.uniforms.seed.value=frame.still?0:((frame.actor?.tick??0)*17.3)%100;
     }
     bloom.visor=visor;
     bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();
