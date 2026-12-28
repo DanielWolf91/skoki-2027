@@ -7496,7 +7496,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     angle:0,headTurn:.25*Math.sin(actor.tick*1.7),breath:.5+.5*Math.sin(actor.tick*2.7),
     gloves:actor.partner?0:1,checkGoggles:actor.partner?smooth(3.55,4.52,actor.tick)*(1-smooth(5.2,6,actor.tick)):0};
   if(actor.outfitPreview) {
-    if(actor.previewPhase==='inrun') return {...inrunTuck(technique),angle:0};
+    if(actor.previewPhase==='inrun') return {...inrunTuck(technique),angle:Math.atan(slope(ramp,actor.x))};
     if(actor.previewPhase==='flight') return airPose({...actor,tick:1.75,flightStart:0,pitch:idealFlightPitch,
       wind:0,windSide:0,vx:25,vy:-3,timing:1,skiPitch:.085,takeoffSpeed:25},technique);
     return {...poses.upright,angle:0};
@@ -9058,10 +9058,11 @@ function render(elapsed,blend=1,visualTime=0) {
   const outfitPreview=draftOutfit&&s.state==='ready';
   const camPreviewFlight=cameraPanelOpen()&&!replay&&!ceremony&&!cpuShow&&!onlineLive&&!outfitPreview&&(s.state==='ready'||s.state==='waiting');
   const camPreviewX=activeHill.k*.58*hillScale;
-  const previewX=runoutEnd-21*hillScale;
+  const previewX=athletePreview.phase==='inrun'?-8.5*hillScale:athletePreview.phase==='flight'?activeHill.k*.54*hillScale:runoutEnd-21*hillScale;
+  const previewY=athletePreview.phase==='inrun'?ramp(previewX):athletePreview.phase==='flight'?terrain(previewX)+6.5:terrain(previewX);
   const actor=openingFilm?.interview?interviewActor():openingFilm?.time>=1.6?waitingAthlete(false):outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
     appearance:athletePreview.stockSkis&&!draftOutfit.customSkiPaint?{...draftOutfit,skis:athletePreview.stockSkis}:draftOutfit,
-    x:previewX,y:terrain(previewX)+(athletePreview.phase==='flight'?.86:0),z:0,yaw:0}:
+    x:previewX,y:previewY,z:0,yaw:0}:
     camPreviewFlight?{...s,state:'flight',tick:1.75,flightStart:0,pitch:idealFlightPitch,
       wind:0,windSide:0,vx:25,vy:-3,v:25.2,timing:1,skiPitch:.085,takeoffSpeed:25,
       x:camPreviewX,y:terrain(camPreviewX)+3.6,z:0,yaw:0,inrunSway:0,inrunLean:0,armFold:0,hidden:false}:
