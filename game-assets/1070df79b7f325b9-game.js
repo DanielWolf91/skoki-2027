@@ -9056,10 +9056,15 @@ function interviewActor() {
 function render(elapsed,blend=1,visualTime=0) {
   if(width<1||height<1) return;
   const outfitPreview=draftOutfit&&s.state==='ready';
+  const camPreviewFlight=cameraPanelOpen()&&!replay&&!ceremony&&!cpuShow&&!onlineLive&&!outfitPreview&&(s.state==='ready'||s.state==='waiting');
+  const camPreviewX=activeHill.k*.58*hillScale;
   const previewX=runoutEnd-21*hillScale;
   const actor=openingFilm?.interview?interviewActor():openingFilm?.time>=1.6?waitingAthlete(false):outfitPreview?{...s,outfitPreview:true,previewPhase:athletePreview.phase,facePreview:facePreview&&gpu?.usesRig,
     appearance:athletePreview.stockSkis&&!draftOutfit.customSkiPaint?{...draftOutfit,skis:athletePreview.stockSkis}:draftOutfit,
     x:previewX,y:terrain(previewX)+(athletePreview.phase==='flight'?.86:0),z:0,yaw:0}:
+    camPreviewFlight?{...s,state:'flight',tick:1.75,flightStart:0,pitch:idealFlightPitch,
+      wind:0,windSide:0,vx:25,vy:-3,v:25.2,timing:1,skiPitch:.085,takeoffSpeed:25,
+      x:camPreviewX,y:terrain(camPreviewX)+3.6,z:0,yaw:0,inrunSway:0,inrunLean:0,armFold:0,hidden:false}:
     ceremony?podiumActor(ceremony.medallists[0],0):onlineLive?.actor??(cpuShow?cpuActor():replay?.actor||(afterJump?exitActor(s,afterJump):s.previous&&blend<1?{
     ...s,x:mix(s.previous.x,s.x,blend),y:mix(s.previous.y,s.y,blend),z:mix(s.previous.z,s.z,blend),
     yaw:mix(s.previous.yaw,s.yaw,blend),tick:mix(s.previous.tick,s.tick,blend),
@@ -9693,23 +9698,142 @@ stage?.addEventListener('pointermove',e=>{
   }
 });
 // An open modal makes the scene inert. Its backdrop re-targets pointer input to the dialog.
-function isCameraPreviewEvent(e) {
-  if(!cameraPanelOpen()||e.target!==$('panel')) return false;
+function isOutsidePanelDialog(e) {
+  if(e.target!==$('panel')) return false;
   const bounds=$('panel').getBoundingClientRect();
   return e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom;
 }
+function isCameraPreviewEvent(e) {
+  return cameraPanelOpen()&&isOutsidePanelDialog(e);
+}
+function isAthletePreviewEvent(e) {
+  return Boolean(draftOutfit&&s.state==='ready')&&isOutsidePanelDialog(e);
+}
+function syncAthletePreviewSliders() {
+  const angle=Math.round(((athletePreview.angle%360)+360)%360);
+  athletePreview.angle=angle;
+  const orbit=$('athlete-orbit'),zoom=$('athlete-zoom');
+  if(orbit){orbit.value=String(angle);$('athlete-orbit-value').textContent=formatRange(angle,'°');}
+  if(zoom){const z=Math.round(athletePreview.zoom);zoom.value=String(z);$('athlete-zoom-value').textContent=formatRange(z,'%');}
+}
+let athleteDrag=null;
+const previewTouches=new Map();
+let previewPinch=null;
+function pinchStats() {
+  const pts=[...previewTouches.values()];
+  if(pts.length<2) return null;
+  const dx=pts[1].x-pts[0].x,dy=pts[1].y-pts[0].y;
+  return {dist:Math.hypot(dx,dy),cx:(pts[0].x+pts[1].x)/2,cy:(pts[0].y+pts[1].y)/2};
+}
 $('panel').addEventListener('wheel',e=>{
-  if(isCameraPreviewEvent(e)) zoomCameraWithWheel(e,true);
+  if(isCameraPreviewEvent(e)) {
+    zoomCameraWithWheel(e,true);
+    followUntil=performance.now()+250;
+  } else if(isAthletePreviewEvent(e)&&e.deltaY&&!e.ctrlKey&&!e.metaKey) {
+    e.preventDefault();
+    const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
+    athletePreview.zoom=clamp(athletePreview.zoom*Math.exp(-clamp(pixels,-180,180)*.002),70,130);
+    athletePreview.dirty=true;
+    syncAthletePreviewSliders();
+  }
 },{passive:false});
 $('panel').addEventListener('pointerdown',e=>{
-  if(cameraDrag||frameFrozen||e.pointerType==='touch'||(e.button!==0&&e.button!==1)||!isCameraPreviewEvent(e)) return;
-  e.preventDefault();
-  beginCameraDrag(e,true);
+  if(frameFrozen) return;
+  if(e.pointerType==='touch') {
+    const camMode=isCameraPreviewEvent(e),athMode=isAthletePreviewEvent(e);
+    if(!camMode&&!athMode) return;
+    e.preventDefault();
+    previewTouches.set(e.pointerId,{x:e.clientX,y:e.clientY,mode:camMode?'camera':'athlete'});
+    try{$('panel').setPointerCapture?.(e.pointerId);}catch{}
+    if(previewTouches.size>=2) previewPinch=pinchStats();
+    $('panel').dataset.cameraDrag='';
+    return;
+  }
+  if(cameraDrag||athleteDrag||(e.button!==0&&e.button!==1)) return;
+  if(isCameraPreviewEvent(e)) {
+    e.preventDefault();
+    if(e.button===0&&e.shiftKey) {
+      cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview:true,pan:false,middle:false,locked:false};
+      $('panel').dataset.cameraDrag='';
+      try{e.target.setPointerCapture?.(e.pointerId);}catch{}
+    } else beginCameraDrag(e,true);
+    followUntil=performance.now()+250;
+  } else if(isAthletePreviewEvent(e)) {
+    e.preventDefault();
+    athleteDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target};
+    $('panel').dataset.cameraDrag='';
+    try{e.target.setPointerCapture?.(e.pointerId);}catch{}
+  }
 });
-$('panel').addEventListener('pointermove',e=>{if(cameraDrag?.fromPreview) moveCameraDrag(e);});
+$('panel').addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'&&previewTouches.has(e.pointerId)) {
+    const prev=previewTouches.get(e.pointerId);
+    const dx=e.clientX-prev.x,dy=e.clientY-prev.y;
+    prev.x=e.clientX;prev.y=e.clientY;
+    if(previewTouches.size>=2) {
+      const next=pinchStats();
+      if(previewPinch&&next&&previewPinch.dist>10) {
+        const scale=next.dist/previewPinch.dist;
+        if(prev.mode==='camera') {
+          cameraSettings.zoom=Math.round(clamp(cameraSettings.zoom*scale,minZoom,maxZoom)*10)/10;
+          const {freeWidth,freeHeight}=cameraPreviewArea();
+          cameraSettings.frameX=clamp(cameraSettings.frameX+100*(next.cx-previewPinch.cx)/freeWidth,-frameLimit,frameLimit);
+          cameraSettings.frameY=clamp(cameraSettings.frameY+100*(next.cy-previewPinch.cy)/freeHeight,-frameLimit,frameLimit);
+          syncCameraSliders();
+          followUntil=performance.now()+250;
+        } else {
+          athletePreview.zoom=clamp(athletePreview.zoom*scale,70,130);
+          athletePreview.dirty=true;
+          syncAthletePreviewSliders();
+        }
+      }
+      previewPinch=next;
+    } else if(prev.mode==='camera') {
+      rotateCamera(-dx*.48);
+      cameraSettings.height=clamp(cameraSettings.height+dy*.055,-6,12);
+      syncCameraSliders();
+      followUntil=performance.now()+250;
+    } else {
+      athletePreview.angle=athletePreview.angle-dx*.65;
+      athletePreview.dirty=true;
+      syncAthletePreviewSliders();
+    }
+    return;
+  }
+  if(cameraDrag?.fromPreview) {
+    moveCameraDrag(e);
+    followUntil=performance.now()+250;
+  } else if(athleteDrag?.id===e.pointerId) {
+    const dx=e.clientX-athleteDrag.x;
+    athleteDrag.x=e.clientX;
+    athleteDrag.y=e.clientY;
+    athletePreview.angle=athletePreview.angle-dx*.65;
+    athletePreview.dirty=true;
+    syncAthletePreviewSliders();
+  }
+});
+function endPreviewInput(e) {
+  if(e?.pointerType==='touch'&&previewTouches.has(e.pointerId)) {
+    const mode=previewTouches.get(e.pointerId).mode;
+    previewTouches.delete(e.pointerId);
+    if(previewTouches.size<2) previewPinch=null;
+    if(!previewTouches.size) {
+      delete $('panel').dataset.cameraDrag;
+      if(mode==='camera') saveCamera();
+    }
+    return;
+  }
+  if(athleteDrag&&(!e||athleteDrag.id===e.pointerId)) {
+    const {id,surface}=athleteDrag;
+    athleteDrag=null;
+    if(surface.hasPointerCapture?.(id)) surface.releasePointerCapture(id);
+    delete $('panel').dataset.cameraDrag;
+  }
+  endCameraDrag(e);
+}
 for(const event of ['pointerup','pointercancel','lostpointercapture']) {
   stage?.addEventListener(event,endCameraDrag);
-  $('panel').addEventListener(event,endCameraDrag);
+  $('panel').addEventListener(event,endPreviewInput);
 }
 for(const [id,key] of touchSteeringButtons) {
   const button=$(id);
@@ -10686,7 +10810,7 @@ function settingsPanel(refresh=false) {
   const selector=(id,label,list,selected=cameraSettings[id])=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===selected?'selected':''}>${name}</option>`).join('')}</select></div>`;
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
-    '<p class="setting-note desktop-guide">Nad podglądem przewijaj rolką, by zmienić zbliżenie. Przeciągaj lewym przyciskiem, by przesunąć skoczka w kadrze. Przytrzymaj rolkę i porusz myszą, by obrócić kamerę o 360° lub zmienić jej wysokość.</p>'+
+    '<p class="setting-note">Na podglądzie: <strong>mysz</strong> — lewy przycisk przesuwa kadr, Shift+przeciąganie lub rolka obraca kamerę, kółko przybliża. <strong>Telefon</strong> — 1 palec obraca, 2 palce przybliżają i przesuwają.</p>'+
     selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
     <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
     <p class="setting-note" id="camera-favorite-status" role="status"></p>
