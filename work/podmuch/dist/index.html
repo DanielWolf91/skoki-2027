@@ -9119,8 +9119,8 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     smoothWalkBody(actor,pose,walkingFeet);
     if(!actor.fallKind)exitArms=[-1,1].map(side=>exitArm(actor,pose,side));
   }
-  const onInrun=!actor.outfitPreview&&!actor.ceremony&&!actor.stageDeck&&
-    (actor.state==='ready'||actor.state==='waiting'||actor.state==='inrun');
+  const onInrun=(!actor.outfitPreview||actor.previewPhase==='inrun')&&!actor.ceremony&&!actor.stageDeck&&
+    (actor.outfitPreview||actor.state==='ready'||actor.state==='waiting'||actor.state==='inrun');
   const leavingInrun=actor.state==='flight'&&!actor.outfitPreview
     ?1-smooth(0,.15,actor.tick-(actor.flightStart??actor.lipTime??-Infinity)):0;
   const inrunContact=onInrun?1:leavingInrun;
@@ -9140,7 +9140,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     const detached=looseFallSki(actor,side);
     const carried=!detached&&exitArms&&carriedSki(actor,exitArms,side);
     const ground=[0,0,0];
-    const conform=actor.outfitPreview&&actor.previewPhase!=='flight'||
+    const conform=actor.outfitPreview&&actor.previewPhase==='standing'||
       (actor.exitAge===undefined&&(actor.state==='outrun'||actor.state==='result')&&actor.landing!=='Upadek');
     const contactWeight=conform?(actor.outfitPreview?1:smooth(0,.07,actor.tick-actor.outStart)):0;
     const pressure=1+side*frontLoad+motion*side*clamp((crosswind-(actor.vz||0))*.15,-.26,.26);
