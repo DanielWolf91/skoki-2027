@@ -7970,24 +7970,78 @@ function buildHillGeometry(hill,staged) {
   judgePavilion(hill);
   broadcastCrew();
   stadiumDisplay();
+  const twigs=['#294b35','#345939','#396341','#416b43','#50724a'];
+  const twig=(x,z,len=.26,wid=.13,i=0)=>{
+    const y=terrain(x)+.058,c=twigs[Math.abs(i)%twigs.length];
+    const skew=((Math.abs(Math.sin(x*13.7+z*29.3)))-.5)*.06;
+    face([[x-len*.5,y,z-wid*.5+skew],[x+len*.5,y,z-wid*.5-skew],
+      [x+len*.5,y,z+wid*.5-skew],[x-len*.5,y,z+wid*.5+skew]],c,worldFaces);
+  };
+  // Continuous blue-red-blue FIS side bands along both edges of the landing zone.
+  const pStart=Math.max(hill.k*.68,hill.k-32),hsEnd=Math.min(distanceAt.at(-1)-2,hill.hs+18);
+  const bandSegments=[[pStart,hill.k,'#2f62a1'],[hill.k,hill.hs,'#c9463e'],[hill.hs,hsEnd,'#2f62a1']];
+  for(const [d0,d1,color] of bandSegments) {
+    const steps=Math.max(1,Math.ceil((d1-d0)/4));
+    for(let i=0;i<steps;i++) {
+      const a=xAtDistance(mix(d0,d1,i/steps)),b=xAtDistance(mix(d0,d1,(i+1)/steps));
+      const ya=terrain(a)+.060,yb=terrain(b)+.060;
+      const wa=landingWidth(a),wb=landingWidth(b),bw=1.08*hillWidth;
+      for(const sign of [-1,1]) {
+        face([[a,ya,sign*wa],[b,yb,sign*wb],[b,yb,sign*(wb-bw)],[a,ya,sign*(wa-bw)]],color,worldFaces);
+      }
+    }
+  }
+  // White K / HS end caps on the side bands for crisp readability from above and side views.
+  for(const [d,label,ink] of [[hill.k,'K','#c9463e'],[hill.hs,'HS','#2f62a1']]) {
+    const x=xAtDistance(d),a=x-.42,b=x+.42,ya=terrain(a)+.064,yb=terrain(b)+.064;
+    const wa=landingWidth(a),wb=landingWidth(b),bw=1.08*hillWidth;
+    for(const sign of [-1,1]) {
+      face([[a,ya,sign*wa],[b,yb,sign*wb],[b,yb,sign*(wb-bw)],[a,ya,sign*(wa-bw)]],'#f2f6fa',worldFaces);
+      letters(label,[x,terrain(x)+.072,sign*(landingWidth(x)-bw*.5)],[0,sign],.075,ink,worldFaces);
+    }
+  }
+  // Dotted spruce-twig rows every 5 m (full dense line at K/HS, light full line at 10 m, side dashes at 5 m).
+  const step5=5,firstMark=Math.ceil(hill.k*.50/step5)*step5,lastMark=Math.min(distanceAt.at(-1)-2,hill.hs+20);
   const marks=new Set([hill.k,hill.hs]);
-  const gap=hill.hs<=70?5:10;
-  for(let d=Math.ceil(hill.k*.50/gap)*gap;d<=hill.hs+gap*2;d+=gap) {
+  for(let d=firstMark;d<=lastMark;d+=step5) {
     if(Math.abs(d-hill.k)>1&&Math.abs(d-hill.hs)>1) marks.add(d);
   }
   for(const d of marks) {
-    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs;
-    const ink=d===hill.k?'#bc4a43':d===hill.hs?'#2e7897':'#729ab6';
-    const a=x-(major?.17:.11),b=x+(major?.17:.11);
-    for(const sign of [-1,1]) {
-      const outer=sign*w,inner=major?0:sign*w*.79;
-      face([[a,terrain(a)+.055,outer],[b,terrain(b)+.055,outer],
-        [b,terrain(b)+.055,inner],[a,terrain(a)+.055,inner]],ink,worldFaces);
-      const z=outer+sign*.75;
-      box(x,terrain(x)-.10,z-.048,.13,major?2.1:1.25,.096,major?red:steel,worldFaces);
-      signNumber(x-.07,terrain(x)+(major?1.24:.53),z,d,worldFaces);
-      if(major) letters(d===hill.k?'K':'HS',[x-.082,terrain(x)+2.37,z],[0,1],.076,ink,worldFaces);
+    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs,ten=d%10===0;
+    const spacing=major?.78:ten?1.45:.86;
+    const span=major||ten?w-1.15*hillWidth:w-1.15*hillWidth;
+    const inner=major||ten?0:w*.66;
+    if(major||ten) {
+      const count=Math.max(2,Math.round(span*2/spacing));
+      for(let i=0;i<=count;i++) {
+        const z=mix(-span,span,i/count);
+        twig(x,z,major?.28:.20,major?.16:.11,i+Math.round(d));
+      }
+    } else {
+      for(const sign of [-1,1]) {
+        const count=Math.max(2,Math.round((span-inner)/spacing));
+        for(let i=0;i<=count;i++) {
+          twig(x,sign*mix(inner,span,i/count),.22,.12,i+Math.round(d)+sign);
+        }
+      }
     }
+    if(major||ten) {
+      const ink=d===hill.k?'#bc4a43':d===hill.hs?'#2e7897':'#729ab6';
+      for(const sign of [-1,1]) {
+        const z=sign*(w+.75);
+        box(x,terrain(x)-.10,z-.048,.13,major?2.1:1.25,.096,major?red:steel,worldFaces);
+        signNumber(x-.07,terrain(x)+(major?1.24:.53),z,d,worldFaces);
+        if(major) letters(d===hill.k?'K':'HS',[x-.082,terrain(x)+2.37,z],[0,1],.076,ink,worldFaces);
+      }
+    }
+  }
+  // Trapezoidal dotted twig corridor framing the K -> HS landing zone.
+  const kX=xAtDistance(hill.k),hsX=xAtDistance(hill.hs),kW=landingWidth(kX),hsW=landingWidth(hsX);
+  const corrSteps=Math.max(8,Math.round((hill.hs-hill.k)/1.25));
+  for(let i=1;i<corrSteps;i++) {
+    const t=i/corrSteps,x=xAtDistance(mix(hill.k,hill.hs,t));
+    const edgeZ=mix(kW*.34,hsW*.48,t);
+    for(const sign of [-1,1]) twig(x,sign*edgeZ,.24,.14,i*3+sign);
   }
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
   spruceLettering(hill.name);
