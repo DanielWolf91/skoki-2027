@@ -3822,10 +3822,12 @@ function hideFlightArc() {
   flightArcVisual=null;
   delete $('flight-arc').dataset.side;
   delete $('flight-arc').dataset.phase;
+  delete $('flight-arc').dataset.cam;
 }
-function renderInrunArc(actor,elapsed) {
-  const span=clamp(width*.18,92,144)*1.5;
-  const arc=$('flight-arc'),reading=inrunArcReading(actor);
+function renderArcGauge(actor,elapsed,reading,phase) {
+  const classic=cameraSettings.view===classic2002Camera;
+  const span=clamp(width*(classic?.16:.18),classic?86:92,classic?132:144)*1.5;
+  const arc=$('flight-arc');
   const visual=flightArcVisual??{...reading};
   const weight=time=>reducedArcMotion?.matches?1:-Math.expm1(-elapsed/time);
   visual.marker=reading.marker;
@@ -3845,10 +3847,22 @@ function renderInrunArc(actor,elapsed) {
   const marker=$('flight-arc-marker');
   if(visual.cx!==cx){marker.setAttribute('cx',cx);visual.cx=cx;}
   if(visual.cy!==cy){marker.setAttribute('cy',cy);visual.cy=cy;}
-  if(arc.dataset.phase!==actor.state)arc.dataset.phase=actor.state;
+  if(arc.dataset.phase!==phase)arc.dataset.phase=phase;
+  const camTag=classic?'classic2002':'';
+  if((arc.dataset.cam||'')!==camTag){if(camTag)arc.dataset.cam=camTag;else delete arc.dataset.cam;}
   if(visual.span!==span){arc.style.width=`${span}px`;visual.span=span;}
   const side=visual.marker<start?'left':visual.marker>end?'right':'center';
   if(arc.dataset.side!==side) arc.dataset.side=side;
+}
+function renderInrunArc(actor,elapsed) {
+  renderArcGauge(actor,elapsed,inrunArcReading(actor),actor.state);
+}
+function renderFlightArc(actor,elapsed) {
+  const balance=flightBalance(actor);
+  const range=Math.max(9,balance.half*2.25);
+  const marker=clamp(.5+((actor.pitch-balance.center)/range)*.5,0,1);
+  const sweetHalf=clamp((balance.half/range)*.5,.08,.32);
+  renderArcGauge(actor,elapsed,{marker,left:.5-sweetHalf,right:.5+sweetHalf},'flight');
 }
 const hostNations={
   'career-small':'POL','career-medium':'POL','career-iron':'POL','career-fis-szczyrk':'POL',
@@ -4282,7 +4296,8 @@ updateTouchLayout();
 const snowCanvas=$('snow-screen'),snowContext=snowCanvas.getContext('2d');
 const wideCamera=7;
 const orbitCamera=8;
-const cameraNames=['Za skoczkiem','Transmisja','Panorama','Z boku','Od przodu','Z góry','Strefa wyników','Szerokie ujęcie','Orbita 360°'];
+const classic2002Camera=9;
+const cameraNames=['Za skoczkiem','Transmisja','Panorama','Z boku','Od przodu','Z góry','Strefa wyników','Szerokie ujęcie','Orbita 360°','Klasyczna 2002'];
 const fixedView=view=>view===2||view===6;
 const minZoom=28,maxZoom=155;
 const dayNames={dawn:'Świt',day:'Dzień',sunset:'Zachód słońca',night:'Noc · reflektory'};
@@ -8676,6 +8691,20 @@ function viewGoal(actor=s,settings=cameraSettings) {
     plannedEye=[subject[0]-distance*Math.cos(elevation),subject[1]+distance*Math.sin(elevation),0];
     plannedAim=[subject[0],subject[1],0];
     focal=1.02;
+  } else if(view===classic2002Camera) {
+    const portrait=width<height;
+    const launch=actor.flightStart===undefined?0:smooth(0,.35,actor.tick-actor.flightStart);
+    const landed=actor.outStart===undefined?0:smooth(0,.55,actor.tick-actor.outStart);
+    const inrun=actor.state==='inrun'?smooth(0,.45,actor.tick):launch>0?1:0;
+    const run=inrun*(1-launch),air=launch*(1-landed);
+    const back=mix(mix(2.5,3.6,run),mix(2.8,4.4,landed),launch);
+    const lift=mix(mix(2.05,1.85,run),mix(2.35,2.20,landed),launch);
+    const ahead=mix(mix(7.5,9.0,run),mix(5.2,6.5,landed),launch);
+    const aimDrop=mix(mix(-1.2,-1.1,run),mix(-1.8,.3,landed),launch);
+    const z=actor.z||0;
+    plannedEye=[actor.x-back,actor.y+lift,z];
+    plannedAim=[actor.x+ahead,actor.y+aimDrop,z];
+    focal=portrait?mix(mix(.56,.54,run),mix(.56,.58,landed),launch):mix(mix(.68,.66,run),mix(.70,.74,landed),launch);
   } else if(actor.onPodium&&actor.trainingPodium&&(view===0||view===6)) {
     const z=fixedView(view)?actor.z:0;
     plannedEye=[actor.x-1.75,actor.y+1.84,z-1.82];
@@ -9263,14 +9292,17 @@ function render(elapsed,blend=1,visualTime=0) {
   const outfitFocal=outfitArea?Math.min(scale,outfitArea.freeWidth*1.24/height,outfitArea.freeHeight*1.58/height):scale*(1+closeUp);
   shownFocal=mix(shownFocal,cameraPreview?cameraPreview.focal/height:outfitFocal,k);
   const sidePreview=width>=height;
+  const classicCam=view===classic2002Camera;
   const centerGoalX=cut||openingFilm?.5:cameraPreview?cameraPreview.x/width:outfitArea?(outfitArea.left+outfitArea.freeWidth*.5)/width:
     outfitPreview?(sidePreview?.70:.50):recordReplay?.50:panorama&&width>900?.62:
+    classicCam?.50:
     actor.state==='waiting'&&width<650&&width<height&&!$('gate-standings').hidden?.28:
     .50+(width>650&&!fixedView(view)?(view===0?.01+.06*smooth(580,940,height):.07)*gateCameraBlend(actor):0);
   const fullPressFrame=cut?.name==='press'&&phoneResultActive&&afterJump?.folded;
   const centerGoalY=(openingFilm||fullPressFrame) ? .45 : cut?(ceremony||tvCPU||cut.name==='waiting'?.40:height<540?.235:.31):cameraPreview?cameraPreview.y/height:outfitArea?(outfitArea.top+outfitArea.freeHeight*.5)/height:
     outfitPreview?(sidePreview?.47:.245):actor.ceremony?(ceremony.photo?.48:height<500&&width>height?.34:.38):
-    replay?.directed&&height<=540&&width>height?.26:recordReplay?.37:panorama?.39:view===0?.43:.46;
+    replay?.directed&&height<=540&&width>height?.26:recordReplay?.37:panorama?.39:
+    classicCam?(actor.state==='flight'?.36:.42):view===0?.43:.46;
   const playerFraming=!cut&&!openingFilm&&!cameraPreview&&!outfitPreview&&!recordReplay&&!panorama&&!actor.ceremony;
   shownCenterX=mix(shownCenterX,centerGoalX+(playerFraming?framing.frameX/100:0),k);
   shownCenterY=mix(shownCenterY,centerGoalY+(playerFraming?framing.frameY/100:0),k);
@@ -9283,6 +9315,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
   if(balanceActive&&actor.state==='inrun') renderInrunArc(actor,elapsed);
+  else if(balanceActive&&classicCam&&actor.state==='flight') renderFlightArc(actor,elapsed);
   else hideFlightArc();
   if(finishZone)gpu.clearView(finishZone,eye,aim,actor);
   const podium=[];
