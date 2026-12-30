@@ -308,18 +308,55 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     uniforms:{
       tDiffuse:{value:null},
       shadowTint:{value:new Vector3(.95,.98,1.04)},
-      highTint:{value:new Vector3(1.03,1.0,.96)}
+      highTint:{value:new Vector3(1.03,1.0,.96)},
+      speedGlow:{value:0},
+      lensDrops:{value:0},
+      gradeTime:{value:0},
+      aspect:{value:1.6}
     },
     vertexShader:fullscreenVertex,
     fragmentShader:`
       varying vec2 coords;
       uniform sampler2D tDiffuse;
       uniform vec3 shadowTint,highTint;
+      uniform float speedGlow,lensDrops,gradeTime,aspect;
+      float lensCrystal(vec2 uv,vec2 center,float radius,float seed){
+        vec2 d=(uv-center)*vec2(aspect,1.0);
+        float dist=length(d)/radius;
+        if(dist>1.0)return 0.0;
+        float rim=smoothstep(.45,.92,dist)*(1.0-smoothstep(.92,1.0,dist));
+        float glint=exp(-dot(d-vec2(-.28,.30)*radius,d-vec2(-.28,.30)*radius)/(radius*radius*.09));
+        float shimmer=.78+.22*sin(gradeTime*2.6+seed);
+        return (rim*.34+glint*.68)*shimmer;
+      }
       void main() {
         vec4 tex=texture2D(tDiffuse,coords);
         vec3 col=max(vec3(0.0),tex.rgb);
         float luma=dot(col,vec3(.2126,.7152,.0722));
         col*=mix(shadowTint,highTint,smoothstep(.18,.86,luma));
+        if(speedGlow>.002){
+          vec2 off=coords-.5;
+          float r=length(off);
+          float edge=smoothstep(.32,.66,r);
+          if(edge>.001){
+            float ang=atan(off.y,off.x);
+            float ray=pow(max(0.0,sin(ang*26.0+gradeTime*5.5)*.5+.5),5.0);
+            float fine=pow(max(0.0,sin(ang*44.0-gradeTime*8.2+1.7)*.5+.5),7.0);
+            float streak=(ray*.58+fine*.42)*edge*speedGlow;
+            col+=vec3(.78,.91,1.0)*streak*.16;
+          }
+        }
+        if(lensDrops>.002){
+          float drop=0.0;
+          drop+=lensCrystal(coords,vec2(.07,.89),.016,1.1);
+          drop+=lensCrystal(coords,vec2(.92,.85),.019,2.4);
+          drop+=lensCrystal(coords,vec2(.05,.15),.015,3.7);
+          drop+=lensCrystal(coords,vec2(.94,.18),.017,5.2);
+          drop+=lensCrystal(coords,vec2(.12,.80),.011,6.5);
+          if(drop>.001){
+            col=mix(col,col*1.12+vec3(.86,.95,1.0)*.24,clamp(drop*lensDrops,0.0,.42));
+          }
+        }
         col=col/(1.0+col*.09);
         gl_FragColor=vec4(max(vec3(0.0),col),tex.a);
       }`
@@ -399,6 +436,18 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
         grade.uniforms.shadowTint.value.set(.96,.99,1.04);
         grade.uniforms.highTint.value.set(1.03,1.01,.97);
       }
+      const actor=frame.actor;
+      const speed=actor?.v??0;
+      const fastPhase=actor&&(actor.state==='inrun'||actor.state==='flight')&&!actor.ceremony&&!actor.outfitPreview&&!frame.still;
+      const behindCam=frame.viewId===0||frame.viewId===8||frame.viewId===9;
+      const rawSpeed=fastPhase?Math.min(1,Math.max(0,(speed-24.2)/6.2)):0;
+      grade.uniforms.speedGlow.value=rawSpeed*(behindCam?1.0:.62);
+      const outAge=actor?.outStart!==undefined?actor.tick-actor.outStart:-1;
+      const sprayDrops=(outAge>=0&&outAge<2.4&&!actor?.ceremony)?Math.min(1,outAge/.15)*(1-Math.max(0,(outAge-1.1)/1.3)):0;
+      const snowDrops=frame.weather==='snow'?.65:0;
+      grade.uniforms.lensDrops.value=Math.max(snowDrops,sprayDrops*.9)*(quality===3?1.0:.78);
+      grade.uniforms.gradeTime.value=frame.time??0;
+      grade.uniforms.aspect.value=w/Math.max(1,h);
     }
     bloom.visor=visor;
     bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();

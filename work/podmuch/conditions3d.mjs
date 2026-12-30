@@ -136,14 +136,24 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       // highlights during close-ups. Avoid ray marching off-camera beams under load.
       const down=Math.max(0,-view.forward[1]);
       const rich=settings.quality>0&&(!settings.adaptive||settings.renderScale>=.72);
-      renderer.toneMappingExposure=current.exposure*(1-.12*down+.045*Number(!!actor.ceremony));
-      for(const {beam,halo,bulb,lamp} of banks) {
+      const showAge=actor.outStart!==undefined?actor.tick-actor.outStart:-1;
+      const showEnv=actor.ceremony?.45:
+        ((actor.nightCelebration||actor.hsCelebration)&&showAge>=0&&showAge<5.5)?
+          Math.min(1,showAge/.32)*(1-Math.max(0,(showAge-3.6)/1.9)):0;
+      renderer.toneMappingExposure=current.exposure*(1-.12*down+.045*Number(!!actor.ceremony)+.04*showEnv);
+      for(let i=0;i<banks.length;i++) {
+        const bank=banks[i],{beam,halo,bulb,lamp}=bank;
         const d=lamp.position.distanceToSquared(cameraPoint.fromArray(view.eye));
-        const haloSize=4.2+currentWeather.haze*6.4;
+        const wave=showEnv>0?(.5+.5*Math.sin(time*5.4-i*.92)):0;
+        const haloSize=(4.2+currentWeather.haze*6.4)*(1+.18*showEnv*wave);
         halo.scale.setScalar(haloSize*(.62+.38*Math.min(1,Math.sqrt(d)/65)));
-        halo.material.opacity=(.28+currentWeather.haze*.29)*Math.min(1,d/105);
+        halo.material.opacity=(.28+currentWeather.haze*.29+.16*showEnv*wave)*Math.min(1,d/105);
         bulb.material.opacity=.98;
         beam.visible=rich||d<55**2;
+        if(bank.baseIntensity!==undefined) {
+          lamp.intensity=bank.baseIntensity*(1+showEnv*(wave-.32)*.26);
+          beam.material.uniforms.strength.value=bank.baseStrength+showEnv*wave*.22;
+        }
       }
     }
     if(!changed)return;
@@ -178,13 +188,15 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     scene.fog.color.copy(fogHue).lerp(weatherTint,clearMenu?Math.min(haze,.35):haze);
     scene.fog.density=clearMenu?Math.min(currentWeather.fog,.00145):currentWeather.fog;
     for(let i=0;i<banks.length;i++) {
-      const {lamp,halo,bulb,beam}=banks[i];
+      const bank=banks[i],{lamp,halo,bulb,beam}=bank;
       lamp.visible=halo.visible=bulb.visible=current.night===1;
       if(!current.night)beam.visible=false;
-      lamp.intensity=i===0?475:i<4?600:i<6?970:1310;
+      bank.baseIntensity=i===0?475:i<4?600:i<6?970:1310;
+      bank.baseStrength=(ultraShadow?.078:.056)+haze*(ultraShadow?.34:.28);
+      lamp.intensity=bank.baseIntensity;
 
       beam.material.uniforms.mist.value=haze;
-      beam.material.uniforms.strength.value=(ultraShadow?.078:.056)+haze*(ultraShadow?.34:.28);
+      beam.material.uniforms.strength.value=bank.baseStrength;
     }
     environment(selection.day,cover);
   }
@@ -1230,16 +1242,367 @@ function iceMotes() {
   }};
 }
 
+function takeoffBurst() {
+  const count=96;
+  const seeds=new Float32Array(count*3);
+  const sides=new Float32Array(count);
+  for(let i=0;i<count;i++) {
+    seeds[i*3]=seeded(9311+i*5);
+    seeds[i*3+1]=seeded(9311+i*5+1);
+    seeds[i*3+2]=seeded(9311+i*5+2);
+    sides[i]=i%2?1:-1;
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new BufferAttribute(new Float32Array(count*3),3));
+  geometry.setAttribute('seed',new BufferAttribute(seeds,3));
+  geometry.setAttribute('side',new BufferAttribute(sides,1));
+  const uniforms={
+    age:{value:0},
+    speed:{value:25},
+    focal:{value:1},
+    opacity:{value:0},
+    wind:{value:new Vector3()},
+    tint:{value:new Color(0xf4faff)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      attribute vec3 seed;
+      attribute float side;
+      uniform float age,speed,focal,opacity;
+      uniform vec3 wind;
+      varying float alpha,glint;
+      void main(){
+        float delay=seed.x*.10;
+        float t=age-delay;
+        float life=.34+seed.z*.24;
+        if(t<=0.0||t>=life){
+          alpha=0.0;glint=0.0;gl_PointSize=0.0;gl_Position=vec4(2.0,2.0,2.0,1.0);return;
+        }
+        float u=t/life;
+        float fwd=(.14+.22*seed.y)*speed*t;
+        float spread=(.55+seed.y*1.45)*side*(.18+u*1.15);
+        float lift=(.42+seed.z*.88)*t-3.9*t*t;
+        vec3 p=vec3(.08+fwd-delay*speed*.18,.09+lift,side*.28+spread);
+        p+=wind*t*t*.42;
+        vec4 mv=modelViewMatrix*vec4(p,1.0);
+        float dist=max(.6,-mv.z);
+        gl_PointSize=clamp((.032+.055*seed.z)*(1.0+.75*u)*focal/dist,1.5,14.0);
+        alpha=opacity*smoothstep(0.0,.08,u)*(1.0-smoothstep(.35,1.0,u));
+        glint=pow(.5+.5*sin(t*38.0+seed.y*63.0+seed.z*29.0),4.0);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha,glint;
+      void main(){
+        if(alpha<.01)discard;
+        float d=length(gl_PointCoord-.5)*2.0;
+        if(d>1.0)discard;
+        float soft=pow(1.0-d,1.85);
+        vec3 col=mix(tint,vec3(1.0),glint*.62);
+        gl_FragColor=vec4(col*soft*alpha*(.85+.65*glint),1.0);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  return {object,update(view,actor,settings,ratio,darkness) {
+    const age=actor.tick-actor.flightStart;
+    const active=actor.state==='flight'&&!actor.hidden&&age>=0&&age<.62&&settings.quality>=0;
+    object.visible=active;
+    if(!active)return;
+    const budget=settings.quality>=2?count:settings.quality===1?64:32;
+    geometry.setDrawRange(0,budget);
+    uniforms.age.value=age;
+    uniforms.speed.value=clamp(actor.takeoffSpeed??actor.v??25,18,34);
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=darkness?.62:.46;
+    uniforms.wind.value.set(-(actor.wind??0),0,actor.windSide??0);
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0xc8e0ff:dusk?0xffe8d2:0xf4faff);
+  }};
+}
+
+function valleySmoke() {
+  const maxChimneys=6,puffsPer=16,total=maxChimneys*puffsPer;
+  const positions=new Float32Array(total*3);
+  const meta=new Float32Array(total*3);
+  let activeCount=0;
+  const geometry=new BufferGeometry();
+  const posAttr=new BufferAttribute(positions,3);
+  const metaAttr=new BufferAttribute(meta,3);
+  geometry.setAttribute('position',posAttr);
+  geometry.setAttribute('meta',metaAttr);
+  const uniforms={
+    clock:{value:0},
+    focal:{value:1},
+    opacity:{value:0},
+    wind:{value:new Vector3()},
+    tint:{value:new Color(0xe4ecf2)}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec3 meta;
+      uniform float clock,focal,opacity;
+      uniform vec3 wind;
+      varying float alpha;
+      void main(){
+        float cycle=6.2+meta.z*2.4;
+        float t=fract((clock+meta.x*cycle)/cycle);
+        vec3 curl=vec3(sin(clock*.7+meta.y*13.0+t*4.5)*.45*t,t*(7.2+meta.z*3.6),cos(clock*.6+meta.y*11.0+t*4.0)*.45*t);
+        vec3 p=position+curl+wind*(t*t*3.2+t*1.1);
+        vec4 mv=modelViewMatrix*vec4(p,1.0);
+        float dist=max(3.0,-mv.z);
+        gl_PointSize=clamp((.42+2.35*pow(t,.75))*focal/dist,2.0,64.0);
+        alpha=opacity*smoothstep(0.0,.14,t)*(1.0-smoothstep(.45,1.0,t))*(1.0-smoothstep(180.0,320.0,dist));
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint;
+      varying float alpha;
+      void main(){
+        if(alpha<.006)discard;
+        float d=length(gl_PointCoord-.5)*2.0;
+        if(d>1.0)discard;
+        float soft=pow(1.0-d,1.9);
+        gl_FragColor=vec4(tint,soft*alpha);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  function setChimneys(points=[]) {
+    const list=points.slice(0,maxChimneys);
+    activeCount=list.length;
+    let at=0;
+    for(let c=0;c<activeCount;c++) {
+      const [x,y,z]=list[c];
+      for(let k=0;k<puffsPer;k++) {
+        positions[at*3]=x;positions[at*3+1]=y+.25;positions[at*3+2]=z;
+        meta[at*3]=(k+seeded(6101+c*19+k*3))/puffsPer;
+        meta[at*3+1]=seeded(6401+c*23+k*5);
+        meta[at*3+2]=seeded(6701+c*29+k*7);
+        at++;
+      }
+    }
+    posAttr.needsUpdate=true;
+    metaAttr.needsUpdate=true;
+    geometry.setDrawRange(0,at);
+  }
+  return {object,setChimneys,update(view,actor,settings,time,ratio,darkness) {
+    object.visible=activeCount>0&&settings.quality>=1;
+    if(!object.visible)return;
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.opacity.value=darkness?.15:settings.weather==='fog'?.14:.22;
+    uniforms.wind.value.set(-(actor.wind??0)*.85-.35,0,(actor.windSide??0)*.85);
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    uniforms.tint.value.set(darkness?0x9cb2c9:dusk?0xf2ddd0:0xe6eef4);
+  }};
+}
+
+function stadiumTorches() {
+  const maxTorches=10,embersPer=6,perTorch=1+embersPer,total=maxTorches*perTorch;
+  const positions=new Float32Array(total*3);
+  const meta=new Float32Array(total*3);
+  let activeCount=0;
+  const geometry=new BufferGeometry();
+  const posAttr=new BufferAttribute(positions,3);
+  const metaAttr=new BufferAttribute(meta,3);
+  geometry.setAttribute('position',posAttr);
+  geometry.setAttribute('meta',metaAttr);
+  const uniforms={
+    clock:{value:0},
+    focal:{value:1},
+    intensity:{value:0},
+    wind:{value:new Vector3()}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      attribute vec3 meta;
+      uniform float clock,focal,intensity;
+      uniform vec3 wind;
+      varying float kind,alpha,lifeT;
+      void main(){
+        kind=meta.x<.5?0.0:1.0;
+        vec3 p=position;
+        if(kind<.5){
+          float flick=.82+.18*sin(clock*16.0+meta.y*31.0)+.08*sin(clock*29.0+meta.z*47.0);
+          p.y+=.12+.04*sin(clock*11.0+meta.y*19.0);
+          p+=wind*.06;
+          vec4 mv=modelViewMatrix*vec4(p,1.0);
+          float dist=max(1.5,-mv.z);
+          gl_PointSize=clamp((.58+.14*flick)*focal/dist,3.0,34.0);
+          alpha=intensity*flick*(1.0-smoothstep(130.0,260.0,dist));
+          lifeT=0.0;
+          gl_Position=projectionMatrix*mv;
+        } else {
+          float cycle=1.1+meta.z*.9;
+          float t=fract((clock+meta.x*cycle)/cycle);
+          lifeT=t;
+          float ang=meta.y*6.28318+clock*2.2;
+          p+=vec3(cos(ang)*(.06+t*.32),t*(1.4+meta.z*1.3),sin(ang)*(.06+t*.32))+wind*t*.42;
+          vec4 mv=modelViewMatrix*vec4(p,1.0);
+          float dist=max(1.5,-mv.z);
+          gl_PointSize=clamp((.10+.09*(1.0-t))*focal/dist,1.5,8.0);
+          alpha=intensity*smoothstep(0.0,.12,t)*(1.0-smoothstep(.5,1.0,t))*(1.0-smoothstep(120.0,220.0,dist));
+          gl_Position=projectionMatrix*mv;
+        }
+      }`,
+    fragmentShader:`
+      varying float kind,alpha,lifeT;
+      void main(){
+        if(alpha<.01)discard;
+        float d=length(gl_PointCoord-.5)*2.0;
+        if(d>1.0)discard;
+        if(kind<.5){
+          float core=exp(-d*d*11.0);
+          float halo=pow(1.0-d,2.2)*.55;
+          vec3 col=mix(vec3(1.0,.38,.06),vec3(1.0,.92,.58),clamp(core*1.5,0.0,1.0));
+          gl_FragColor=vec4(col*(core+halo)*alpha,1.0);
+        } else {
+          float spark=exp(-d*d*8.0);
+          vec3 col=mix(vec3(1.0,.86,.42),vec3(1.0,.30,.05),lifeT);
+          gl_FragColor=vec4(col*spark*alpha*1.2,1.0);
+        }
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  function setTorches(points=[]) {
+    const list=points.slice(0,maxTorches);
+    activeCount=list.length;
+    let at=0;
+    for(let i=0;i<activeCount;i++) {
+      const [x,y,z]=list[i];
+      positions[at*3]=x;positions[at*3+1]=y;positions[at*3+2]=z;
+      meta[at*3]=0;meta[at*3+1]=seeded(5209+i*11);meta[at*3+2]=seeded(5309+i*13);
+      at++;
+      for(let k=0;k<embersPer;k++) {
+        positions[at*3]=x;positions[at*3+1]=y+.12;positions[at*3+2]=z;
+        meta[at*3]=1+k/embersPer;
+        meta[at*3+1]=seeded(5407+i*29+k*5);
+        meta[at*3+2]=seeded(5603+i*31+k*7);
+        at++;
+      }
+    }
+    posAttr.needsUpdate=true;
+    metaAttr.needsUpdate=true;
+    geometry.setDrawRange(0,at);
+  }
+  return {object,setTorches,update(view,actor,settings,time,ratio,darkness) {
+    const night=clamp(darkness??0,0,1);
+    const dusk=settings.time==='sunset'||settings.time==='dawn'?.55:0;
+    const strength=Math.max(night,dusk);
+    object.visible=activeCount>0&&strength>.1&&settings.quality>=0;
+    if(!object.visible)return;
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.intensity.value=strength;
+    uniforms.wind.value.set(-(actor.wind??0)*.35,0,(actor.windSide??0)*.35);
+  }};
+}
+
+function sparklerFountains() {
+  const maxFountains=8,sparksPer=24,total=maxFountains*sparksPer;
+  const positions=new Float32Array(total*3);
+  const meta=new Float32Array(total*3);
+  let activeCount=0;
+  const geometry=new BufferGeometry();
+  const posAttr=new BufferAttribute(positions,3);
+  const metaAttr=new BufferAttribute(meta,3);
+  geometry.setAttribute('position',posAttr);
+  geometry.setAttribute('meta',metaAttr);
+  const uniforms={
+    clock:{value:0},
+    focal:{value:1},
+    intensity:{value:0},
+    wind:{value:new Vector3()}
+  };
+  const material=new ShaderMaterial({
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms,
+    vertexShader:`
+      attribute vec3 meta;
+      uniform float clock,focal,intensity;
+      uniform vec3 wind;
+      varying float alpha,lifeT;
+      void main(){
+        float cycle=.92+meta.z*.55;
+        float t=fract((clock+meta.x*cycle)/cycle);
+        lifeT=t;
+        float ang=meta.y*6.28318;
+        float spread=.45+.85*meta.z;
+        float vy=6.8+meta.z*4.2;
+        vec3 p=position+vec3(cos(ang)*spread*t,vy*t-4.9*t*t,sin(ang)*spread*t)+wind*t*t*.45;
+        vec4 mv=modelViewMatrix*vec4(p,1.0);
+        float dist=max(1.5,-mv.z);
+        gl_PointSize=clamp((.16+.14*(1.0-t))*focal/dist,2.0,13.0);
+        alpha=intensity*smoothstep(0.0,.06,t)*(1.0-smoothstep(.58,1.0,t));
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying float alpha,lifeT;
+      void main(){
+        if(alpha<.01)discard;
+        float d=length(gl_PointCoord-.5)*2.0;
+        if(d>1.0)discard;
+        float core=exp(-d*d*10.0);
+        vec3 col=mix(vec3(1.0,.97,.78),vec3(1.0,.52,.10),lifeT);
+        gl_FragColor=vec4(col*core*alpha*1.55,1.0);
+      }`
+  });
+  const object=new Points(geometry,material);
+  object.frustumCulled=false;
+  object.visible=false;
+  function setFountains(points=[]) {
+    const list=points.slice(0,maxFountains);
+    activeCount=list.length;
+    let at=0;
+    for(let f=0;f<activeCount;f++) {
+      const [x,y,z]=list[f];
+      for(let k=0;k<sparksPer;k++) {
+        positions[at*3]=x;positions[at*3+1]=y;positions[at*3+2]=z;
+        meta[at*3]=k/sparksPer;
+        meta[at*3+1]=seeded(8111+f*37+k*5);
+        meta[at*3+2]=seeded(8419+f*41+k*7);
+        at++;
+      }
+    }
+    posAttr.needsUpdate=true;
+    metaAttr.needsUpdate=true;
+    geometry.setDrawRange(0,at);
+  }
+  return {object,setFountains,update(view,actor,settings,time,ratio,darkness) {
+    const dusk=settings.time==='sunset'||settings.time==='dawn';
+    const showAge=actor.outStart!==undefined?actor.tick-actor.outStart:-1;
+    const celeb=(actor.nightCelebration||actor.hsCelebration)&&showAge>=0&&showAge<5.5;
+    const env=actor.ceremony?.82:celeb?Math.min(1,showAge/.25)*(1-Math.max(0,(showAge-3.8)/1.7)):0;
+    const light=(darkness>.3||dusk)?1:.42;
+    object.visible=activeCount>0&&env>.02&&settings.quality>=0;
+    if(!object.visible)return;
+    uniforms.clock.value=time;
+    uniforms.focal.value=view.focal*ratio;
+    uniforms.intensity.value=env*light;
+    uniforms.wind.value.set(-(actor.wind??0)*.4,0,(actor.windSide??0)*.4);
+  }};
+}
+
 export function makeParticles(scene,terrain,lamps) {
   const snow=flurries(lamps),powder=spray(terrain),cloud=landingCloud(terrain),gusts=windStreaks(),trails=aeroTrails(),motes=iceMotes(),breath=breathVapor(),mist=lipMist(),trackMist=inrunMist(),flares=stadiumFlares(),flashes=crowdFlashes();
-  scene.add(snow.object,powder.object,cloud.object,gusts.object,trails.object,motes.object,breath.object,mist.object,trackMist.object,flares.object,flashes.object);
+  const launchBurst=takeoffBurst(),smoke=valleySmoke(),torches=stadiumTorches(),fountains=sparklerFountains();
+  const all=[snow,powder,cloud,gusts,trails,motes,breath,mist,trackMist,flares,flashes,launchBurst,smoke,torches,fountains];
+  scene.add(...all.map(item=>item.object));
   return {dispose(){
-    for(const {object} of [snow,powder,cloud,gusts,trails,motes,breath,mist,trackMist,flares,flashes]){
+    for(const {object} of all){
       scene.remove(object);
       object.geometry.dispose();
       object.material.dispose();
     }
-  },setLamps:snow.setLamps,setFlares:flares.setFlares,setFlashes:flashes.setFlashes,update(view,actor,settings,time,ratio,darkness,contact,skiContacts,cheer=0) {
+  },setLamps:snow.setLamps,setFlares:flares.setFlares,setFlashes:flashes.setFlashes,setChimneys:smoke.setChimneys,setTorches:torches.setTorches,setFountains:fountains.setFountains,update(view,actor,settings,time,ratio,darkness,contact,skiContacts,cheer=0) {
     snow.update(view,actor,settings,time,ratio,darkness);
     powder.update(view,actor,settings,ratio,darkness,contact,skiContacts);
     cloud.update(view,actor,settings,ratio,darkness,contact);
@@ -1251,5 +1614,9 @@ export function makeParticles(scene,terrain,lamps) {
     trackMist.update(view,actor,settings,time,ratio,darkness);
     flares.update(view,actor,settings,time,ratio,darkness);
     flashes.update(view,settings,time,ratio,darkness,cheer);
+    launchBurst.update(view,actor,settings,ratio,darkness);
+    smoke.update(view,actor,settings,time,ratio,darkness);
+    torches.update(view,actor,settings,time,ratio,darkness);
+    fountains.update(view,actor,settings,time,ratio,darkness);
   }};
 }

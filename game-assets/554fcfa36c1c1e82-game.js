@@ -1451,6 +1451,7 @@ function simulate(stepSize) {
       if(!fall) s.runout=runoutPlan();
       s.outStart=s.tick;
       setPhase('outrun');
+      s.hsCelebration=!fall&&(s.crowdRecord||s.distance>=activeHill.hs);
       if(s.crowdRecord) {
         s.nightCelebration=conditions.day==='night';
         showRecordNotice(s);
@@ -5634,12 +5635,23 @@ for(const [x,z,ink] of [[208,-32,'#b13943'],[215,-34,'#426886'],[232,34,'#b13943
   box(x+.42,y+.88,frontSide>0?fz-.08:fz-.32,3.36,.10,.40,['#b98657','#8f633c','#6d492b'],mesh,finishes.oak);
   const aw0=fz+frontSide*.05,aw1=fz+frontSide*.92;
   face([[x+.30,y+2.20,aw0],[x+3.90,y+2.20,aw0],[x+3.90,y+1.84,aw1],[x+.30,y+1.84,aw1]],ink);
-  // Pyramid roof with light snow-capped ridge trim.
+  // Pyramid roof with light snow-capped ridge trim and chimney anchor.
   const roof=[[x-.25,y+2.3,z-.25],[x+4.45,y+2.3,z-.25],[x+4.45,y+2.3,z+4.45],[x-.25,y+2.3,z+4.45]];
-  for(let j=0;j<4;j++) face([roof[j],roof[(j+1)%4],[x+2.1,y+4.08,z+2.1]],ink);
+  for(let j=0;j<4;j++) {
+    face([roof[j],roof[(j+1)%4],[x+2.1,y+4.08,z+2.1]],ink);
+    if(j===0) mesh[mesh.length-1].chimney=true;
+  }
   const cap=[[x-.29,y+2.26,z-.29],[x+4.49,y+2.26,z-.29],[x+4.49,y+2.26,z+4.49],[x-.29,y+2.26,z+4.49]];
   box(cap[0][0],y+2.25,cap[0][2],4.78,.09,.12,['#eef5fa','#d1dfe9','#b7c8d6']);
   box(cap[0][0],y+2.25,cap[2][2]-.12,4.78,.09,.12,['#eef5fa','#d1dfe9','#b7c8d6']);
+}
+// Alpine torch braziers framing the spectator entrance and side walkways for dusk/night warmth.
+for(const [tx,tz] of [[233.6,-21.2],[233.6,-30.8],[196,-26.4],[216,-26.8],[242,-32.2],[196,26.4],[216,26.8],[242,32.2]]) {
+  const ty=snowfield(tx,tz);
+  box(tx-.12,ty-.10,tz-.12,.24,1.36,.24,graphite,mesh,finishes.coated);
+  box(tx-.28,ty+1.22,tz-.28,.56,.26,.56,brushed,mesh,finishes.coated);
+  face([[tx-.22,ty+1.49,tz-.22],[tx+.22,ty+1.49,tz-.22],[tx+.22,ty+1.49,tz+.22],[tx-.22,ty+1.49,tz+.22]],'#ff9436',mesh,4);
+  mesh[mesh.length-1].torch=true;
 }
 for(const side of [-1,1]) for(let x=180;x<275;x+=2) {
   const z=side*(26+10*smooth(222,263,x)),edge=z+side*3.1;
@@ -5816,12 +5828,12 @@ const recordFaces=[];
 let previousRecordLine=null;
 const leadFaces=[];
 let leadDistance=null,leadDash=null;
-function drawHillLine(x,color,into,dash=null) {
-  const w=landingWidth(x),a=Math.max(0,x-.23),b=x+.23;
-  const yA=terrain(a)+.091,yB=terrain(b)+.091;
+function drawHillLine(x,color,into,dash=null,material=0,halfWidth=.23,lift=.091) {
+  const w=landingWidth(x),a=Math.max(0,x-halfWidth),b=x+halfWidth;
+  const yA=terrain(a)+lift,yB=terrain(b)+lift;
   for(let i=dash??0;i<26;i+=dash===null?1:2) {
     const left=mix(-w,w,i/26),right=mix(-w,w,(i+1)/26);
-    face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into);
+    face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into,material);
   }
 }
 function drawLeadLine(actor,into,recordDistance=best) {
@@ -5833,9 +5845,36 @@ function drawLeadLine(actor,into,recordDistance=best) {
     leadDistance=distance;
     leadDash=dash;
     leadFaces.length=0;
-    drawHillLine(xAtDistance(distance),'#1184e9',leadFaces,dash);
+    const x=xAtDistance(distance),w=landingWidth(x),y=terrain(x);
+    drawHillLine(x,'#1184e9',leadFaces,dash,0,.23,.091);
+    drawHillLine(x,'#68dcff',leadFaces,dash,4,.075,.099);
+    for(const side of [-1,1]) {
+      const z=side*(w+.16);
+      face([[x-.09,y+.08,z],[x+.09,y+.08,z],[x+.06,y+.88,z],[x-.06,y+.88,z]],'#68dcff',leadFaces,4);
+    }
   }
   into.push(...leadFaces);
+}
+function drawLandingRing(actor,into) {
+  if(actor.outStart===undefined||actor.landing==='Upadek'||!Number.isFinite(actor.touchdownX)) return;
+  const age=actor.tick-actor.outStart;
+  if(age<0||age>.85) return;
+  const u=age/.85,ease=1-(1-u)*(1-u);
+  const rInner=.48+ease*3.85,thick=.24*(1-u*.88),rOuter=rInner+thick;
+  if(thick<.018) return;
+  const cx=actor.touchdownX,cz=actor.touchdownZ??0;
+  const color=(actor.crowdRecord||actor.hsCelebration)?'#ffd966':'#6ee3ff';
+  const segs=18;
+  for(let i=0;i<segs;i++) {
+    const a0=i/segs*Math.PI*2,a1=(i+1)/segs*Math.PI*2;
+    const c0=Math.cos(a0),s0=Math.sin(a0),c1=Math.cos(a1),s1=Math.sin(a1);
+    const x0=cx+c0*rInner,z0=cz+s0*rInner,x1=cx+c1*rInner,z1=cz+s1*rInner;
+    const x2=cx+c1*rOuter,z2=cz+s1*rOuter,x3=cx+c0*rOuter,z3=cz+s0*rOuter;
+    face([
+      [x0,terrain(x0)+.096,z0],[x1,terrain(x1)+.096,z1],
+      [x2,terrain(x2)+.096,z2],[x3,terrain(x3)+.096,z3]
+    ],color,into,4);
+  }
 }
 function updateRecordLine() {
   leadDistance=null;
@@ -9352,6 +9391,14 @@ function render(elapsed,blend=1,visualTime=0) {
   if(afterJump&&!openingFilm&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   const recordDistance=displayRecordDistance();
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces,recordDistance);
+  let landingRingFaces=emptyOverlay;
+  if(!ceremony&&actor.outStart!==undefined&&actor.landing!=='Upadek') {
+    const ringAge=actor.tick-actor.outStart;
+    if(ringAge>=0&&ringAge<=.85) {
+      landingRingFaces=[];
+      drawLandingRing(actor,landingRingFaces);
+    }
+  }
   const awardFlags=ceremony?{...resultsVenue(),time:ceremony.still?0:ceremony.time,
     codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
@@ -9364,7 +9411,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const showSeat=actor.state!=='inrun'||eye[0]>=benchX-.16;
   const startParts=startNearby?[startBench,startDeck,showBackdrop?startBackdrop:emptyOverlay,
     showSeat?startSeat:emptyOverlay]:[];
-  const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
+  const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,landingRingFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of [...overlays,...startParts]) model.push(...faces);
   const contact=skiContact(actor),shadow=jumperShadow(actor);

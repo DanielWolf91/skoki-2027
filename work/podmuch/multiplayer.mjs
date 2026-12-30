@@ -11,9 +11,11 @@ const profileColors=[['suit','Kombinezon'],['legs','Spodnie'],['helmet','Kask'],
 export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill,onJump,onReplay,onPodium,onLiveStart,onLiveFrames,onLiveFinish,onLiveEnd}) {
   const $=id=>document.getElementById(id);
   const isOpen=()=>panel.open&&panel.dataset.kind==='online';
+  const replayCache=new Map();
   let api='',room=null,jump=null,timer,clock,busy=false,reading=false,nextClaim=null,watching=false;
   let session=null,shownEvent=null,editingSettings=false;
   let liveView=null,liveTimer,liveSending=false,liveFrames=[],lastLiveTick=-1,lastLiveSend=0,lastLivePhase=null;
+  let pollAbort=null,liveAbort=null,pollFailures=0,liveFailures=0;
   try {session=JSON.parse(localStorage.getItem(savedSessionKey));} catch {}
   const invited=new URL(location.href).searchParams.get('pokoj')?.toUpperCase()??'';
   if(!roomCode.test(session?.code??'')||!/^[a-f0-9]{48}$/.test(session?.token??'')) session=null;
@@ -25,7 +27,28 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     ...Object.fromEntries(profileColors.map(([key])=>[key,/^#[0-9a-f]{6}$/i.test(savedProfile?.[key]??'')?savedProfile[key]:defaultProfile[key]]))
   };
 
+  function abortPoll() {
+    if(pollAbort) {pollAbort.abort();pollAbort=null;}
+  }
+  function abortLive() {
+    if(liveAbort) {liveAbort.abort();liveAbort=null;}
+  }
+  function stopClock() {
+    clearInterval(clock);
+    clock=null;
+  }
+  function startClock() {
+    stopClock();
+    if(!document.hidden&&isOpen()&&room) clock=setInterval(updateClock,1000);
+  }
+  function combinedSignal(controller,ms=8000) {
+    const timeout=AbortSignal.timeout(ms);
+    if(!controller) return timeout;
+    if(typeof AbortSignal.any==='function') return AbortSignal.any([controller.signal,timeout]);
+    return controller.signal;
+  }
   function storeSession(value) {
+    if(session?.code!==value?.code) replayCache.clear();
     session=value;
     try {
       if(value) localStorage.setItem(savedSessionKey,JSON.stringify(value));
@@ -45,11 +68,11 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       throw new Error('Pokoje online będą dostępne po uruchomieniu serwera gry.');
     }
   }
-  async function request(path='',key=session.token,data) {
+  async function request(path='',key=session.token,data,controller=null) {
     const response=await fetch(api+path,{
       ...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)}),
       headers:{'Authorization':`Bearer ${key}`,...(data===undefined?{}:{'Content-Type':'application/json'})},
-      signal:AbortSignal.timeout(8000)
+      signal:combinedSignal(controller,8000)
     });
     let payload;
     try {payload=await response.json();} catch {}
@@ -77,6 +100,9 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
   }
   function entryScreen(code='') {
     clearTimeout(timer);
+    abortPoll();
+    stopClock();
+    pollFailures=0;
     const venues=hills();
     showPanel('Multiplayer',`<fieldset class="online-profile"><legend>Skoczek multiplayer</legend>
       <label for="online-name">Nazwa skoczka</label>
@@ -122,6 +148,7 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
   function roomScreen() {
     shownEvent=null;
     editingSettings=false;
+    pollFailures=0;
     showPanel('Pokój online',`<div class="settings-row"><label for="online-link">Link do pokoju ${escape(room.code)}</label>
       <input id="online-link" readonly value="${escape(joinLink(room.code))}"><button type="button" id="online-copy">Kopiuj link</button></div>
       <p id="online-copy-message" class="setting-note" role="status"></p>
@@ -166,6 +193,7 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       if(button) void watchJump(Number(button.dataset.replayTurn));
     });
     paintRoom();
+    startClock();
     schedule();
   }
   function bindLobbySettings() {
@@ -206,9 +234,11 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     });
   }
   function updateClock() {
-    if(!isOpen()||!room||!$('online-turn-time')) return;
+    const node=$('online-turn-time');
+    if(!isOpen()||!room||!node) return;
     const remaining=room.deadline?Math.max(0,Math.ceil((room.deadline-Date.now())/1000)):0;
-    $('online-turn-time').textContent=room.deadline?`Czas na skok · ${remaining} s`:'';
+    const next=room.deadline?`Czas na skok · ${remaining} s`:'';
+    if(node.textContent!==next) node.textContent=next;
   }
   const canJump=()=>room?.current===room?.you&&Boolean(room?.current)&&
     (!room.claimed||nextClaim?.turn===room.turn);
@@ -223,8 +253,9 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       const current=room.players.find(row=>row.id===room.current)?.profile.name;
       if(current) message=`Skacze teraz: ${current}`;
     }
-    if(status.textContent!==message) status.textContent=message;
-    $('online-replay-jump').hidden=!available;
+    if(status&&status.textContent!==message) status.textContent=message;
+    const jumpButton=$('online-replay-jump');
+    if(jumpButton) jumpButton.hidden=!available;
   }
 
   function takeTurn() {
@@ -237,11 +268,17 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     const result=room.results.find(row=>row.turn===turn&&row.hasReplay);
     const profile=room.players.find(player=>player.id===result?.player)?.profile;
     if(!profile) return;
+    const cacheKey=`${session.code}:${turn}`;
     busy=true;
-    showMessage('Pobieranie powtórki…');
+    if(!replayCache.has(cacheKey)) showMessage('Pobieranie powtórki…');
     try {
-      const clip=unpackReplay(await request(`/${session.code}/replay?turn=${turn}`));
-      if(!clip) throw new Error('Zapis powtórki jest nieczytelny.');
+      let clip=replayCache.get(cacheKey);
+      if(!clip) {
+        clip=unpackReplay(await request(`/${session.code}/replay?turn=${turn}`));
+        if(!clip) throw new Error('Zapis powtórki jest nieczytelny.');
+        if(replayCache.size>=24) replayCache.delete(replayCache.keys().next().value);
+        replayCache.set(cacheKey,clip);
+      }
       if(!isOpen()||!$('online-standings')) return;
       watching=true;
       panel.close();
@@ -263,11 +300,15 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     const sameHill=liveView.hill===room.hill.id;
     liveView.turn=room.turn;
     liveView.hill=room.hill.id;
+    liveView.lastTick=-1;
+    liveFailures=0;
     onLiveStart(room,profile,sameHill);
     void refreshLive(liveView);
   }
   function startLiveView() {
     if(busy||liveView||!watchable()) return;
+    clearTimeout(timer);
+    abortPoll();
     liveView={};
     panel.close();
     followLive();
@@ -276,18 +317,35 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     if(!liveView) return;
     liveView=null;
     clearTimeout(liveTimer);
+    abortLive();
     onLiveEnd();
     roomScreen();
   }
   async function refreshLive(view) {
+    if(liveView!==view) return;
+    clearTimeout(liveTimer);
+    if(document.hidden) {
+      liveTimer=setTimeout(()=>void refreshLive(view),1200);
+      return;
+    }
     const started=performance.now();
+    abortLive();
+    const controller=new AbortController();
+    liveAbort=controller;
     try {
-      const current=await request(`/${session.code}/live?turn=${view.turn}`);
+      const current=await request(`/${session.code}/live?turn=${view.turn}`,session.token,undefined,controller);
       if(liveView!==view) return;
+      liveFailures=0;
       if(current.turn===view.turn) {
-        if(current.frames.length) onLiveFrames(unpackLiveFrames(current.frames));
+        if(current.frames.length) {
+          const fresh=view.lastTick>=0?current.frames.filter(row=>row[1]>view.lastTick):current.frames;
+          if(fresh.length) {
+            view.lastTick=fresh.at(-1)[1];
+            onLiveFrames(unpackLiveFrames(fresh));
+          }
+        }
       } else {
-        const [updated]=await Promise.all([request(`/${session.code}`),onLiveFinish()]);
+        const [updated]=await Promise.all([request(`/${session.code}`,session.token,undefined,controller),onLiveFinish()]);
         if(liveView!==view) return;
         room=updated;
         if(!watchable()) {stopLiveView();return;}
@@ -295,15 +353,19 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
         return;
       }
     } catch(error) {
-      if(liveView!==view) return;
+      if(liveView!==view||error.name==='AbortError') return;
       if([401,404,405].includes(error.status)) {stopLiveView();showMessage(error.message);return;}
+      liveFailures=Math.min(4,liveFailures+1);
+    } finally {
+      if(liveAbort===controller) liveAbort=null;
     }
-    if(liveView===view) liveTimer=setTimeout(()=>void refreshLive(view),Math.max(120,390-(performance.now()-started)));
+    const target=liveFailures?Math.min(2400,320*(1<<liveFailures)):240;
+    if(liveView===view) liveTimer=setTimeout(()=>void refreshLive(view),Math.max(100,target-(performance.now()-started)));
   }
   function sendLive(actor,time) {
     if(!jump||!room?.live) return;
     const phaseChanged=actor.state!==lastLivePhase;
-    if(phaseChanged||actor.tick-lastLiveTick>=.059) {
+    if((phaseChanged||actor.tick-lastLiveTick>=.059)&&actor.tick>lastLiveTick) {
       const frame=packLiveFrame(actor);
       if(!frame) return;
       lastLiveTick=actor.tick;
@@ -311,12 +373,14 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       liveFrames.push(frame);
       if(liveFrames.length>12) liveFrames.shift();
     }
-    if(liveSending||time-lastLiveSend<380||!liveFrames.length) return;
+    const minInterval=phaseChanged?100:220;
+    if(liveSending||time-lastLiveSend<minInterval||!liveFrames.length) return;
     const frames=liveFrames.slice(),sentJump=jump;
+    const sentTick=frames.at(-1)[1];
     lastLiveSend=time;
     liveSending=true;
     void request(`/${session.code}/live`,session.token,{...jump,frames}).then(()=>{
-      if(jump===sentJump) liveFrames=liveFrames.filter(frame=>frame[1]>frames.at(-1)[1]);
+      if(jump===sentJump) liveFrames=liveFrames.filter(frame=>frame[1]>sentTick);
     }).catch(()=>{}).finally(()=>{liveSending=false;});
   }
   function paintRoom() {
@@ -353,8 +417,15 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     }
     const showCup=cup&&!lobby&&(room.event>0||eventComplete(room,0));
     $('online-cup').hidden=!showCup;
-    if(showCup) $('online-cup-rows').innerHTML=cupStandings(room).map(row=>
-      `<tr${row.id===room.you?' class="player"':''}><td>${row.place?`${row.place}. `:''}${escape(row.profile.name)}</td><td>${row.points}</td></tr>`).join('');
+    if(showCup) {
+      const cupTable=cupStandings(room).map(row=>
+        `<tr${row.id===room.you?' class="player"':''}><td>${row.place?`${row.place}. `:''}${escape(row.profile.name)}</td><td>${row.points}</td></tr>`).join('');
+      const cupNode=$('online-cup-rows');
+      if(cupTable!==cupNode.dataset.rows) {
+        cupNode.dataset.rows=cupTable;
+        cupNode.innerHTML=cupTable;
+      }
+    }
     const start=$('online-start'),button=$('online-jump'),save=$('online-save-settings');
     start.hidden=!lobby||room.host!==room.you;
     start.disabled=room.players.length<2||editingSettings;
@@ -377,9 +448,10 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
     busy=true;
     const button=$(({settings:'online-save-settings',start:'online-start',next:'online-next',skip:'online-skip'})[action]
       ??(watching?'online-replay-jump':'online-jump'));
-    button.disabled=true;
+    if(button) button.disabled=true;
     try {
       room=await request(`/${session.code}/${action}`,session.token,data);
+      pollFailures=0;
       if(action==='claim') {
         jump=data;
         liveFrames=[];
@@ -389,7 +461,8 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
         nextClaim=null;
         watching=false;
         clearTimeout(timer);
-        clearInterval(clock);
+        abortPoll();
+        stopClock();
         if(panel.open) panel.close();
         const profile=room.players.find(row=>row.id===room.you).profile;
         onJump(room,profile);
@@ -400,38 +473,53 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       }
     } catch(error) {
       if(error.status===409) nextClaim=null;
-      if(watching) $('online-replay-turn').textContent=error.message;
+      const replayStatus=$('online-replay-turn');
+      if(watching&&replayStatus) replayStatus.textContent=error.message;
       else showMessage(error.message);
     } finally {
       busy=false;
-      button.disabled=false;
+      if(button) button.disabled=false;
       paintRoom();
     }
   }
   const readingRoom=()=>watching||(isOpen()&&Boolean($('online-standings')));
   function schedule() {
     clearTimeout(timer);
-    if(readingRoom()&&room?.status!=='finished') timer=setTimeout(refresh,3000);
+    if(document.hidden||!readingRoom()||room?.status==='finished') return;
+    const delay=3000*Math.min(4,1<<pollFailures);
+    timer=setTimeout(refresh,delay);
   }
   async function refresh() {
-    if(!readingRoom()) return;
+    if(document.hidden||!readingRoom()) return;
     if(busy||reading) {schedule();return;}
     reading=true;
     const current=room,member=session;
+    abortPoll();
+    const controller=new AbortController();
+    pollAbort=controller;
     try {
       if(member.pending) await flush();
       else {
-        const updated=await request(`/${member.code}`,member.token);
+        const updated=await request(`/${member.code}`,member.token,undefined,controller);
         if(session===member&&room===current&&!busy) {
           if(room.event!==updated.event) shownEvent=null;
           room=updated;
         }
       }
+      pollFailures=0;
       paintRoom();
       paintReplayTurn();
       if(!session.pending) showMessage('');
-    } catch(error) {showMessage(error.message);}
-    finally {reading=false;schedule();}
+    } catch(error) {
+      if(error.name!=='AbortError') {
+        pollFailures=Math.min(2,pollFailures+1);
+        showMessage(error.message);
+      }
+    } finally {
+      if(pollAbort===controller) pollAbort=null;
+      reading=false;
+      schedule();
+    }
   }
   let sending=null;
   function flush() {
@@ -461,14 +549,27 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
       finally {busy=false;}
     } else entryScreen(preferred);
   }
-  panel.addEventListener('close',()=>{if(!watching){clearTimeout(timer);clearInterval(clock);}});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) {
+      clearTimeout(timer);
+      stopClock();
+    } else {
+      pollFailures=0;
+      if(isOpen()&&room) {updateClock();startClock();}
+      if(readingRoom()) void refresh();
+      if(liveView) {liveFailures=0;void refreshLive(liveView);}
+    }
+  });
+  panel.addEventListener('close',()=>{
+    if(!watching) {
+      clearTimeout(timer);
+      abortPoll();
+      stopClock();
+    }
+  });
   $('online-replay-jump').addEventListener('click',takeTurn);
-  const updateTimer=()=>{
-    clearInterval(clock);
-    clock=setInterval(updateClock,1000);
-  };
-  document.getElementById('menu-online').addEventListener('click',()=>{void open();updateTimer();});
-  if(roomCode.test(invited)) {void open(invited);updateTimer();}
+  document.getElementById('menu-online').addEventListener('click',()=>{void open();});
+  if(roomCode.test(invited)) void open(invited);
   return {
     sendLive,stopLiveView,
     finish(result,summary,frames,onStandings) {
@@ -498,6 +599,6 @@ export function setup({showPanel,panel,defaultProfile,countries,hills,activeHill
         if(state&&round>0&&onStandings) standings(state);
       }).catch(()=>{});
     },
-    openRoom() {watching=false;void open();updateTimer();}
+    openRoom() {watching=false;void open();}
   };
 }

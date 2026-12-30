@@ -1282,6 +1282,26 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const fStep=Math.max(1,Math.floor(allStands.length/48));
     for(let i=0;i<allStands.length&&flashPoints.length<48;i+=fStep) flashPoints.push(allStands[i]);
     particles.setFlashes?.(flashPoints);
+    const chimneyPoints=[],torchPoints=[];
+    for(const f of nextFaces) {
+      if(f.chimney&&f.list?.[2]) chimneyPoints.push(f.list[2]);
+      else if(f.torch&&f.list?.length) {
+        let sx=0,sy=0,sz=0;
+        for(const p of f.list){sx+=p[0];sy+=p[1];sz+=p[2];}
+        torchPoints.push([sx/f.list.length,sy/f.list.length+.18,sz/f.list.length]);
+      }
+    }
+    particles.setChimneys?.(chimneyPoints);
+    particles.setTorches?.(torchPoints);
+    const fountainPoints=[];
+    for(const side of [leftC,rightC]) {
+      if(!side.length)continue;
+      for(const frac of [.68,.84,.96]) {
+        const pick=side[Math.min(side.length-1,Math.floor(side.length*frac))];
+        if(pick) fountainPoints.push([pick[0],terrain(pick[0])+.22,pick[2]*.68]);
+      }
+    }
+    particles.setFountains?.(fountainPoints);
   }
   function setWorld(nextFaces,nextLamps) {for(const _ of worldSteps(nextFaces,nextLamps));}
   // Rebuilds the venue in slices (~budget ms each) so the page stays responsive; stops if superseded.
@@ -1608,7 +1628,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
         postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,{
-          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather,sun:skyConditions.sun
+          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather,sun:skyConditions.sun,time
         });
         return;
       } catch(error) {

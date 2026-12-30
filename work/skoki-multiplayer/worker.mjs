@@ -290,7 +290,10 @@ export function githubRooms({GITHUB_REPOSITORY:repository,GITHUB_TOKEN:token},fe
       return {room:JSON.parse(new TextDecoder().decode(bytes)),version:sha};
     },
     async write(room,version) {
-      const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(room))));
+      const bytes=new TextEncoder().encode(JSON.stringify(room));
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      const encoded=btoa(binary);
       const response=await fetcher(endpoint(room.code),{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
         body:JSON.stringify({message:`Aktualizacja pokoju ${room.code}`,content:encoded,...(version?{sha:version}:{})})});
       if(response.status===409||response.status===422) return false;
