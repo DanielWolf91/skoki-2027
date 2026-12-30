@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.7.14'.startsWith('__')?'1.7.14':'1.7.14';
+const gameVersion='1.7.15'.startsWith('__')?'1.7.15':'1.7.15';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -7490,20 +7490,30 @@ function buildHillGeometry(hill,staged) {
   const fallLineDist=Math.min(distanceAt.at(-1)-8,hill.hs+14);
   if(fallLineDist>hill.hs+4) snowCrossLine(fallLineDist,.16,'#2b74c7');
 
-  // Full rows of upright 3D spruce sprigs every 5 m across the landing slope.
+  // Lighter FIS spruce-twig layout: full rows at K/HS and 10 m marks, short edge markers at odd 5 m marks.
   const step5=5,firstMark=Math.ceil(hill.k*.52/step5)*step5,lastMark=Math.min(distanceAt.at(-1)-4,hill.hs+15);
   const marks=new Set([hill.k,hill.hs]);
   for(let d=firstMark;d<=lastMark;d+=step5) {
     if(Math.abs(d-hill.k)>1&&Math.abs(d-hill.hs)>1) marks.add(d);
   }
   for(const d of marks) {
-    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs;
-    const spacing=major?1.25:1.78;
-    const span=w-.88*hillWidth;
-    const count=Math.max(4,Math.round(span*2/spacing));
-    for(let i=0;i<=count;i++) {
-      const z=mix(-span,span,i/count);
-      twig(x,z,major?.36:.30,major?.18:.15,i+Math.round(d)*3);
+    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs,ten=d%10===0;
+    const span=w-.95*hillWidth;
+    if(major||ten) {
+      const spacing=major?1.55:2.55;
+      const count=Math.max(4,Math.round(span*2/spacing));
+      for(let i=0;i<=count;i++) {
+        const z=mix(-span,span,i/count);
+        twig(x,z,major?.34:.26,major?.17:.13,i+Math.round(d)*3);
+      }
+    } else {
+      const inner=w*.70;
+      for(const sign of [-1,1]) {
+        const count=Math.max(1,Math.round((span-inner)/1.45));
+        for(let i=0;i<=count;i++) {
+          twig(x,sign*mix(inner,span,i/count),.26,.13,i+Math.round(d)*3+sign);
+        }
+      }
     }
   }
 
