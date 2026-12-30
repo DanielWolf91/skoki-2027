@@ -2042,7 +2042,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.13':'__GAME_VERSION__';
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.14':'__GAME_VERSION__';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -6546,50 +6546,7 @@ function paddedBoard(start,end,at,index,reverse,height) {
   face([left[7],right[7],p,l],'#d6e5f1',mesh,1);
   face([left[4],right[4],q,r],'#d6e5f1',mesh,1);
 }
-function woodenLandingBoard(a,b,side) {
-  const at=(x,depth,h)=>[x,terrain(x)+h,side*(landingWidth(x)+depth)];
-  const planks=5,bottom=-.06,top=1.24,plankH=(top-bottom)/planks;
-  const tones=['#352d28','#2d2621','#3b322c','#29231e','#372f29'];
-  // 5 stacked weathered dark horizontal wooden planks with dark horizontal seam grooves.
-  for(let p=0;p<planks;p++) {
-    const h0=bottom+p*plankH+.007,h1=bottom+(p+1)*plankH-.007;
-    const col=tones[(p+Math.abs(Math.round(a/2)))%tones.length];
-    const outerCol=tones[(p+2)%tones.length];
-    // Inner face (facing the landing slope)
-    face([at(a,-.085,h0),at(b,-.085,h0),at(b,-.085,h1),at(a,-.085,h1)],col,mesh,0,null,finishes.oak);
-    // Outer face
-    face([at(a,.095,h0),at(a,.095,h1),at(b,.095,h1),at(b,.095,h0)],outerCol,mesh,0,null,finishes.oak);
-    // Dark seam groove between planks
-    if(p>0) {
-      face([at(a,-.082,h0-.014),at(b,-.082,h0-.014),at(b,-.082,h0),at(a,-.082,h0)],'#161210',mesh,0,null,finishes.oak);
-    }
-  }
-  // Weathered timber top cap rail + natural snow blanket resting on top.
-  const cap0=top,cap1=top+.085;
-  face([at(a,-.105,cap0),at(b,-.105,cap0),at(b,-.105,cap1),at(a,-.105,cap1)],'#4f4740',mesh,0,null,finishes.oak);
-  face([at(a,.115,cap0),at(a,.115,cap1),at(b,.115,cap1),at(b,.115,cap0)],'#463f39',mesh,0,null,finishes.oak);
-  face([at(a,-.105,cap1),at(b,-.105,cap1),at(b,.115,cap1),at(a,.115,cap1)],'#635a52',mesh,0,null,finishes.oak);
-  const snowY=(u,s)=>cap1+.028+.016*Math.sin(u*4.1+s)+.008*Math.cos(u*7.3);
-  const sl=at(a,-.088,snowY(a,-1)),sr=at(a,.096,snowY(a,1));
-  const el=at(b,-.088,snowY(b,-1)),er=at(b,.096,snowY(b,1));
-  face([sl,el,er,sr],'#ebf2f8',mesh,1);
-  face([at(a,-.105,cap1),at(b,-.105,cap1),el,sl],'#d4e1ec',mesh,1);
-  // Galvanized steel safety railing above the wooden board (posts every 4m + two horizontal rails).
-  beam(at(a,.06,cap1+.44),at(b,.06,cap1+.44),.024,brushed,mesh,finishes.coated);
-  beam(at(a,.06,cap1+.86),at(b,.06,cap1+.86),.028,brushed,mesh,finishes.coated);
-  if(Math.round(a)%4===0) {
-    const [px,py,pz]=at(a,.06,cap1-.04);
-    box(px-.026,py,pz-.026,.052,.92,.052,brushed,mesh,finishes.coated);
-    // Vertical backing timber post behind the wooden wall
-    const [bx,by,bz]=at(a,.14,0);
-    box(bx-.055,by-.14,bz-.055,.11,1.38,.11,['#3a322b','#2e2722','#241e1a'],mesh,finishes.oak);
-  }
-}
 function landingBoard(a,b,side) {
-  if(b<=162) {
-    woodenLandingBoard(a,b,side);
-    return;
-  }
   const at=(x,depth,h)=>[x,terrain(x)+h,side*(landingWidth(x)+depth)];
   paddedBoard(a,b,at,Math.round(a/2),side>0,.64);
   // Rubber spline closes the vertical joint. Steel uprights sit outside the skier's path.
@@ -8058,16 +8015,18 @@ function compactLabel(label,x,y,z,axis,width,size,color,into=worldFaces) {
   letters(text,[x,y,z],axis,Math.min(size,width/Math.max(1,text.length*6)),color,into);
 }
 const timberStartHills=new Set(['innsbruck','bischofshofen']);
-const gateWarmups=['watch','squat','goggles','stretch','squat'];
+const gateWarmups=['watch','goggles','watch','watch','goggles'];
 const trainingQueue=[
-  {country:'AUT',suit:'#dd5142',legs:'#2e405b',helmet:'#f5e8df',skis:'#e93449',faceId:9},
-  {country:'NOR',suit:'#2c68b4',legs:'#1b3555',helmet:'#f4f3f0',skis:'#e7ba32',faceId:3},
-  {country:'SLO',suit:'#2b8a73',legs:'#244359',helmet:'#26394c',skis:'#98dc56',faceId:6}
+  {country:'AUT',suit:'#c92c34',legs:'#b02229',helmet:'#f4f2ee',skis:'#e9d236',faceId:9},
+  {country:'SLO',suit:'#346a47',legs:'#2a573a',helmet:'#d94a38',skis:'#e9d236',faceId:6},
+  {country:'NOR',suit:'#1f324d',legs:'#18273d',helmet:'#233042',skis:'#8bd450',faceId:3},
+  {country:'GER',suit:'#233d63',legs:'#1b3152',helmet:'#f0f3f7',skis:'#e9d236',faceId:1},
+  {country:'POL',suit:'#e6c636',legs:'#d4b228',helmet:'#222a36',skis:'#2c68b4',faceId:5}
 ].map(profile=>({...defaultAthlete,...profile}));
 let startBackdrop=[],startBench=[],startSeat=[],startDeck=[],startDecals=[],startTitle=[],startBenchHill=null,startBenchGate=null;
 let podiumStageStart=0,podiumStageEnd=0;
 function startDeckHeight(x) {
-  return ramp(x-2.5)+.19;
+  return ramp(x)+.12;
 }
 function buildStartBench(gate) {
   if(startBenchHill===activeHill&&startBenchGate===gate) return;
@@ -8079,80 +8038,123 @@ function buildStartBench(gate) {
   startDeck=[];
   startDecals=[];
   startTitle=[];
-  const x=startGateX(gate),backAxis=[0,-1],lx=x-1.55,ly=ramp(lx)+.99;
-  const venueName=activeHill.id==='zakopane'?'ZAKOPANE':activeHill.name;
-  const gateX=x-.26,y=ramp(gateX);
-  const wood=timberStartHills.has(activeHill.id);
-  const oak=['#cba77c','#ad8458','#83613e'];
-  for(const side of [-1,1]) {
-    const z=side*1.25;
-    box(gateX-.20,y,z-.12,.36,.065,.24,graphite,startBench,finishes.coated);
-    box(gateX-.13,y+.065,z-.075,.17,.56,.15,brushed,startBench,finishes.coated);
-    box(gateX-.24,y+.57,z-.12,.39,.09,.24,red,startBench,finishes.coated);
-    box(gateX+.067,y+.23,z-.101,.032,.285,.202,graphite,startBench,finishes.coated);
-    for(const h of [.28,.48]) {
-      box(gateX+.095,y+h,z-.030,.026,.057,.06,brushed,startBench,finishes.coated);
-    }
-  }
-  box(gateX-.17,y+.53,-1.34,.26,.105,2.68,wood?oak:brushed,startSeat,wood?finishes.oak:finishes.coated);
-  box(gateX-.135,y+.633,-1.14,.20,.013,2.28,graphite,startSeat,finishes.rubber);
-  const panelZ=-2.62,panelX=gateX+.43;
-  box(panelX-.23,y+.61,panelZ-.145,.225,.69,.29,graphite,startBench,finishes.coated);
-  box(panelX-.017,y+.724,panelZ-.122,.015,.25,.244,['#132638','#132638','#132638'],startBench,finishes.rubber);
-  compactLabel(String(gate),panelX+.007,y+.905,panelZ,backAxis,.225,.033,'#f3f8fa',startDecals);
-  const lamp=[panelX+.01,y+1.15,panelZ],ring=[];
-  for(let i=0;i<16;i++){
-    const angle=i*Math.PI/8;
-    ring.push([lamp[0],lamp[1]+.077*Math.cos(angle),lamp[2]+.077*Math.sin(angle)]);
-  }
-  face(ring,'#1c3037',startBench,0,null,finishes.rubber);
-  face(ring.map(([px,py,pz])=>[px+.007,mix(lamp[1],py,.74),mix(lamp[2],pz,.74)]),'#45ed93',startDecals,4);
+  const x=startGateX(gate),backAxis=[0,-1],lx=x-1.46,ly=ramp(lx)+1.18;
+  const gateX=x-.22,y=ramp(gateX);
+  const galv=['#9daab4','#83919c','#667480'];
+  const darkMetal=['#3a4652','#2c3640','#1f2830'];
 
-  const frame=wood?oak:graphite;
-  box(lx-.12,ly-.74,-1.38,.14,1.56,2.76,frame,startBackdrop,wood?finishes.oak:finishes.coated);
-  box(lx+.018,ly-.761,-1.335,.066,1.56,2.67,[bandInk,bandInk,bandInk],startBackdrop,finishes.cover);
-  for(const z of [-1.23,1.23]){
-    box(lx-.17,ly-1.06,z-.055,.11,1.61,.11,graphite,startBackdrop,finishes.coated);
-    box(lx-.26,ly-.95,z-.11,.28,.085,.22,graphite,startBackdrop,finishes.coated);
+  // 1) Clean white cylindrical FIS starting bar + galvanized steel side brackets.
+  const barY=y+.58,barX=gateX-.06,barR=.066,barHalf=1.60;
+  for(let i=0;i<8;i++) {
+    const a0=i*Math.PI/4,a1=(i+1)*Math.PI/4;
+    const x0=barX+barR*Math.cos(a0),y0=barY+barR*Math.sin(a0);
+    const x1=barX+barR*Math.cos(a1),y1=barY+barR*Math.sin(a1);
+    const shade=i<2||i>=6?'#eef3f7':i<4?'#dbe3ea':'#bfc9d2';
+    face([[x0,y0,-barHalf],[x0,y0,barHalf],[x1,y1,barHalf],[x1,y1,-barHalf]],shade,startSeat,0,null,finishes.coated);
   }
-  for(const z of [-1.26,1.26]) {
-    box(lx+.072,ly+.55,z-.085,.022,.192,.17,red,startBackdrop,finishes.cover);
+  for(const side of [-1,1]) {
+    const z=side*1.58;
+    box(barX-.18,barY-.12,z-.06,.34,.22,.12,galv,startBench,finishes.coated);
+    box(barX-.12,y-.04,z-.08,.22,.56,.16,galv,startBench,finishes.coated);
+    // Horizontal mounting rail extending toward the stepped stairs
+    box(barX-.16,barY-.06,side*1.64-(side<0?.58:0),.12,.11,.58,galv,startBench,finishes.coated);
   }
-  compactLabel(venueName,lx+.099,ly+.716,0,backAxis,2.13,.039,'#edf6ff',startTitle);
-  for(let row=0;row<3;row++) for(let col=0;col<3;col++) {
-    const z=.811-.811*col,top=ly+.405-row*.346;
-    const [color,finish]=boardCovers[(row+col)%3];
-    const px=lx+.096,w=.397,h=.336;
-    face([[px,top,z+w],[px,top,z-w],[px,top-h,z-w],[px,top-h,z+w]],color,startBackdrop,
-      0,null,finish,[[0,0],[1,0],[1,1],[0,1]]);
-  }
-  const deckY=startDeckHeight(x),rear=x-5.8,front=x+.72,near=2.76,far=5.01;
-  const deckBox=(u,y,z,w,h,d,palette,finish)=>
-    box(u,y,-z-d,w,h,d,palette,startDeck,finish);
-  deckBox(rear,deckY-.21,near,front-rear,.19,far-near,frame,wood?finishes.oak:finishes.coated);
-  deckBox(rear+.018,deckY-.02,near+.025,front-rear-.036,.02,far-near-.05,graphite,finishes.rubber);
-  for(const station of [rear,front-.11]) {
-    for(const z of [near+.055,far-.13]){
-      const foot=Math.min(deckY-.25,snowfield(station,-z-.06));
-      deckBox(station,foot,z,.12,deckY-foot,.12,steel,finishes.coated);
+
+  // 2) Numbered gate step plaques (1..10) along BOTH edges of the inrun stairs.
+  for(const g of gateNumbers) {
+    const gx=startGateX(g),gy=ramp(gx);
+    for(const side of [-1,1]) {
+      const pz=side*1.54;
+      box(gx-.14,gy+.02,pz-.13,.24,.28,.26,galv,startBench,finishes.coated);
+      face([[gx+.105,gy+.05,pz-.10],[gx+.105,gy+.05,pz+.10],[gx+.105,gy+.26,pz+.10],[gx+.105,gy+.26,pz-.10]],
+        g===gate?'#e8f7f0':'#e2e8ee',startBench,0,null,finishes.coated);
+      compactLabel(String(g),gx+.116,gy+.225,pz,backAxis,.18,.026,g===gate?'#0b4c54':'#1c242e',startDecals);
     }
   }
-  for(const station of [rear+.04,rear+2.10,rear+4.26,front-.10]){
-    deckBox(station,deckY,far-.108,.073,.96,.073,brushed,finishes.coated);
-    deckBox(station-.023,deckY,far-.134,.121,.043,.125,graphite,finishes.coated);
+
+  // 3) Wide white FIS World Cup sponsor wall with deep navy-blue header ("FIS SKI JUMPING").
+  const wallHalf=1.68,wallBot=ly-.82,wallTop=ly+1.06,headerBot=wallTop-.36;
+  box(lx-.09,wallBot,-wallHalf-.04,.11,wallTop-wallBot,wallHalf*2+.08,galv,startBackdrop,finishes.coated);
+  // Crisp white sponsor board face
+  face([[lx+.026,wallBot,-wallHalf],[lx+.026,wallBot,wallHalf],[lx+.026,headerBot,wallHalf],[lx+.026,headerBot,-wallHalf]],
+    '#f2f5f8',startBackdrop,0,null,finishes.cover);
+  // Deep navy-blue FIS header band
+  face([[lx+.028,headerBot,-wallHalf],[lx+.028,headerBot,wallHalf],[lx+.028,wallTop,wallHalf],[lx+.028,wallTop,-wallHalf]],
+    '#153e6f',startBackdrop,0,null,finishes.cover);
+  // Corner FIS white badges on the navy header
+  for(const z of [-1.42,1.42]) {
+    face([[lx+.034,headerBot+.055,z-.18],[lx+.034,headerBot+.055,z+.18],[lx+.034,wallTop-.055,z+.18],[lx+.034,wallTop-.055,z-.18]],
+      '#eef4fa',startBackdrop,0,null,finishes.cover);
+    compactLabel('FIS',lx+.041,wallTop-.11,z,backAxis,.30,.026,'#153e6f',startTitle);
   }
-  for(const h of [.45,.91]) {
-    deckBox(rear+.028,deckY+h,far-.115,front-rear-.056,.055,.086,brushed,finishes.coated);
-    for(const station of [rear+.045,front-.092]){
-      deckBox(station,deckY+h,near+.048,.052,.055,far-near-.14,brushed,finishes.coated);
+  compactLabel('FIS SKI JUMPING',lx+.038,wallTop-.115,0,backAxis,2.15,.034,'#f4f8fc',startTitle);
+  // 4x5 checkerboard of clean sponsor tiles on the white backdrop
+  const tilePalette=['#c42828','#1e4e8c','#5f4b8b','#27323f'];
+  for(let row=0;row<4;row++) for(let col=0;col<5;col++) {
+    const cz=mix(1.32,-1.32,col/4),cy=mix(headerBot-.20,wallBot+.18,row/3);
+    const tileCol=tilePalette[(row*2+col)%tilePalette.length];
+    const hw=.22,hh=.095,px=lx+.033;
+    face([[px,cy-hh,cz+hw],[px,cy-hh,cz-hw],[px,cy+hh,cz-hw],[px,cy+hh,cz+hw]],tileCol,startBackdrop,0,null,finishes.cover);
+    // Thin white inner accent stripe for logo-like detail
+    face([[px+.004,cy-.025,cz+hw*.72],[px+.004,cy-.025,cz-hw*.72],[px+.004,cy+.025,cz-hw*.72],[px+.004,cy+.025,cz+hw*.72]],
+      '#f4f7fa',startBackdrop,0,null,finishes.cover);
+  }
+  for(const z of [-1.45,1.45]) {
+    box(lx-.15,wallBot-.42,z-.05,.10,wallTop-wallBot+.42,.10,galv,startBackdrop,finishes.coated);
+  }
+
+  // 4) Authentic 3-lamp FIS start traffic light (Red / Amber / Glowing Green) on a steel pole.
+  const poleX=gateX+.44,poleZ=-2.02,poleBaseY=ramp(poleX)-.08;
+  box(poleX-.035,poleBaseY,poleZ-.035,.07,1.98,.07,galv,startBench,finishes.coated);
+  box(poleX-.11,poleBaseY+1.34,poleZ-.125,.22,.64,.25,darkMetal,startBench,finishes.coated);
+  const drawLens=(lyPos,rimCol,glowCol,mat)=>{
+    const ring=[];
+    for(let i=0;i<14;i++) {
+      const a=i*Math.PI*2/14;
+      ring.push([poleX+.116,lyPos+.068*Math.cos(a),poleZ+.068*Math.sin(a)]);
+    }
+    face(ring,rimCol,startBench,0,null,finishes.rubber);
+    face(ring.map(([px,py,pz])=>[px+.006,mix(lyPos,py,.72),mix(poleZ,pz,.72)]),glowCol,startDecals,mat);
+  };
+  drawLens(poleBaseY+1.84,'#1a1e24','#7a2424',0);
+  drawLens(poleBaseY+1.66,'#1a1e24','#8c6e1f',0);
+  drawLens(poleBaseY+1.48,'#1a1e24','#39f28d',4);
+  // Timing junction box mounted below the traffic light
+  box(poleX-.09,poleBaseY+.42,poleZ-.16,.18,.34,.22,['#cfd6dc','#b8c2ca','#9aa6b0'],startBench,finishes.coated);
+
+  // 5) Stepped galvanized steel grating waiting terraces + railings + wooden bench (like the photo).
+  const stepCount=5;
+  for(let sIdx=0;sIdx<stepCount;sIdx++) {
+    const sx0=gateX-.35+sIdx*.96,sx1=sx0+1.04;
+    const sy=ramp(sx0)+.10;
+    const zNear=1.96+sIdx*.32,zFar=zNear+2.55;
+    // Galvanized grating tread + riser frame
+    box(sx0,sy-.12,-zFar,sx1-sx0,.12,zFar-zNear,galv,startDeck,finishes.coated);
+    box(sx0+.03,sy-.015,-zFar+.04,sx1-sx0-.06,.02,zFar-zNear-.08,['#6d7a84','#5b6770','#4b565e'],startDeck,finishes.coated);
+    // Support legs down to snow
+    for(const zLeg of [zNear+.12,zFar-.12]) {
+      const foot=Math.min(sy-.25,snowfield(sx0,-zLeg));
+      box(sx0+.04,foot,-zLeg-.045,.09,sy-foot,.09,galv,startDeck,finishes.coated);
+    }
+    // Outer & front galvanized steel safety railings with posts
+    box(sx0+.06,sy,-zFar+.06,.055,.94,.055,galv,startDeck,finishes.coated);
+    for(const rh of [.46,.90]) {
+      box(sx0+.04,sy+rh,-zFar+.055,sx1-sx0+.06,.042,.042,galv,startDeck,finishes.coated);
+    }
+    if(sIdx===stepCount-1) {
+      for(let rz=zNear+.08;rz<=zFar-.04;rz+=.46) {
+        box(sx1-.08,sy,-rz-.025,.05,.94,.05,galv,startDeck,finishes.coated);
+      }
+      for(const rh of [.46,.90]) {
+        box(sx1-.085,sy+rh,-zFar+.05,.045,.045,zFar-zNear-.06,galv,startDeck,finishes.coated);
+      }
     }
   }
-  for(const station of [rear+.32,rear+2.03]){
-    deckBox(station,deckY+.045,far-.34,1.52,.083,.21,graphite,finishes.rubber);
-    deckBox(station,deckY+1.01,far-.32,1.52,.055,.13,graphite,finishes.rubber);
-    for(const end of [station,station+1.44]) {
-      deckBox(end,deckY,far-.27,.064,1.06,.07,steel,finishes.coated);
-    }
+  // Upper dark wooden waiting bench right beside the traffic light
+  const benchY=ramp(gateX-.20)+.10;
+  box(gateX-.25,benchY+.38,-4.10,1.45,.07,.44,['#594637','#47372b','#382b22'],startDeck,finishes.oak);
+  for(const bx of [gateX-.15,gateX+1.05]) {
+    box(bx,benchY,-4.02,.08,.38,.30,darkMetal,startDeck,finishes.coated);
   }
 }
 function gateQueueProfiles(limit) {
@@ -8165,13 +8167,15 @@ function gateQueueProfiles(limit) {
 function addGateQueue(actor,model,podium,full,gateX) {
   const size=width<650||cameraSettings.quality===0?3:5;
   const arrivals=gateQueueProfiles(size);
-  const spots=[[.10,3.35],[1.49,3.62],[2.90,3.62],[4.16,3.51],[5.16,3.28]];
+  // 5 waiting jumpers standing on the stepped galvanized metal terraces holding upright skis.
+  const spots=[[.32,2.85],[1.26,3.20],[2.22,3.55],[3.18,3.92],[4.14,4.28]];
   const time=(actor.waited??0)+actor.tick;
   const still=!!reducedArcMotion?.matches;
   for(const [index,appearance] of arrivals.entries()) {
-    const [offset,z]=spots[index],mode=gateWarmups[index];
-    const queued={x:gateX-offset,y:startDeckHeight(gateX),z:-z-.37,yaw:.23+.13*(index%3),
-      appearance,gateWarmup:mode};
+    const [offset,z]=spots[index],mode=gateWarmups[index%gateWarmups.length];
+    const sx=gateX+offset,sy=ramp(gateX-.35+index*.96)+.10;
+    const queued={x:sx,y:sy,z:-z,yaw:.42+.06*(index%3),
+      appearance,gateWarmup:mode,uprightSkis:true};
     const extra=finishSkier(queued,mode,time,index+2,still);
     model.push(...extra.faces);
     if(full)podium.push({rig:extra.rig,appearance});
@@ -9112,11 +9116,11 @@ function buildHillGeometry(hill,staged) {
     }
   }
 
-  // Wooden board markings (mounted directly on the inner face of both dark wooden retaining walls):
+  // Board-mounted FIS markings (fit cleanly onto the 0.64m padded landing boards):
   // 1) Top colored FIS zone strips (green -> red K-point -> blue -> yellow HS) + K-xxx / HS-xxx labels.
   const woodEndX=161*hillScale;
-  const boardZ=(x,side,inset=.104)=>side*(landingWidth(x)-inset*hillWidth);
-  const boardQuad=(x0,x1,h0,h1,side,color,inset=.104)=>{
+  const boardZ=(x,side,inset=.106)=>side*(landingWidth(x)-inset*hillWidth);
+  const boardQuad=(x0,x1,h0,h1,side,color,inset=.106)=>{
     const y00=terrain(x0)+h0*hillHeight,y01=terrain(x0)+h1*hillHeight;
     const y10=terrain(x1)+h0*hillHeight,y11=terrain(x1)+h1*hillHeight;
     const z0=boardZ(x0,side,inset),z1=boardZ(x1,side,inset);
@@ -9134,7 +9138,7 @@ function buildHillGeometry(hill,staged) {
     for(let i=0;i<steps;i++) {
       const xa=xAtDistance(mix(d0,d1,i/steps)),xb=xAtDistance(mix(d0,d1,(i+1)/steps));
       if(xb>woodEndX) continue;
-      for(const sign of [-1,1]) boardQuad(xa,xb,1.00,1.23,sign,color,.102);
+      for(const sign of [-1,1]) boardQuad(xa,xb,.51,.64,sign,color,.106);
     }
   }
   for(const [dist,label,ink] of [[hill.k,`K-${Math.round(hill.k)}`,'#f6fafc'],[hill.hs,`HS-${Math.round(hill.hs)}`,'#b41d1d']]) {
@@ -9143,30 +9147,30 @@ function buildHillGeometry(hill,staged) {
     const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5);
     for(const sign of [-1,1]) {
       const dir=sign<0?1:-1;
-      letters(label,[x,terrain(x)+1.185*hillHeight,boardZ(x,sign,.120)],[dir,sign*wSlope*dir],.024*hillHeight,ink,worldFaces,lean*dir);
+      letters(label,[x,terrain(x)+.615*hillHeight,boardZ(x,sign,.122)],[dir,sign*wSlope*dir],.017*hillHeight,ink,worldFaces,lean*dir);
     }
   }
-  // 2) Crisp 1-meter white vertical ticks painted on the dark wooden planks.
+  // 2) Crisp 1-meter white vertical ticks along the board.
   const firstTick=Math.max(firstMark-5,Math.ceil(hill.k*.45));
   for(let d=firstTick;d<=lastMark;d++) {
     if(marks.has(d)) continue;
     const x=xAtDistance(d);
     if(x<takeoffClearance*hillScale+1||x>woodEndX-.5) continue;
-    const hw=.044*hillScale;
-    for(const sign of [-1,1]) boardQuad(x-hw,x+hw,.44,.86,sign,'#eef4f8',.104);
+    const hw=.040*hillScale;
+    for(const sign of [-1,1]) boardQuad(x-hw,x+hw,.16,.46,sign,'#eef4f8',.108);
   }
   // 3) 5-meter white plates ("100M", "105M", ...) with vertical accent bar (red at K, blue at HS, white elsewhere).
   for(const d of marks) {
     const x=xAtDistance(d);
     if(x<takeoffClearance*hillScale+1||x>woodEndX-1) continue;
     const stripeCol=d===hill.k?'#d63333':d===hill.hs?'#256bc4':'#eef4f8';
-    const sw=.075*hillScale,pw=.68*hillScale;
+    const sw=.070*hillScale,pw=.62*hillScale;
     const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5),label=`${Math.round(d)}M`;
     for(const sign of [-1,1]) {
-      boardQuad(x-sw,x+sw,.06,.99,sign,stripeCol,.104);
-      boardQuad(x-pw,x+pw,.40,.88,sign,'#f2f6fa',.112);
+      boardQuad(x-sw,x+sw,.04,.51,sign,stripeCol,.108);
+      boardQuad(x-pw,x+pw,.14,.48,sign,'#f2f6fa',.116);
       const dir=sign<0?1:-1;
-      letters(label,[x,terrain(x)+.77*hillHeight,boardZ(x,sign,.128)],[dir,sign*wSlope*dir],.038*hillHeight,'#161c24',worldFaces,lean*dir);
+      letters(label,[x,terrain(x)+.405*hillHeight,boardZ(x,sign,.130)],[dir,sign*wSlope*dir],.030*hillHeight,'#161c24',worldFaces,lean*dir);
     }
   }
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
@@ -10170,7 +10174,7 @@ function finishSkier(actor,action,time,seed=0,still=false) {
   // Draw only the paired laminates and sidewalls. Preserve each athlete's
   // ski profile, tip curvature, topsheet graphics and accent colour.
   const faces=[],sections=equipmentSections(outfit.skiModel);
-  const rack=warmup&&warmup!=='watch';
+  const rack=warmup&&warmup!=='watch'&&!actor.uprightSkis;
   const grip=rack?[.03,1.03,skiSide*.22]:between(...joints[skiSide<0?'handL':'handR'],.52);
   const anchor=carry?.53:sections[0].x+grip[1]-.015;
   const pitch=rack?1.49:carry?-.085+.023*Math.sin(cycle*2*Math.PI):1.51+.024*breath;
