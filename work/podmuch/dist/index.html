@@ -1680,8 +1680,11 @@ function windReading(actor) {
 function updateWind(actor=s) {
   const {speed,direction,skierAngle}=windReading(actor);
   const shown=tenth(speed),calm=shown===0;
-  const label=num(shown);
-  const description=calm?'Cisza':`Wiatr · ${direction}`;
+  const up=actor.windUp||0;
+  const vert=Math.abs(up)>=.35?(up>0?' ▲':' ▼'):'';
+  const label=`${num(shown)}${vert}`;
+  const vertDesc=Math.abs(up)>=.35?(up>0?' · prąd wznoszący':' · prąd zstępujący'):'';
+  const description=(calm?'Cisza':`Wiatr · ${direction}`)+vertDesc;
   const directionIcon=$('wind-direction');
   if($('wind').textContent!==label) $('wind').textContent=label;
   if(directionIcon.getAttribute?.('aria-label')!==description) directionIcon.setAttribute?.('aria-label',description);
@@ -1922,8 +1925,9 @@ function init(wind,windSide=0,variableWind=wind===undefined,keepConditions=false
     wind=Math.cos(heading)*speed;windSide=Math.sin(heading)*speed;
   }
   const gate=selectedGate(),startX=startGateX(gate);
-  s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
-    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,skiAsym:0,asymError:0,camReset:true};
+  s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,windUp:0,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
+    landingStyle:'telemark',mousePitch:0,mouseRoll:0,takeoffPitchBias:0,transitionLock:0,transitionDive:0,transitionStall:0,lateralControl:0,maxAsym:0,
+    inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,skiAsym:0,asymError:0,camReset:true};
   recording=replay=null;
   afterJump=null;
   clearRecordNotice();
@@ -1977,10 +1981,76 @@ function resetAttempt() {
   $('intro').hidden=true;
   start();
 }
+// Real FIS hill geometry & microclimate parameters (table angle, inrun transition
+// curvature, barometric altitude, knoll thermal exposure, and required entry aggression).
+const hillPhysProfiles={
+  zakopane:{tableDeg:11.0,radiusFactor:1.00,altitude:920,knollExposure:1.06,entryAggression:1.00},
+  oberstdorf:{tableDeg:11.0,radiusFactor:1.04,altitude:815,knollExposure:.95,entryAggression:1.02},
+  garmisch:{tableDeg:11.0,radiusFactor:1.06,altitude:740,knollExposure:1.00,entryAggression:1.05},
+  innsbruck:{tableDeg:11.2,radiusFactor:1.18,altitude:746,knollExposure:1.28,entryAggression:1.12},
+  bischofshofen:{tableDeg:10.5,radiusFactor:.86,altitude:620,knollExposure:.92,entryAggression:.92},
+  lillehammer:{tableDeg:11.0,radiusFactor:.98,altitude:480,knollExposure:1.08,entryAggression:1.00},
+  ruka:{tableDeg:11.0,radiusFactor:1.02,altitude:390,knollExposure:1.30,entryAggression:1.06},
+  wisla:{tableDeg:11.2,radiusFactor:1.14,altitude:650,knollExposure:1.02,entryAggression:1.08},
+  titisee:{tableDeg:11.0,radiusFactor:.96,altitude:910,knollExposure:1.12,entryAggression:.98},
+  engelberg:{tableDeg:10.8,radiusFactor:1.05,altitude:1080,knollExposure:1.14,entryAggression:1.04},
+  sapporo:{tableDeg:11.0,radiusFactor:1.04,altitude:307,knollExposure:1.25,entryAggression:1.03},
+  willingen:{tableDeg:11.0,radiusFactor:.94,altitude:700,knollExposure:1.18,entryAggression:1.05},
+  'lake-placid':{tableDeg:11.0,radiusFactor:1.06,altitude:560,knollExposure:1.10,entryAggression:1.02},
+  lahti:{tableDeg:10.5,radiusFactor:1.10,altitude:120,knollExposure:1.12,entryAggression:.96},
+  'lahti-duza':{tableDeg:10.8,radiusFactor:1.06,altitude:120,knollExposure:1.16,entryAggression:1.02},
+  vikersund:{tableDeg:10.5,radiusFactor:.88,altitude:190,knollExposure:1.16,entryAggression:1.24},
+  oslo:{tableDeg:11.0,radiusFactor:1.02,altitude:375,knollExposure:1.26,entryAggression:1.04},
+  planica:{tableDeg:11.0,radiusFactor:.90,altitude:940,knollExposure:1.32,entryAggression:1.22}
+};
+function hillPhysics(hill=activeHill) {
+  const id=hill?.id;
+  if(id&&hillPhysProfiles[id]) return hillPhysProfiles[id];
+  const hs=hill?.hs??140;
+  const tower=hill?.inrun==='tower';
+  return {
+    tableDeg:hs>=200?10.7:hs<=105?10.8:11.0,
+    radiusFactor:clamp(1.14-(hs-90)/460,.88,1.18),
+    altitude:tower?460:740,
+    knollExposure:hs>=200?1.22:1.02,
+    entryAggression:clamp(.93+smooth(100,240,hs)*.29,.92,1.24)
+  };
+}
+// Temperature, glazed ice-track speed/nervousness and landing slope hardness.
+function snowPhysics(cond=conditions,hill=activeHill) {
+  const hp=hillPhysics(hill);
+  const dayBase=({night:-8.5,dawn:-6.0,sunset:-4.5,day:-2.0})[cond?.day??'day']??-2.0;
+  const weatherShift=({clear:-2.2,overcast:1.4,snow:-.6,fog:2.6})[cond?.weather??'clear']??0;
+  const tempC=Math.round((dayBase+weatherShift-.0045*(hp.altitude-600))*2)/2;
+  const frozen=smooth(1.5,-10,tempC);
+  const fresh=cond?.weather==='snow'?clamp((cond.snowfall??.5)*.6+(cond.trackSnow??0)*.4,0,1):0;
+  const damp=cond?.weather==='fog'?.24:0;
+  const hardness=clamp(.54+(frozen-.5)*.68-fresh*.42-damp,.08,1);
+  // Glazed cold tracks run slightly faster but feel nervier; wet/fresh snow drags more.
+  const trackDrag=mix(.042,-.030,hardness)+fresh*.075;
+  const trackNerve=mix(.92,1.16,hardness);
+  const impactMult=mix(.88,1.13,hardness);
+  const driftMult=mix(.78,1.24,hardness);
+  const pitchCatch=mix(1.22,.90,hardness);
+  const runoutDrag=mix(.66,.26,hardness);
+  const label=hardness>=.76?'zlodowaciały zeskok':hardness>=.45?'twardy śnieg':'miękki śnieg';
+  const tempText=`${tempC>0?'+':''}${Math.round(tempC)}°C`;
+  return {tempC,hardness,trackDrag,trackNerve,impactMult,driftMult,pitchCatch,runoutDrag,label,tempText};
+}
 function simWind(age) {
   if(careerAttempt?.fixedWeather) return;
   if(!s.variableWind) {
-    if(s.state==='waiting') s.wind=s.baseWind+.70*Math.sin(age*1.09)+.29*Math.sin(age*2.47);
+    if(s.state==='waiting') {
+      s.wind=s.baseWind+.70*Math.sin(age*1.09)+.29*Math.sin(age*2.47);
+      s.windUp=0;
+    } else if(s.x>0) {
+      const u=s.x/hillScale,heightAbove=Math.max(0,s.y-terrain(s.x));
+      const hp=hillPhysics(activeHill);
+      const knoll=smooth(14,46,u)*(1-smooth(68,108,u))*smooth(1.0,6.2,heightAbove);
+      const bowl=smooth(85,128,u)*(1-smooth(0,5.2,heightAbove));
+      const orographic=knoll*hp.knollExposure*.42*Math.max(0,s.wind)+(.32*knoll+.42*bowl)*hp.knollExposure*.36*Math.min(0,s.wind);
+      s.windUp=clamp(orographic,-1.05,1.2);
+    } else s.windUp=0;
     return;
   }
   Object.assign(s,zonedWind(s.baseWind,s.baseWindSide,age,s.x,s.y,s.z));
@@ -2007,6 +2077,7 @@ function windField(wind,side,age,x,y,z) {
 // The impulse is already included in wind, including for judges and HUD.
 function zonedWind(wind,side,age,x,y,z) {
   const local=windField(wind,side,age,x,y,z);
+  const hp=hillPhysics(activeHill);
   const u=Math.max(0,x/hillScale);
   const heightAbove=Math.max(0,y-terrain(x));
   const lipZone=1-smooth(6,26,u);
@@ -2019,11 +2090,19 @@ function zonedWind(wind,side,age,x,y,z) {
   const strength=Math.min(1,Math.hypot(wind,side)/1.05);
   local.gust=gust*strength;
   // Knoll updraft lifts headwinds/thermals; the lower bowl shelters headwind and slightly presses tailwinds.
-  const thermalLift=knollThermal*(.22*strength+.16*Math.max(0,local.wind))*(.65+.35*Math.sin(age*.78+u*.05));
+  const thermalLift=knollThermal*hp.knollExposure*(.22*strength+.16*Math.max(0,local.wind))*(.65+.35*Math.sin(age*.78+u*.05));
   const bowlDamp=bowlShelter*(local.wind>0?-.28*local.wind:-.10*Math.abs(local.wind));
   const lipCalm=lipZone*-.12*local.wind;
   local.wind+=.72*local.gust+thermalLift+bowlDamp+lipCalm;
   local.windSide*=(1-.18*bowlShelter);
+  // True 3D vertical wind component (m/s): knoll orographic/solar updraft vs tailwind/bowl downdraft.
+  if(x>0) {
+    const solar=conditions.day==='day'?1:conditions.day==='night'?.24:.58;
+    const updraft=knollThermal*hp.knollExposure*(.48*Math.max(0,local.wind)+.20*solar*(.62+.38*Math.sin(age*.72+u*.06)));
+    const downdraft=(.34*middle+.46*bowlShelter)*hp.knollExposure*.42*Math.min(0,local.wind);
+    const gustVert=.18*local.gust*middle*hp.knollExposure;
+    local.windUp=clamp(updraft+downdraft+gustVert,-1.15,1.35);
+  } else local.windUp=0;
   return local;
 }
 function variableWindAt(wind,side,age) {
@@ -2190,7 +2269,8 @@ const timingPercent=(jump=s)=>jump.timing===1?100:Math.min(99,Math.round(jump.ti
 const chordWindow=.085;
 function showTakeoff() {
   const late=s.takeoffLead<0?' · spóźnione':'';
-  $('takeoff-result').textContent=`Wybicie · ${timingPercent()}%${late}`;
+  const vec=Math.abs(s.takeoffPitchBias||0)>=.25?(s.takeoffPitchBias<0?' · płaskie':' · wysokie'):'';
+  $('takeoff-result').textContent=`Wybicie · ${timingPercent()}%${late}${vec}`;
   $('takeoff-result').hidden=false;
 }
 function registerTakeoff(now,lead,power,leg,stamp) {
@@ -2265,7 +2345,11 @@ const telemarkEarly=.37,telemarkLate=.13;
 const inrunFocusTime=.65;
 function inrunBalanceHalf(actor,weather=conditions.weather) {
   const fast=smooth(4,27,actor.v);
-  return mix(.35,.25,fast)*(weather==='snow'?.73:1)*(careerAttempt?.inrunStability??1);
+  const hp=hillPhysics(activeHill),sp=snowPhysics(conditions,activeHill);
+  const curveZone=smooth(-42*hillScale,-12*hillScale,actor.x??-80);
+  const radiusTight=1-curveZone*clamp((hp.radiusFactor-1)*.52,-.08,.13);
+  const iceTight=mix(1.03,.93,sp.hardness);
+  return mix(.35,.25,fast)*(weather==='snow'?.73:1)*radiusTight*iceTight*(careerAttempt?.inrunStability??1);
 }
 // Wax is a friction adjustment, never a bonus added to the recorded result.
 function waxResistance(equipment,weather) {
@@ -2277,9 +2361,14 @@ function updateInrunBalance(dt) {
   if(age<=0) return 0;
   const ready=smooth(0,.55,age);
   const snow=conditions.weather==='snow';
+  const sp=snowPhysics(conditions,activeHill);
+  // Pre-lip body posture vector control (W/S or Up/Down): flat forward drive (-1) vs tall upward pop (+1).
+  const biasInput=Number(heldSteering('up'))-Number(heldSteering('down'));
+  if(biasInput) s.takeoffPitchBias=clamp((s.takeoffPitchBias||0)+biasInput*2.4*dt,-1,1);
+  else s.takeoffPitchBias=mix(s.takeoffPitchBias||0,0,-Math.expm1(-dt/.55));
   const steer=Number(heldSteering('right'))-Number(heldSteering('left'));
   const sideWind=clamp(s.baseWindSide,-2,2);
-  const drift=(snow?.53:.40)*Math.sin(age*1.12+.55+sideWind*.28)+sideWind*.025;
+  const drift=(snow?.53:.40)*sp.trackNerve*Math.sin(age*(1.12*mix(.95,1.08,sp.hardness))+.55+sideWind*.28)+sideWind*.025;
   const mouse=steer?0:s.inrunMouse*-Math.expm1(-dt/.14);
   s.inrunMouse=steer?0:s.inrunMouse-mouse;
   s.inrunLean=clamp(s.inrunLean+((1.04*steer+drift)*dt+mouse)*ready-.85*s.inrunLean*dt,-1,1);
@@ -2296,10 +2385,12 @@ function updateInrunBalance(dt) {
 }
 function flightBalance(actor) {
   const age=Math.max(0,actor.tick-actor.flightStart)||0;
-  const airspeed=Math.hypot((actor.vx??0)+(actor.wind??0),actor.vy??0,(actor.vz??0)-(actor.windSide??0));
+  const hp=hillPhysics(activeHill);
+  const airspeed=Math.hypot((actor.vx??0)+(actor.wind??0),(actor.vy??0)-(actor.windUp??0),(actor.vz??0)-(actor.windSide??0));
   const settled=smooth(.16,.88,age),fast=smooth(20,32,airspeed);
+  const entryTrim=-.85*clamp(hp.entryAggression-1,0,.26)*smooth(.14,.72,age);
   return {
-    center:idealFlightPitch+mix(3.4,mix(1.0,-1.6,fast),settled)+.75*smooth(1.6,4.0,age),
+    center:idealFlightPitch+mix(3.4,mix(1.0,-1.6,fast),settled)+.75*smooth(1.6,4.0,age)+entryTrim,
     half:mix(5.3,mix(3.9,2.8,fast),settled)
   };
 }
@@ -2309,10 +2400,23 @@ function settledFlightPitch(timing,takeoffSpeed) {
   const flyingTuck=1.65*smooth(207,240,activeHill.hs);
   return mix(10.55,8.35,smooth(24,30,takeoffSpeed))+7.5*(1-timing)-flyingTuck;
 }
-function entryPitch(age,timing,takeoffSpeed) {
+function entryTargetPitch(age,timing,takeoffSpeed,bias=0) {
+  const hp=hillPhysics(activeHill);
+  const start=openFlightPitch+clamp(bias,-1,1)*2.2;
   const settled=settledFlightPitch(timing,takeoffSpeed);
-  const duration=mix(1.10,.85,timing);
-  return mix(openFlightPitch,settled,smooth(.10,duration,age));
+  const duration=mix(.92,.66,timing)/clamp(hp.entryAggression,.90,1.24);
+  return mix(start,settled,smooth(.10,duration,age));
+}
+function entryPitch(age,timing,takeoffSpeed,bias=0) {
+  // Active DSJ4-style transition: natural inertia covers ~50-68% of the forward tuck;
+  // covering the remaining angle smoothly in 0.10-0.65s locks onto the air cushion.
+  const hp=hillPhysics(activeHill);
+  const start=openFlightPitch+clamp(bias,-1,1)*2.2;
+  const settled=settledFlightPitch(timing,takeoffSpeed);
+  const duration=mix(1.08,.82,timing)/clamp(hp.entryAggression,.90,1.24);
+  const autoCover=mix(.68,.50,clamp((hp.entryAggression-.90)/.35,0,1));
+  const autoEnd=mix(start,settled,autoCover);
+  return mix(start,autoEnd,smooth(.10,duration,age));
 }
 function glideError(pitch,{center,half}) {
   const outside=Math.max(0,Math.abs(pitch-center)-half);
@@ -2344,22 +2448,25 @@ function lateralAcceleration(side,speed,age) {
   const crosswind=side*(1+.12*Math.sin(age*3.1)+.07*Math.sin(age*6.4));
   return (crosswind*1.27-speed)*.58;
 }
-function airDensityFactor(cond=conditions) {
+function airDensityFactor(cond=conditions,hill=activeHill) {
+  const hp=hillPhysics(hill),sp=snowPhysics(cond,hill);
   const w=cond?.weather??'clear';
-  return w==='fog'?.988:w==='snow'?.994:w==='overcast'?.996:1;
+  const humidity=w==='fog'?.988:w==='snow'?.994:w==='overcast'?.996:1;
+  const altitude=Math.exp(-(hp.altitude-600)/8434);
+  const thermal=clamp(269.15/(273.15+sp.tempC),.965,1.035);
+  return clamp(altitude*thermal*humidity,.925,1.065);
 }
-function trackSnowFriction(cond=conditions) {
-  const w=cond?.weather??'clear';
-  const fresh=w==='snow'?clamp((cond.trackSnow??0)*.65+(cond.snowfall??.5)*.30,0,1):0;
-  const wet=w==='fog'?.035:0;
-  return fresh*.11+wet;
+function trackSnowFriction(cond=conditions,hill=activeHill) {
+  const sp=snowPhysics(cond,hill);
+  return clamp(sp.trackDrag,-.035,.14);
 }
 function windPitchChange(actor,gust,age,dt) {
   const speed=Math.hypot(actor.wind,actor.windSide);
   const amplitude=smooth(.08,.45,speed)*mix(.55,4.35,smooth(.42,1.90,speed));
   const settled=smooth(.22,.68,age);
   const beforeLanding=smooth(.15,.65,actor.landCountdown??Infinity);
-  const target=clamp(gust*amplitude,-2.9,2.9)*settled*beforeLanding*(careerAttempt?.gustScale??1);
+  const vertTorque=clamp((actor.windUp||0)*1.38,-1.55,1.55);
+  const target=clamp(gust*amplitude+vertTorque,-3.4,3.4)*settled*beforeLanding*(careerAttempt?.gustScale??1);
   const previous=actor.windPitch??0;
   actor.windPitch=mix(previous,target,-Math.expm1(-dt/.14));
   // Apply only the change in the wind's offset so it cannot accumulate indefinitely.
@@ -2368,13 +2475,21 @@ function windPitchChange(actor,gust,age,dt) {
 function steerWithMouse(dy) {
   const pixels=clamp(dy*(controls.invert?1:-1)*controls.sensitivity/100,-240,240);
   if(!pixels) return;
-  // Measure the player's correction independently of the automatic tuck. Convert
-  // the angle to mouse travel so splitting a movement into events preserves it.
-  const neutral=s.flightEntryPitch-settledFlightPitch(s.appliedTiming,s.takeoffSpeed)+idealFlightPitch;
+  // Center the fine-control sinh curve on the aerodynamic sweet spot so active transition
+  // and settled glide both respond with consistent precision.
+  const neutral=flightBalance(s).center;
   const offset=s.pitch+s.mousePitch-neutral;
   const fineRange=5,degreesPerPixel=.038;
   const travel=Math.asinh(offset/fineRange)+pixels*degreesPerPixel/fineRange;
   s.mousePitch=clamp(neutral+fineRange*Math.sinh(travel),-14,34)-s.pitch;
+}
+function steerRollWithMouse(dx,dy=0) {
+  const absX=Math.abs(dx),absY=Math.abs(dy);
+  // Ignore incidental horizontal wobble while pitching vertically with the mouse.
+  const dead=Math.max(1.2,absY*.55);
+  if(absX<=dead) return;
+  const effective=Math.sign(dx)*(absX-dead)*controls.sensitivity/100;
+  s.mouseRoll=clamp((s.mouseRoll||0)+effective*.0042,-.45,.45);
 }
 function landingQuality(lead) {
   return smooth(.020,telemarkLate,lead)*(1-smooth(telemarkEarly,.94,lead));
@@ -2387,18 +2502,22 @@ const landingSetupTime=style=>style==='both'?.065:0;
 function normalLandingSpeed(actor) {
   return (actor.landingImpact??0)*Math.cos(actor.touchdownAngle??0);
 }
-function resolveLanding(lead,style,impact,pitchError,overHS=0,drift=0) {
+function resolveLanding(lead,style,impact,pitchError,overHS=0,drift=0,snow=null) {
   if(lead===null||lead<=0)return {outcome:'Upadek',quality:0,reason:lead===null?'missing':'late'};
+  const sp=snow??snowPhysics(conditions,activeHill);
+  const effImpact=impact*sp.impactMult;
+  const effDrift=Math.abs(drift)*sp.driftMult;
+  const effPitch=pitchError*mix(1,sp.pitchCatch,.7);
   // A parallel landing needs less time to set the skis than a telemark.
   const parallel=style==='both',quality=landingQuality(lead+landingSetupTime(style));
   // overHS is a fraction of hill size. On the flatter runout there is
   // less room to finish the stride and arrest sideways motion.
-  const load=smooth(0,.085,overHS)*(.32+.10*smooth(6,11,impact)+.10*smooth(.25,1.8,Math.abs(drift)));
+  const load=smooth(0,.085,overHS)*(.32+.10*smooth(6,11,effImpact)+.10*smooth(.25,1.8,effDrift));
   const braced=quality>=minLandingReadiness(style)+load*(parallel?.42:1);
   const impactLimit=mix(12,parallel?17:16,quality);
-  const fall=impact>impactLimit||pitchError>(parallel&&braced?22:20);
-  const tilted=pitchError>(parallel?15:11);
-  if(fall||!braced||impact>mix(10,parallel?15:14,quality)||tilted) {
+  const fall=effImpact>impactLimit||effPitch>(parallel&&braced?22:20);
+  const tilted=effPitch>(parallel?15:11);
+  if(fall||!braced||effImpact>mix(10,parallel?15:14,quality)||tilted) {
     const reason=!braced?(lead+landingSetupTime(style)>telemarkEarly?'early':'late'):
       tilted?'pitch':'impact';
     return {outcome:fall?'Upadek':'Podparcie',quality:0,reason};
@@ -2433,9 +2552,12 @@ function fallSlide(actor,age) {
 }
 function addTakeoffImpulse(delta) {
   const impulse=delta*Math.sqrt(hillScale)*flightSpeedScale;
-  // The skis push away from the sloping table along its normal.
-  s.vx-=impulse*Math.sin(s.takeoffAngle);
-  s.vy+=impulse*Math.cos(s.takeoffAngle);
+  const bias=clamp(s.takeoffPitchBias||0,-1,1);
+  const vecAngle=s.takeoffAngle+bias*radians(4.5);
+  // The skis push away from the sloping table along its normal, shaped by pre-lip posture bias:
+  // negative bias drives flatter & faster forward; positive bias drives higher over the knoll.
+  s.vx+=-impulse*Math.sin(vecAngle)-bias*.075*impulse;
+  s.vy+=impulse*Math.cos(vecAngle)*(1+bias*.068);
 }
 // Evaluate each leg at the fixed physics tick. A second press after the lip
 // contributes gradually and cannot change the impulse already delivered.
@@ -2463,7 +2585,7 @@ function simulate(stepSize) {
     return;
   }
   s.previous={x:s.x,y:s.y,z:s.z,yaw:s.yaw,tick:s.tick,pitch:s.pitch,skiPitch:s.skiPitch,armFold:s.armFold||0,
-    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide,inrunLean:s.inrunLean,inrunSway:s.inrunSway};
+    vx:s.vx,vy:s.vy,wind:s.wind,windSide:s.windSide,windUp:s.windUp||0,skiAsym:s.skiAsym||0,inrunLean:s.inrunLean,inrunSway:s.inrunSway};
   s.tick+=dt;
   simWind(s.tick+(s.waited||0));
   if(s.state==='inrun') {
@@ -2474,7 +2596,8 @@ function simulate(stepSize) {
     s.x=Math.min(0,nextX);
     s.y=ramp(s.x);
     if(s.x>=0) {
-      s.takeoffAngle=Math.atan(slope(ramp,0));
+      const hp=hillPhysics(activeHill);
+      s.takeoffAngle=Math.atan(slope(ramp,0))+radians(11.0-hp.tableDeg);
       s.lipTime=s.previous.tick+dt*(-s.previous.x)/(nextX-s.previous.x);
       dt=s.tick-s.lipTime;
       s.appliedTiming=s.appliedLateral=0;
@@ -2485,11 +2608,17 @@ function simulate(stepSize) {
       addTakeoffImpulse(1.25);
       if(s.takeoffTime!==undefined) applyTakeoff(s.lipTime);
       s.flightStart=s.lipTime;
-      s.pitch=openFlightPitch;
-      s.flightEntryPitch=openFlightPitch;
+      const startPitch=openFlightPitch+clamp(s.takeoffPitchBias||0,-1,1)*2.2;
+      s.pitch=startPitch;
+      s.flightEntryPitch=startPitch;
       s.skiPitch=s.takeoffAngle;
       s.pitchControl=0;
       s.pitchHeld=0;
+      s.transitionLock=0;
+      s.transitionDive=0;
+      s.transitionStall=0;
+      s.lateralControl=0;
+      s.maxAsym=0;
       setPhase('flight');
       if(recording&&dt>1e-8) recordFrame(s.lipTime);
       if(s.takeoffX!==undefined&&s.takeoffLead>=0) showTakeoff();
@@ -2506,8 +2635,8 @@ function simulate(stepSize) {
     s.pitchHeld=control&&control===s.pitchControl?s.pitchHeld+dt:0;
     s.pitchControl=control;
     const balance=flightBalance(s);
-    // Transfer the change in the release pose so manual input remains an additive correction.
-    const naturalPitch=entryPitch(age,s.appliedTiming,s.takeoffSpeed);
+    // Transfer the partial natural pitch-over so active forward cover locks onto the air cushion.
+    const naturalPitch=entryPitch(age,s.appliedTiming,s.takeoffSpeed,s.takeoffPitchBias||0);
     const entryDelta=naturalPitch-s.flightEntryPitch;
     s.flightEntryPitch=naturalPitch;
     const precision=mix(.52,1,smooth(balance.half,12,Math.abs(s.pitch-balance.center)));
@@ -2517,13 +2646,31 @@ function simulate(stepSize) {
     const fold=1-smooth(idealFlightPitch,openFlightPitch,s.pitch);
     s.armFold=mix(s.armFold||0,fold,1-Math.exp(-dt/.075));
     s.mousePitch=0;
+    // Active DSJ4-style transition scoring (0.10-0.72 s): penalizes premature nose-dive and passive stall,
+    // rewards smoothly matching the ideal entry curve with clean air-cushion lock.
+    const idealTrans=entryTargetPitch(age,s.appliedTiming,s.takeoffSpeed,s.takeoffPitchBias||0);
+    const transWindow=smooth(.10,.24,age)*(1-smooth(.56,.78,age));
+    const transErr=s.pitch-idealTrans;
+    if(age>=.12&&age<=.72) {
+      if(transErr<-4.2) s.transitionDive+=(-transErr-4.2)*dt;
+      else if(transErr>4.2) s.transitionStall+=(transErr-4.2)*dt;
+      else if(s.appliedTiming>=.55) {
+        s.transitionLock=clamp((s.transitionLock||0)+dt*2.1*(1-Math.abs(transErr)/4.2),0,1);
+      }
+    }
+    const divePenalty=smooth(3.8,11,-transErr)*transWindow;
+    const stallPenalty=smooth(4.0,12,transErr)*smooth(.18,.34,age)*(1-smooth(.64,.95,age));
+    const lockCarry=(s.transitionLock||0)*smooth(.38,.68,age)*(1-smooth(1.65,2.85,age));
+    const transitionLift=(1-.17*divePenalty)*(1+.028*lockCarry);
+    const transitionDrag=(1+.22*stallPenalty)*(1-.055*lockCarry);
     const error=glideError(s.pitch,balance);
     const postureWeight=smooth(takeoffExtensionTime,.64,age);
     s.flightError+=Math.abs(error)*postureWeight*dt;
     s.flightWind=(s.flightWind||0)+s.wind*dt;
     const postureLoss=error*error*postureWeight;
     const setting=Math.exp(-1.2*postureLoss);
-    const ax=s.vx+s.wind, ay=s.vy;
+    // True 3D relative airflow including vertical updraft / downdraft component (windUp).
+    const ax=s.vx+s.wind, ay=s.vy-(s.windUp||0);
     const airspeed=Math.hypot(ax,ay,s.vz-s.windSide),path=Math.atan2(ay,ax);
     const target=skiPitchTarget(s,path,age);
     const flex=s.equipment?.flex??1;
@@ -2559,13 +2706,23 @@ function simulate(stepSize) {
     const postureLift=1+skiWeight*mix(-.059,.024-.058*trimError*trimError,trimWeight)+suit*mix(.004,.016,descent);
     const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError)+suit*.058;
     const preparing=landingPreparation(s);
-    // Asymmetric ski deflection from uneven/late takeoff and crosswind gusts; clean balance dampens it back.
+    // Active lateral counter-steering (Q/E or sideways mouse flick) against asymmetric ski deflection & drift.
+    const rollKey=Number(heldSteering('rollRight'))-Number(heldSteering('rollLeft'));
+    const rollCmd=clamp(rollKey*1.15+(s.mouseRoll||0)*6.5,-1.65,1.65);
+    s.mouseRoll=0;
     const lateTakeoffKick=age<.28&&s.takeoffLead!==undefined&&s.takeoffLead<-.025?
       Math.sign(s.windSide||s.appliedLateral||1)*clamp((-s.takeoffLead-.025)*7,0,.45):0;
     const crossTorque=clamp(((s.windSide||0)-s.vz*.55)*(1+.45*Math.abs(gust))*.28+s.appliedLateral*.42+lateTakeoffKick,-1.1,1.1);
-    const recoverRate=mix(1.4,3.1,1-smooth(.18,.95,Math.abs(error)))*(1-preparing*.4);
-    const asymTarget=clamp(crossTorque*.65,-1,1)*(1-preparing*.75);
-    s.skiAsym=clamp(mix(s.skiAsym||0,asymTarget,-Math.expm1(-dt*recoverRate)),-1,1);
+    const countering=rollCmd*(s.skiAsym||0)<-.02;
+    const recoverRate=mix(1.35,2.85,1-smooth(.18,.95,Math.abs(error)))*(countering?2.8:1)*(1-preparing*.4);
+    const asymTarget=clamp(crossTorque*.65*(countering?.25:1),-1,1)*(1-preparing*.75);
+    let nextAsym=mix(s.skiAsym||0,asymTarget,-Math.expm1(-dt*recoverRate));
+    if(Math.abs(rollCmd)>.03) {
+      s.lateralControl=(s.lateralControl||0)+Math.abs(rollCmd)*dt;
+      nextAsym+=rollCmd*(countering?2.2:1.65)*dt*(1-preparing*.65);
+    }
+    s.skiAsym=clamp(nextAsym,-1,1);
+    s.maxAsym=Math.max(s.maxAsym||0,Math.abs(s.skiAsym));
     s.asymError=(s.asymError||0)+Math.abs(s.skiAsym)*postureWeight*(1-preparing)*dt;
     const asymLift=1-.046*s.skiAsym*s.skiAsym*skiWeight;
     // Air cushion near the steep slope fades on the flatter landing zone beyond HS;
@@ -2580,11 +2737,11 @@ function simulate(stepSize) {
     const sideDrag=1+(.018*Math.min(2.5,Math.abs(s.windSide))+.028*Math.abs(s.skiAsym))*skiWeight;
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*asymLift*mix(1,.58+.22*flare,preparing)*groundEffect*density;
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36+.26*flare,preparing)*density*sideDrag;
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*asymLift*transitionLift*mix(1,.58+.22*flare,preparing)*groundEffect*density;
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*transitionDrag*mix(1,1.36+.26*flare,preparing)*density*sideDrag;
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed+flare*1.45*smooth(2,9,-s.vy))*dt;
-    s.vz+=(lateralAcceleration(s.windSide,s.vz,age)+s.skiAsym*.19*skiWeight)*dt;
+    s.vz+=(lateralAcceleration(s.windSide,s.vz,age)+(s.skiAsym*.19+rollCmd*.52*(countering?1.2:.65))*skiWeight*(1-preparing*.7))*dt;
     const previousX=s.x,previousZ=s.z,previousGap=s.y-terrain(s.x);
     s.x+=s.vx*dt;
     s.y+=s.vy*dt;
@@ -2611,8 +2768,9 @@ function simulate(stepSize) {
       s.landingImpact=Math.max(0,closing);
       s.touchdownAngle=Math.atan(slope(terrain,s.x));
       s.contactPitchError=Math.abs(s.pitch-balance.center);
+      const snow=snowPhysics(conditions,activeHill);
       const landing=resolveLanding(lead,s.landingStyle,normalLandingSpeed(s),s.contactPitchError,
-        distanceAtX(s.x)/activeHill.hs-1,s.vz);
+        distanceAtX(s.x)/activeHill.hs-1,s.vz,snow);
       s.landingReason=landing.reason;
       s.landingLead=lead;
       s.landingQuality=landing.quality;
@@ -2650,7 +2808,8 @@ function simulate(stepSize) {
       Object.assign(s,fallSlide(s,age));
     } else {
       const gradient=slope(terrain,s.x);
-      const coast=-9.81*gradient/(1+gradient*gradient)-.35-.0016*s.v*s.v;
+      const sp=snowPhysics(conditions,activeHill);
+      const coast=-9.81*gradient/(1+gradient*gradient)-sp.runoutDrag-.0016*s.v*s.v;
       s.v=Math.min(Math.max(4,s.v+coast*dt),Math.sqrt(2*6.8*remaining));
       s.x=Math.min(stop,s.x+s.v*dt);
       s.y=terrain(s.x);
@@ -2761,19 +2920,24 @@ function archiveOpponent(row) {
 }
 function jumpHint(jump) {
   const parallel=jump.landingStyle==='both';
+  const sp=snowPhysics(conditions,activeHill);
   switch(jump.landingReason) {
     case 'missing': return 'Brak próby lądowania';
     case 'early': return parallel?'Ląduj później':'Za wczesny telemark';
     case 'late': return parallel?'Ląduj wcześniej':'Spóźniony telemark';
-    case 'pitch': return 'Za duże odchylenie tułowia';
-    case 'impact': return 'Twarde lądowanie';
+    case 'pitch': return sp.hardness<.4?'Miękki śnieg złapał dzioby nart — mniej pochylenia przy lądowaniu':'Za duże odchylenie tułowia';
+    case 'impact': return sp.hardness>=.76?'Twarde lądowanie na zlodowaciałym zeskoku':'Twarde lądowanie';
   }
   if(jump.takeoffLead===undefined)return 'Brak wybicia';
   if(jump.takeoffPower===.5)return 'Wybij LPM + PPM';
   if(jump.takeoffLead<0)return 'Wybij wcześniej';
   if(jump.takeoffLead>perfectTakeoffWindow)return 'Wybij później';
+  if((jump.transitionDive||0)>1.4)return 'Za szybkie nurkowanie za progiem';
+  if((jump.transitionStall||0)>1.9)return 'Szybciej nakryj narty za progiem';
+  if((jump.asymError||0)/Math.max(jump.flightLength||1,.1)>.26)return 'Skontruj uciekającą nartę (Q/E lub mysz w bok)';
   const high=jump.highTime||0,low=jump.lowTime||0;
   if(Math.max(high,low)>.55)return high>low?'Pochyl nieco tułów':'Unieś nieco tułów';
+  if((jump.transitionLock||0)>=.78)return 'Świetne nakrycie nart za progiem';
   if(jump.windTime>.8)return 'Dobra pozycja pod wiatr';
   return 'Wybicie w punkt';
 }
@@ -4256,7 +4420,7 @@ function captureCareerClip(jump) {
   const {previous,...summary}=s;
   return {jump,summary,recording:{athlete:recording.athlete,conditions:recording.conditions,recordBeforeJump:recording.recordBeforeJump,frames:compact}};
 }
-const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','gust','brake','landCountdown','inrunLean','inrunSway'];
+const replayFields=['x','y','z','yaw','v','vx','vy','vz','pitch','skiPitch','armFold','wind','windSide','windUp','skiAsym','gust','brake','landCountdown','inrunLean','inrunSway'];
 function replayFrame(time,frames=recording.frames,smoothFlight=false) {
   let low=0,high=frames.length-1;
   while(high-low>1) {
@@ -4987,10 +5151,16 @@ function updateHUD() {
     const {center,half}=flightBalance(s);
     const error=s.pitch-center;
     const touch=stage?.dataset.touchControls!==undefined;
+    const asym=s.skiAsym||0;
     const cue=age>=takeoffExtensionTime&&Math.abs(error)<=half?'glide':'';
     if($('hud').dataset.cue!==cue) $('hud').dataset.cue=cue;
-    const hint=s.landingTime!==null?(s.landingStyle==='both'?'Przygotowanie obunóż':'Przygotowanie telemarku'):age<takeoffExtensionTime?'Wybicie':age<.52?'Wejście w lot':
-      error>half?`Złóż sylwetkę ${touch?'↓':'←'}`:error< -half?`Unieś sylwetkę ${touch?'↑':'→'}`:s.lowFlight?'Pozycja niska':'Pozycja nośna';
+    const hint=s.landingTime!==null?(s.landingStyle==='both'?'Przygotowanie obunóż':'Przygotowanie telemarku'):
+      age<takeoffExtensionTime?'Wybicie':
+      age<.60?(error>half*.75?`Nakryj narty ${touch?'↓':'←'}`:'Wejście w lot'):
+      error>half?`Złóż sylwetkę ${touch?'↓':'←'}`:
+      error< -half?`Unieś sylwetkę ${touch?'↑':'→'}`:
+      !touch&&Math.abs(asym)>=.34?(asym>0?'Skontruj ◀ (Q)':'Skontruj ▶ (E)'):
+      s.lowFlight?'Pozycja niska':'Pozycja nośna';
     if($('phase').textContent!==hint) $('phase').textContent=hint;
   }
 }
@@ -5532,13 +5702,15 @@ function rerollConditions() {
 }
 function updateConditions() {
   const active=replay?recording.conditions:conditions;
-  $('conditions').title=`${dayNames[active.day]} · ${weatherNames[active.weather]}`;
+  const sp=snowPhysics(active,activeHill),hp=hillPhysics(activeHill);
+  const snowInfo=`${sp.tempText} · ${sp.label} · ${hp.altitude} m n.p.m.`;
+  $('conditions').title=`${dayNames[active.day]} · ${weatherNames[active.weather]} · ${snowInfo}`;
   const full=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?
     'Losowa pogoda i pora':`${weatherNames[conditionMode.weather]||'Losowa pogoda'} · ${dayNames[conditionMode.day]||'Losowa pora'}`;
-  $('menu-weather').title=`Pogoda i pora dnia: ${full}`;
-  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?'Losowa':
-    conditionMode.weather!=='mixed'&&conditionMode.day!=='mixed'?`${weatherNames[conditionMode.weather]} · ${dayNames[conditionMode.day]}`:
-    weatherNames[conditionMode.weather]??dayNames[conditionMode.day]??'Losowa';
+  $('menu-weather').title=`Pogoda i pora dnia: ${full} (${snowInfo})`;
+  $('menu-conditions').textContent=Object.keys(conditionMode).every(key=>conditionMode[key]==='mixed')?sp.tempText:
+    conditionMode.weather!=='mixed'&&conditionMode.day!=='mixed'?`${weatherNames[conditionMode.weather]} · ${sp.tempText}`:
+    `${weatherNames[conditionMode.weather]??dayNames[conditionMode.day]??'Losowa'} · ${sp.tempText}`;
   $('snow-screen').hidden=active.weather!=='snow'||Boolean(gpu?.usesRig);
   if(stage) {
     stage.dataset.day=active.day;
@@ -8739,7 +8911,7 @@ function airPose(actor,technique) {
   const prepare=mix(landingPreparation(actor),1,approach);
   const slopeAngle=Math.atan(slope(terrain,actor.x));
   // Angle of attack uses the direction of motion relative to the air.
-  const relativePath=Math.atan2(actor.vy,actor.vx+actor.wind);
+  const relativePath=Math.atan2(actor.vy-(actor.windUp||0),actor.vx+actor.wind);
   const incidence=radians(skiTrim(age)+(actor.pitch-idealFlightPitch)*.20);
   // Archived clips and broadcast jumps without simulated skis still have a visual pose.
   const skiAngle=actor.skiPitch??mix(actor.takeoffAngle??Math.atan(slope(ramp,0)),
@@ -8869,21 +9041,26 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
   // Load in the inrun curve scales with speed squared and curvature: knees & hips absorb
   // centrifugal G-load while the neck stabilizes gaze straight onto the takeoff lip.
   if(actor.state==='inrun'&&lipAge<-.08&&actor.v>3) {
+    const hp=hillPhysics(activeHill);
     const turn=Math.atan(slope(ramp,actor.x+1.8))-Math.atan(slope(ramp,actor.x-1.8));
-    const bend=clamp(actor.v**2*turn/25,0,1.45)*(1-smooth(-.46,-.08,lipAge));
+    const bend=clamp(actor.v**2*turn/25*hp.radiusFactor,0,1.65)*(1-smooth(-.46,-.08,lipAge));
     const preCoil=smooth(-.55,-.20,lipAge)*(1-smooth(-.20,-.08,lipAge))*.32;
     const loadG=bend+preCoil;
-    pose.hip[1]-=loadG*.042;
-    pose.hip[0]-=loadG*.014;
+    const bias=clamp(actor.takeoffPitchBias||0,-1,1)*smooth(.4,1.2,age);
+    pose.hip[1]-=loadG*.042-bias*.022;
+    pose.hip[0]-=loadG*.014+bias*.026;
     pose.knee[0]+=.036*loadG;
     pose.knee[1]-=.022*loadG;
-    for(const key of ['shoulder','elbow','hand']) pose[key][1]-=loadG*.034;
+    for(const key of ['shoulder','elbow','hand']) {
+      pose[key][1]-=loadG*.034-bias*.032;
+      pose[key][0]-=bias*.030;
+    }
     // Neck counter-lifts slightly to keep eyes locked onto the approaching takeoff table.
     const distToLip=Math.max(1.5,-actor.x);
     const gazeLift=clamp(Math.atan2(ramp(0)-actor.y,distToLip)-Math.atan(slope(ramp,actor.x)),0,.34);
-    pose.head[1]-=loadG*.014;
+    pose.head[1]-=loadG*.014-bias*.026;
     pose.head[1]+=gazeLift*.085+smooth(-.85,-.15,lipAge)*.024;
-    pose.head[0]+=gazeLift*.045;
+    pose.head[0]+=gazeLift*.045-bias*.024;
   }
   if(actor.state==='waiting'||actor.state==='inrun'&&age<.28) {
     const t=actor.waited||0;
@@ -10788,7 +10965,7 @@ function resizeViewport() {
   if(width!==viewport.clientWidth||height!==viewport.clientHeight) resize();
 }
 
-const controlKeys={KeyW:'up',KeyS:'down',ArrowLeft:'left',ArrowRight:'right'};
+const controlKeys={KeyW:'up',KeyS:'down',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',KeyQ:'rollLeft',KeyE:'rollRight'};
 const touchSteeringButtons=[['lower','down'],['raise','up'],['balance-left','left'],['balance-right','right']];
 const heldSteering=key=>down.has(key)||touchHeld.has(key);
 const tilt={enabled:false,pending:false,status:'off',screenAngle:null,neutral:null,sample:null,stamp:-Infinity,rate:0};
@@ -10890,7 +11067,7 @@ function clearHeldControls() {
   down.clear();
   clearTouchButtons();
   tilt.rate=0;
-  if(s) s.inrunMouse=0;
+  if(s) {s.inrunMouse=0;s.mouseRoll=0;}
 }
 $('meet-intro').addEventListener('click',endOpening);
 window.addEventListener('keydown',e=>{
@@ -11054,7 +11231,10 @@ stage?.addEventListener('pointermove',e=>{
         const correction=(e.movementY||0)*(controls.invert?1:-1)*.009*controls.sensitivity/100;
         s.inrunMouse=clamp(s.inrunMouse+correction,-.22,.22);
       }
-    } else if(s.state==='flight') steerWithMouse(e.movementY||0);
+    } else if(s.state==='flight') {
+      steerWithMouse(e.movementY||0);
+      steerRollWithMouse(e.movementX||0,e.movementY||0);
+    }
   }
 });
 // An open modal makes the scene inert. Its backdrop re-targets pointer input to the dialog.
@@ -11608,16 +11788,17 @@ function controlsPanel() {
     <div class="controls-guide-grid desktop-guide">
       <section class="controls-guide-group"><h3>Klawiatura</h3><dl>
         <div><dt><kbd>Spacja</kbd> Start, wybicie i telemark</dt><dd>Na belce rusza skoczka, na końcu progu daje pełne wybicie, a tuż nad zeskokiem przygotowuje telemark.</dd></div>
-        <div><dt><kbd>←</kbd> <kbd>→</kbd> Rozbieg i lot</dt><dd>Na rozbiegu korygują balans. W locie lewa strzałka pochyla sylwetkę, a prawa ją unosi.</dd></div>
-        <div><dt><kbd>Z</kbd> Zatrzymaj lub wznów klatkę</dt><dd>W multiplayerze czas kolejki nadal płynie.</dd></div>
-        <div><dt><kbd>R</kbd> Restart na belce · <kbd>Esc</kbd> Powrót do menu</dt></div>
+        <div><dt><kbd>←</kbd> <kbd>→</kbd> Rozbieg i pochylenie w locie</dt><dd>Na rozbiegu korygują balans. Za progiem aktywnie nakryj narty (<kbd>←</kbd>/<kbd>S</kbd>), by złapać poduszkę.</dd></div>
+        <div><dt><kbd>W</kbd>/<kbd>S</kbd> lub <kbd>↑</kbd>/<kbd>↓</kbd> Wektor wybicia i lot</dt><dd>Przed progiem: <kbd>S</kbd>/<kbd>↓</kbd> wybicie płaskie (mamuty/wiatr w plecy), <kbd>W</kbd>/<kbd>↑</kbd> wyższe. W locie regulują pochylenie.</dd></div>
+        <div><dt><kbd>Q</kbd> <kbd>E</kbd> Kontra boczna w locie</dt><dd>Stabilizują uciekającą nartę i boczny znos przy silnym wietrze bocznym.</dd></div>
+        <div><dt><kbd>Z</kbd> Pauza klatki · <kbd>R</kbd> Restart · <kbd>Esc</kbd> Menu</dt></div>
       </dl></section>
       <section class="controls-guide-group"><h3>Mysz</h3><dl>
         <div><dt>Lewy przycisk · Start</dt><dd>Kliknij scenę, gdy skoczek siedzi na belce.</dd></div>
-        <div><dt>Góra / dół · Balans i lot</dt><dd>Ruszaj delikatnie. Domyślnie ruch w dół pochyla skoczka w locie, a ruch w górę go unosi.</dd></div>
-        <div><dt>Oba przyciski razem · Pełne wybicie</dt><dd>Wciśnij lewy i prawy przycisk na końcu progu. Jeden przycisk daje połowę siły.</dd></div>
+        <div><dt>Góra / dół · Balans, wyjście i lot</dt><dd>Za progiem płynnie nakryj narty ruchem w dół, potem koryguj poduszkę i prądy pionowe.</dd></div>
+        <div><dt>Lewo / prawo w locie · Kontra boczna</dt><dd>Wyraźny ruch myszy w bok kontruje asymetrię nart przy podmuchach bocznych.</dd></div>
+        <div><dt>Oba przyciski · Pełne wybicie / obunóż</dt><dd>Na progu daje 100% siły wybicia (jeden = 50%), a nad zeskokiem lądowanie obunóż.</dd></div>
         <div><dt>Jeden przycisk · Telemark</dt><dd>Lewy wysuwa lewą nogę, prawy wysuwa prawą nogę do przodu.</dd></div>
-        <div><dt>Oba przyciski razem · Lądowanie obunóż</dt><dd>Wciśnij lewy i prawy tuż przed kontaktem ze śniegiem.</dd></div>
       </dl><div class="settings-row"><label><input id="mouse-enabled" type="checkbox" ${controls.mouse?'checked':''}> Steruj myszą</label>
       <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
       <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
