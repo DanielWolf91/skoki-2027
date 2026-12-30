@@ -304,7 +304,11 @@
 .career-shell button[data-primary]:hover:enabled{background:linear-gradient(135deg,#b5f8e7,#a2f0fe)}
 #career-review-controls button[aria-pressed="true"]{background:#9ef0db;border-color:#9ef0db;color:#07222b;font-weight:800}
 .career-setup input,.career-setup select{border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18)}
-@media(max-width:590px){.career-tabs{border-radius:18px}}
+@media(max-width:590px){
+  #panel[data-kind="career"]{max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:calc(100% - 14px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+  .career-tabs{border-radius:18px;gap:3px}
+  .career-tabs button,.career-subtabs button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
 .career-cover{--career-image:url(b3aa851a57ffa7ec-career-hill.webp)}
 .career-loadout{--career-gear-image:url(10b44f672abb96ea-career-gear-variants.webp)}
 .career-story-art{--story-image:url(001a8bad3e61fb7a-career-story-scenes.webp)}

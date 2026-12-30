@@ -834,27 +834,32 @@ body:has(#panel[open]:is([data-kind="athlete"],[data-kind="conditions"])) .game 
 #panel[data-kind="hills"] .hill-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:none;overflow:visible}
 #panel[data-kind="hills"] .hill-list button{min-height:34px;padding:5px 8px;font-size:.77rem;line-height:1.2}
 @media(max-width:819px),(max-height:559px){
-  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
-    padding:12px 14px;overflow:hidden;max-height:calc(100dvh - 16px)
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]){
+    padding:12px 14px;overflow:hidden;
+    max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
   }
-  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]) #panel-body{
     overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:2px
   }
-  #panel:is([data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
-    width:min(540px,calc(100% - 16px));margin:auto
+  #panel:is([data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]){
+    width:min(540px,calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));margin:auto
   }
   #panel[data-kind="records"] .record-list,#panel[data-kind="hills"] .hill-list{grid-template-columns:repeat(2,minmax(0,1fr))}
   #panel[data-kind="controls"] .controls-guide-grid{grid-template-columns:1fr}
   #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .settings-row :is(select,input:not([type=range]):not([type=checkbox]):not([type=color])){
     min-height:38px;padding:7px 9px;font-size:.86rem
   }
-  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-dismiss button{
-    min-height:40px;padding:7px 14px;font-size:.86rem
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]) #panel-dismiss button{
+    min-height:40px;padding:7px 14px;font-size:.84rem
+  }
+  #panel :is(.choice-grid button,.athlete-nav button,.athlete-presets button,.camera-sections button,.hills-tabs button){
+    min-width:0;overflow:hidden;text-overflow:ellipsis
   }
 }
-@media(max-width:819px) and (orientation:landscape){
+@media(max-height:559px) and (orientation:landscape){
   #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"]){
-    inset:0 auto 0 max(8px,env(safe-area-inset-left));margin:auto 0;width:min(360px,48vw);max-height:calc(100dvh - 14px)
+    inset:0 auto 0 max(8px,env(safe-area-inset-left));margin:auto 0;
+    width:min(352px,46vw);max-height:calc(100dvh - 14px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
   }
   #panel[data-kind="athlete"] .panel-grid-2,
   #panel[data-kind="camera"] .camera-sliders-grid,
@@ -864,16 +869,18 @@ body:has(#panel[open]:is([data-kind="athlete"],[data-kind="conditions"])) .game 
 }
 @media(orientation:portrait){
   #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"]){
-    inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(520px,calc(100% - 16px));max-height:52dvh;padding:12px 14px
+    inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;
+    width:min(520px,calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height:min(56dvh,calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding:12px 14px
   }
-  #panel[data-kind="conditions"]{max-height:60dvh}
+  #panel[data-kind="conditions"]{max-height:min(62dvh,calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)))}
   #panel[data-kind="athlete"] .athlete-preview-bar{grid-template-columns:1fr 1fr;gap:8px}
   #panel[data-kind="athlete"] #athlete-face-preview{grid-column:1/-1;min-height:38px;font-size:.82rem}
   #panel[data-kind="camera"] .camera-actions button,
   #panel[data-kind="athlete"] .athlete-palette-actions button,
   #panel[data-kind="athlete"] .athlete-nav button,
-  #panel[data-kind="camera"] .camera-sections button{min-height:38px;font-size:.83rem}
-  .choice-grid button{min-height:38px;font-size:.83rem}
+  #panel[data-kind="camera"] .camera-sections button{min-height:38px;font-size:.82rem}
+  .choice-grid button{min-height:38px;font-size:.82rem}
 }
 @media(max-width:520px){
   #panel[data-kind="athlete"] .panel-grid-2,
@@ -1108,27 +1115,29 @@ dialog[data-kind^="round-"] button{border-radius:999px}
 .takeoff-analysis,.record-notice-card{border-top:2px solid var(--pill-mint)}
 .metrics{border-radius:16px;border-color:rgba(184,217,220,.72);box-shadow:0 10px 28px rgba(3,10,18,.40)}
 /* Spójne rozmiary okien dialogowych i przycisków (2 klasy szerokości na desktop + ujednolicona wysokość kontrolek) */
-@media(min-width:820px){
+@media(min-width:820px) and (min-height:560px){
   #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]){
     width:min(408px,44vw);padding:16px 18px
   }
   #panel:is([data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]){
     width:min(780px,calc(100% - 24px));padding:16px 18px
   }
-}
-#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]) #panel-dismiss button{
-  min-height:36px;padding:6px 14px;font-size:.81rem
-}
-#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) .choice-grid button,
-#panel[data-kind="hills"] .hills-tabs button,
-#panel[data-kind="athlete"] .athlete-nav button,
-#panel[data-kind="camera"] .camera-sections button{
-  min-height:34px;padding:5px 10px;font-size:.79rem
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]) #panel-dismiss button{
+    min-height:36px;padding:6px 14px;font-size:.81rem
+  }
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) .choice-grid button,
+  #panel[data-kind="hills"] .hills-tabs button,
+  #panel[data-kind="athlete"] .athlete-nav button,
+  #panel[data-kind="camera"] .camera-sections button{
+    min-height:34px;padding:5px 10px;font-size:.79rem
+  }
 }
 /* 4 zakładki w menu głównym (Szybka gra | Kariera | Multiplayer | Rekordy) */
-#intro .menu-card{width:min(476px,calc(100% - 28px))}
+@media(min-width:651px) and (min-height:501px){
+  #intro .menu-card{width:min(476px,calc(100% - 28px))}
+}
 #intro .menu-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
-#intro .menu-tab{font-size:.76rem;padding:5px 5px}
+#intro .menu-tab{font-size:.76rem;padding:5px 5px;min-width:0}
 .records-tab-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .records-scope-pills{
   display:inline-flex;gap:3px;padding:3px;border-radius:999px;
@@ -1182,7 +1191,15 @@ dialog[data-kind^="round-"] button{border-radius:999px}
   border-radius:0;border:0;border-bottom:3px solid transparent;background:transparent;color:#153c42
 }
 [data-phone-result] .phone-result-tabs button[aria-pressed="true"]{color:#085158;border-bottom-color:#0a947e;background:transparent}
-[data-phone-result] .phone-result-menu button{background:#113d46;border:1px solid #0b2d34;color:#f1fffd}
+[data-phone-result] .tv-result-actions{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px;padding:6px 8px;align-items:center}
+[data-phone-result] .tv-result-actions button{min-height:40px;padding:6px 10px;font-size:.75rem;min-width:0}
+[data-phone-result] .phone-result-more summary{
+  min-height:40px;padding:4px 10px;border-radius:999px;background:#113d46;border:1px solid #0b2d34;color:#f1fffd;
+  font-size:.75rem;font-weight:750;list-style:none
+}
+[data-phone-result] .phone-result-more summary::-webkit-details-marker{display:none}
+[data-phone-result] .phone-result-menu{border-radius:14px;padding:6px;gap:5px}
+[data-phone-result] .phone-result-menu button{min-height:40px;background:#113d46;border:1px solid #0b2d34;color:#f1fffd;padding:6px 12px}
 .game[data-touch-controls] .touch button{
   border-radius:999px;background:var(--pill-bg);border:1px solid var(--pill-border);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(3,10,18,.42)
@@ -1190,24 +1207,84 @@ dialog[data-kind^="round-"] button{border-radius:999px}
 .game[data-touch-controls] .touch button.primary{
   background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));color:var(--pill-ink);border-color:transparent
 }
-/* Responsywność Glass Pill na wąskich ekranach i telefonach */
+/* Responsywność Glass Pill i safe-area na telefonach (iPhone 17 Pro pion & poziom) */
 @media(max-width:650px){
-  #intro .menu-pills{grid-template-columns:minmax(0,1.85fr) repeat(3,minmax(0,1fr))}
-  #intro .menu-tab{font-size:.72rem;padding:5px 3px}
+  .top{
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 9px max(10px,env(safe-area-inset-left));
+    gap:6px
+  }
+  .top-actions button{min-height:34px;padding:5px 10px;font-size:.73rem;white-space:nowrap}
+  #intro .menu-topbar{
+    padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));
+    gap:6px
+  }
+  #intro .menu-pills{grid-template-columns:minmax(0,1.85fr) repeat(3,minmax(0,1fr));gap:5px}
+  #intro .menu-pill{min-width:0;min-height:36px;padding:4px 7px}
+  #intro .menu-card{
+    left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));
+    bottom:max(10px,env(safe-area-inset-bottom));width:auto;
+    max-height:calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius:20px
+  }
+  #intro .menu-tabs{margin:9px 9px 0;padding:3px;gap:3px}
+  #intro .menu-tab{
+    min-height:36px;font-size:.70rem;padding:4px 2px;gap:3px;
+    min-width:0;overflow:hidden;text-overflow:ellipsis
+  }
+  #intro .menu-tab .menu-tab-badge{display:none}
+  #intro .menu-tab .menu-tab-badge[data-alert="true"]{
+    display:inline-block;width:6px;height:6px;padding:0;font-size:0;flex:none
+  }
+  #intro .mode-grid label{min-height:38px;font-size:.75rem;padding:5px 6px;min-width:0;white-space:normal;line-height:1.15}
+  #intro .menu-hill-summary{flex-wrap:wrap;gap:6px}
+  #intro .menu-series-bar{flex-wrap:wrap;gap:6px}
+  #intro #start-gate-choice{flex-wrap:wrap;gap:6px}
+  #intro #start-gate{width:100%;min-width:0}
+  .records-table th,.records-table td{padding:5px 6px;font-size:.72rem}
+  .records-table .rec-skier{max-width:11ch}
+  .records-scope-pills button{min-height:34px;padding:4px 10px;font-size:.73rem}
+}
+@media(max-width:485px){
+  .top{grid-template-columns:1fr auto;gap:6px 8px}
+  .top-actions{grid-column:1/-1;justify-self:stretch;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .top-actions button{width:100%;min-width:0;padding:5px 6px;text-align:center}
+  .metrics{top:calc(102px + env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
+  #gate-standings{top:calc(198px + env(safe-area-inset-top))}
 }
 @media(max-width:560px){
-  #replay-panel.glass-pill{padding:9px 11px 10px;border-radius:20px}
-  #replay-panel.glass-pill .replay-controls{gap:6px}
-  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-chip,#replay-panel.glass-pill .pill-icon,#replay-panel.glass-pill .pill-result{min-height:38px;height:38px}
-  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-icon{width:38px}
-  #replay-panel.glass-pill .replay-capsule button{min-height:32px;height:32px;padding:0 9px}
-  #intro .menu-tabs{margin:10px 10px 0}
+  #replay-panel.glass-pill{
+    width:calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding:9px 10px 10px;border-radius:20px
+  }
+  #replay-panel.glass-pill .replay-controls{justify-content:center;gap:5px}
+  #replay-panel.glass-pill .replay-group{flex-wrap:wrap;justify-content:center;gap:5px}
+  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-chip,#replay-panel.glass-pill .pill-icon,#replay-panel.glass-pill .pill-result{min-height:36px;height:36px}
+  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-icon{width:36px}
+  #replay-panel.glass-pill .pill-chip,#replay-panel.glass-pill .pill-result{padding:0 10px;font-size:.73rem}
+  #replay-panel.glass-pill .replay-capsule button{min-height:30px;height:30px;padding:0 8px;font-size:.72rem}
 }
-@media(max-height:500px) and (orientation:landscape){
+@media(max-height:540px) and (orientation:landscape){
+  .top{padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
+  .metrics{top:calc(56px + env(safe-area-inset-top));right:max(11px,env(safe-area-inset-right))}
+  #gate-standings{top:calc(140px + env(safe-area-inset-top))}
+  #intro .menu-topbar{
+    flex-direction:row;align-items:center;
+    padding:max(5px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 5px max(12px,env(safe-area-inset-left))
+  }
+  #intro .menu-card{
+    left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));
+    bottom:max(8px,env(safe-area-inset-bottom));width:auto;
+    max-height:calc(100dvh - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius:18px
+  }
+  #intro .menu-tabs{margin:6px 10px 0;padding:3px}
+  #intro .menu-tab{min-height:32px;font-size:.73rem;padding:4px 6px}
+  #intro .menu-tab .menu-tab-badge{font-size:.64rem;padding:1px 5px}
+  #intro #start-gate-choice{flex-wrap:wrap;gap:6px}
+  #intro #start-gate{min-width:0;max-width:100%}
   #replay-panel.glass-pill{bottom:max(8px,env(safe-area-inset-bottom));padding:6px 11px;border-radius:18px}
   #replay-panel.glass-pill .replay-controls{margin-top:5px;gap:5px}
-  #intro .menu-tabs{margin:6px 10px 0}
-  .records-table-wrap{max-height:32dvh}
+  .records-table-wrap{max-height:30dvh}
 }
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
@@ -1965,7 +2042,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.11':'__GAME_VERSION__';
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.12':'__GAME_VERSION__';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
