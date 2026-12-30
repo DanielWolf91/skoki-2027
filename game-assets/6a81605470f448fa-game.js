@@ -1614,7 +1614,16 @@ function simulate(stepSize) {
       s.landingQuality=landing.quality;
       s.landing=landing.outcome;
       const fall=s.landing==='Upadek';
-      s.crowdRecord=isHillRecord(s)||isCareerHillRecord(s);
+      const isBest=isHillRecord(s);
+      s.recordBroken=isBest;
+      s.crowdRecord=isBest||isCareerHillRecord(s);
+      if(isBest) {
+        best=s.distance;
+        remember('podmuch-record-'+activeHill.id,best);
+        $('best').textContent=`${num(best)} m`;
+        $('menu-hill-record').textContent=`Rekord ${num(best)} m`;
+        updateRecordLine();
+      }
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.flightLength=age;
       s.touchdownPose=airPose({...s,tick:contactTime,landCountdown:0},recording?.athlete?.technique);
@@ -1832,8 +1841,8 @@ function finish() {
   s.windPoints=official?windCompensation(activeHill,(s.flightWind||0)/Math.max(s.flightLength,.01)):0;
   if(!official||onlineJump)s.gatePoints=0;
   s.points=totalJumpPoints(s.distancePoints,points,s.windPoints,s.gatePoints);
-  const isBest=isHillRecord(s);
-  if(isBest) {
+  const isBest=Boolean(s.recordBroken)||isHillRecord(s);
+  if(isHillRecord(s)) {
     best=s.distance;
     remember('podmuch-record-'+activeHill.id,best);
     $('best').textContent=`${num(best)} m`;
