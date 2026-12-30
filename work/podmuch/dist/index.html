@@ -1555,7 +1555,7 @@ const baseRunoutEnd=232,baseStart=-88;
 const takeoffClearance=12;
 const baseExitX=baseRunoutEnd-8.6,exitHalfGap=1.60;
 const exitOpeningBefore=7.8,exitOpeningAfter=3.8;
-const defaultGate=8,gateNumbers=Array.from({length:12},(_,i)=>i+1);
+const defaultGate=6,gateNumbers=Array.from({length:10},(_,i)=>i+1);
 // Gate separation is measured along the track, not along the horizontal axis.
 let gateDx=.52;
 const startGateX=gate=>initialX-(gate-defaultGate)*gateDx;
@@ -1851,11 +1851,24 @@ const storedGates=stored(startGateKey,{});
 const startGates=Object.fromEntries(['training','contest'].map(mode=>[
   mode,gateNumbers.includes(storedGates?.[mode])?storedGates[mode]:null
 ]));
-const recommendedTrainingGates={planica:12,vikersund:10};
-function menuStartGate(mode) {
-  return startGates[mode]??(mode==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate);
+const recommendedTrainingGates={planica:9,vikersund:8};
+function recommendedGateForConditions(hill=activeHill,wind=s?.baseWind??0,cond=conditions,mode=modeChoice) {
+  const base=mode==='training'?(recommendedTrainingGates[hill.id]??defaultGate):defaultGate;
+  const windShift=clamp(wind>=0?-Math.round(wind*1.35):Math.round(-wind*1.55),-4,4);
+  const sp=snowPhysics(cond,hill);
+  const condShift=sp.trackDrag>=.045?1:(sp.hardness>=.78&&wind>=-.2?-1:0);
+  const gate=clamp(base+windShift+condShift,1,gateNumbers.length);
+  const reasons=[];
+  if(windShift<0) reasons.push('pod wiatr');
+  else if(windShift>0) reasons.push('w plecy');
+  if(condShift>0) reasons.push(cond?.weather==='snow'?'śnieg':'wolne tory');
+  else if(condShift<0) reasons.push('lód');
+  return {gate,base,shift:gate-base,reason:reasons.join(' · ')||'bazowa'};
 }
-const selectedGate=()=>competition?.gate??(!competition&&!careerAttempt&&!onlineJump?menuStartGate(modeChoice):defaultGate);
+function menuStartGate(mode,wind=s?.baseWind??0,cond=conditions) {
+  return startGates[mode]??recommendedGateForConditions(activeHill,wind,cond,mode).gate;
+}
+const selectedGate=(wind=s?.baseWind??0,cond=conditions)=>competition?.gate??(!competition&&!careerAttempt&&!onlineJump?menuStartGate(modeChoice,wind,cond):defaultGate);
 let careerAttempt=null,careerReview=null;
 const cupDifficulties={easy:{reach:-.57,style:-4,fall:.045},medium:{reach:0,style:0,fall:.022},hard:{reach:.47,style:3,fall:.010}};
 const careerRivalAdjustment={easy:-1,medium:0,hard:1};
@@ -1940,7 +1953,7 @@ function juryGate(hill,reference,rows) {
   const lower=last.filter(row=>row.distance>=hill.hs).length>=2||
     last.some(row=>row.distance>hill.hs*1.065);
   const raise=last.every(row=>!row.fall&&row.distance<hill.k*.91);
-  return clamp(gate+(lower?-1:raise?1:0),Math.max(1,reference-2),Math.min(12,reference+2));
+  return clamp(gate+(lower?-1:raise?1:0),Math.max(1,reference-2),Math.min(gateNumbers.length,reference+2));
 }
 function roundGate(hill,stage,rows) {
   const reference=competition.gate??defaultGate;
@@ -1952,7 +1965,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.10':'__GAME_VERSION__';
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.11':'__GAME_VERSION__';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -2157,11 +2170,11 @@ function refreshCareerSummary() {
     'Otwórz Centrum kariery: treningi, sprzęt, kalendarz startów i kadra.';
 }
 function updateSeriesSummary() {
-  const recommended=modeChoice==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate;
+  const rec=recommendedGateForConditions(activeHill,s?.baseWind??0,conditions,modeChoice);
   const parts=[];
   if(Object.hasOwn(startGates,modeChoice)) {
     const gate=startGates[modeChoice];
-    parts.push(`Belka: ${gate==null?`Auto (${recommended})`:gate}`);
+    parts.push(`Belka: ${gate==null?`Auto · ${rec.gate}${rec.shift!==0?` (${rec.reason})`:''}`:gate}`);
   }
   if(modeChoice!=='training') parts.push(trialChoice?'Z próbnym':'Bez próbnego');
   $('menu-series-summary').textContent=parts.join(' · ')||'Domyślne';
@@ -2439,10 +2452,18 @@ function init(wind,windSide=0,variableWind=wind===undefined,keepConditions=false
     [wind,windSide]=careerAttempt.trainingWind??[(sample()-.5)*2.25,(sample()-.5)*1.8];
   }
   if(wind===undefined) {
-    const heading=Math.random()*Math.PI*2,speed=.35+Math.random()*1.75;
+    const heading=Math.random()*Math.PI*2;
+    const maxWind=mix(1.35,2.05,smooth(82,145,activeHill.hs));
+    const speed=.25+Math.random()*(maxWind-.25);
     wind=Math.cos(heading)*speed;windSide=Math.sin(heading)*speed;
   }
-  const gate=selectedGate(),startX=startGateX(gate);
+  if(careerAttempt?.fixedWeather||onlineJump) {
+    Object.assign(conditions,{day:'day',weather:'clear',snowfall:1,trackSnow:0});
+    updateConditions();
+  } else if(keepConditions) updateConditions();
+  else if(competition)setMeetWeather();
+  else rerollConditions();
+  const gate=selectedGate(wind,conditions),startX=startGateX(gate);
   s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,windUp:0,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
     landingStyle:'telemark',mousePitch:0,mouseRoll:0,takeoffPitchBias:0,transitionLock:0,transitionDive:0,transitionStall:0,lateralControl:0,maxAsym:0,
     inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,skiAsym:0,asymError:0,camReset:true};
@@ -2460,16 +2481,11 @@ function init(wind,windSide=0,variableWind=wind===undefined,keepConditions=false
   $('career-review-controls').hidden=true;
   $('online-replay-controls').hidden=true;
   updateWind();
-  if(careerAttempt?.fixedWeather||onlineJump) {
-    Object.assign(conditions,{day:'day',weather:'clear',snowfall:1,trackSnow:0});
-    updateConditions();
-  } else if(keepConditions) updateConditions();
-  else if(competition)setMeetWeather();
-  else rerollConditions();
   $('start-signal').hidden=true;
   $('takeoff-result').hidden=true;
   $('intro').hidden=false;
   refreshCareerSummary();
+  updateModeMenu();
   $('result').hidden=true;
   $('result-place-tile').hidden=true;
   $('result-details').open=false;
@@ -2515,7 +2531,7 @@ const hillPhysProfiles={
   sapporo:{tableDeg:11.0,radiusFactor:1.04,altitude:307,knollExposure:1.25,entryAggression:1.03},
   willingen:{tableDeg:11.0,radiusFactor:.94,altitude:700,knollExposure:1.18,entryAggression:1.05},
   'lake-placid':{tableDeg:11.0,radiusFactor:1.06,altitude:560,knollExposure:1.10,entryAggression:1.02},
-  lahti:{tableDeg:10.5,radiusFactor:1.10,altitude:120,knollExposure:1.12,entryAggression:.96},
+  lahti:{tableDeg:10.5,radiusFactor:1.10,altitude:120,knollExposure:.86,entryAggression:.96},
   'lahti-duza':{tableDeg:10.8,radiusFactor:1.06,altitude:120,knollExposure:1.16,entryAggression:1.02},
   vikersund:{tableDeg:10.5,radiusFactor:.88,altitude:190,knollExposure:1.16,entryAggression:1.24},
   oslo:{tableDeg:11.0,radiusFactor:1.02,altitude:375,knollExposure:1.26,entryAggression:1.04},
@@ -2530,7 +2546,7 @@ function hillPhysics(hill=activeHill) {
     tableDeg:hs>=200?10.7:hs<=105?10.8:11.0,
     radiusFactor:clamp(1.14-(hs-90)/460,.88,1.18),
     altitude:tower?460:740,
-    knollExposure:hs>=200?1.22:1.02,
+    knollExposure:clamp(mix(.62,1.22,smooth(70,220,hs)),.62,1.24),
     entryAggression:clamp(.93+smooth(100,240,hs)*.29,.92,1.24)
   };
 }
@@ -2684,7 +2700,9 @@ function start(stamp=null) {
     menuHill=activeHill;
     competition=createCompetition(modeChoice,activeHill,trialChoice);
     if(modeChoice==='contest') {
-      competition.gate=menuStartGate('contest');
+      competition.gate=menuStartGate('contest',s.baseWind,conditions);
+      const contestRec=startGates.contest==null?recommendedGateForConditions(activeHill,s.baseWind,conditions,'contest'):null;
+      competition.gateReason=contestRec&&contestRec.shift!==0?contestRec.reason:null;
       competition.gateSpeedDelta=gateSpeedChange(activeHill,competition.gate);
     }
     useHill(competition.events[0].hill,false);
@@ -2760,8 +2778,12 @@ function start(stamp=null) {
   if(careerAttempt) $('start-hill').textContent+=' · '+(competition?'Kariera':'Trening kariery');
   const event=competition?.events[competition.index];
   if(event?.team) $('start-hill').textContent=eventRoundName()+' · '+careerTeamTarget(event);
+  const autoRec=!competition&&!careerAttempt&&!onlineJump&&startGates[modeChoice]==null?
+    recommendedGateForConditions(activeHill,s.baseWind,conditions,modeChoice):null;
+  const juryReason=autoRec&&autoRec.shift!==0?autoRec.reason:(competition?.gateReason||null);
   $('start-hill').textContent+=gatePoints?
-    ` · Jury: belka ${competition.gate??defaultGate} → ${gate} (${gatePoints>0?'+':''}${num(gatePoints)} pkt)`:' · Belka '+gate;
+    ` · Jury: belka ${competition.gate??defaultGate} → ${gate} (${gatePoints>0?'+':''}${num(gatePoints)} pkt)`:
+    juryReason?` · Belka ${gate} · Jury (${juryReason})`:' · Belka '+gate;
   openMeet();
   $('start-record').textContent=best?`${num(best)} m`:'—';
   updateWind();
@@ -3187,8 +3209,11 @@ function simulate(stepSize) {
     s.flightWind=(s.flightWind||0)+s.wind*dt;
     const postureLoss=error*error*postureWeight;
     const setting=Math.exp(-1.2*postureLoss);
-    // True 3D relative airflow including vertical updraft / downdraft component (windUp).
-    const ax=s.vx+s.wind, ay=s.vy-(s.windUp||0);
+    // True 3D relative airflow scaled by hill size so 1/hillScale never over-amplifies headwind on small hills.
+    const hillAirScale=smooth(65,132,activeHill.hs);
+    const effWind=s.wind>0?s.wind*mix(.56,1.0,hillAirScale):s.wind*mix(.85,1.0,hillAirScale);
+    const effWindUp=(s.windUp||0)>0?(s.windUp||0)*mix(.50,1.0,hillAirScale):(s.windUp||0)*mix(.85,1.0,hillAirScale);
+    const ax=s.vx+effWind, ay=s.vy-effWindUp;
     const airspeed=Math.hypot(ax,ay,s.vz-s.windSide),path=Math.atan2(ay,ax);
     const target=skiPitchTarget(s,path,age);
     const flex=s.equipment?.flex??1;
@@ -3248,6 +3273,7 @@ function simulate(stepSize) {
     const airAbove=Math.max(0,s.y-terrain(s.x));
     const overHS=Math.max(0,distanceAtX(s.x)/activeHill.hs-.96);
     const cushionFade=1-smooth(0,.10,overHS);
+    const overHSDamp=1-smooth(.01,.11,overHS)*mix(.19,.06,hillAirScale);
     const groundEffect=1+.026*smooth(.45,.95,age)*(1-preparing)*cushionFade*
       Math.exp(-airAbove/(1.55*Math.sqrt(hillScale)));
     const flare=preparing*smooth(.05,.38,(s.pitch-idealFlightPitch)/14)*smooth(.04,.52,s.landCountdown??Infinity);
@@ -3255,7 +3281,7 @@ function simulate(stepSize) {
     const sideDrag=1+(.018*Math.min(2.5,Math.abs(s.windSide))+.028*Math.abs(s.skiAsym))*skiWeight;
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*asymLift*transitionLift*mix(1,.58+.22*flare,preparing)*groundEffect*density;
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*asymLift*transitionLift*overHSDamp*mix(1,.58+.22*flare,preparing)*groundEffect*density;
     const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*transitionDrag*mix(1,1.36+.26*flare,preparing)*density*sideDrag;
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
     s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed+flare*1.45*smooth(2,9,-s.vy))*dt;
@@ -12114,8 +12140,8 @@ $('return-menu').addEventListener('click',returnToMenu);
 function updateModeMenu() {
   $('start-gate-choice').hidden=!Object.hasOwn(startGates,modeChoice);
   const gateSelect=$('start-gate');
-  const recommended=modeChoice==='training'?recommendedTrainingGates[activeHill.id]??defaultGate:defaultGate;
-  gateSelect.innerHTML=`<option value="auto">Domyślna · ${recommended}</option>`+
+  const rec=recommendedGateForConditions(activeHill,s?.baseWind??0,conditions,modeChoice);
+  gateSelect.innerHTML=`<option value="auto">Auto (Jury · ${rec.gate}${rec.shift!==0?' · '+rec.reason:''})</option>`+
     gateNumbers.map(gate=>`<option value="${gate}">${gate}</option>`).join('');
   gateSelect.value=startGates[modeChoice]==null?'auto':String(startGates[modeChoice]);
   $('cup-settings').hidden=modeChoice!=='cup';
@@ -13077,7 +13103,14 @@ function conditionsPanel(){
     for(const b of document.querySelectorAll(`#panel [data-cond-key="${key}"]`)) b.setAttribute('aria-pressed',String(b===btn));
     if(competition)setMeetWeather();else pickCondition(key);
     remember('podmuch-conditions',conditionMode);
-    updateConditions();cameraReset=true;
+    updateConditions();
+    if(s.state==='ready'&&!competition&&!careerAttempt&&!onlineJump&&startGates[modeChoice]==null) {
+      s.gate=selectedGate(s.baseWind,conditions);
+      s.x=startGateX(s.gate);
+      s.y=ramp(s.x);
+      updateModeMenu();
+    }
+    cameraReset=true;
   });
 }
 $('conditions').addEventListener('click',conditionsPanel);
