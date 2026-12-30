@@ -2224,8 +2224,8 @@ function action(style='telemark',stamp=null,source='keyboard',leg=0) {
       if(canTakeoff&&lead> -lateTakeoffWindow&&lead<.68) registerTakeoff(now,lead,power,leg,stamp);
       return;
     }
-    if(s.landingTime===null) {s.landingTime=now;s.landingStyle=style;}
-    else if(source==='mouse'&&style==='both'&&now-s.landingTime<=chordWindow) s.landingStyle='both';
+    if(s.landingTime===null) {s.landingTime=now;s.landingStyle=style;s.landingLeg=leg||1;}
+    else if(source==='mouse'&&style==='both'&&now-s.landingTime<=chordWindow) {s.landingStyle='both';s.landingLeg=0;}
   }
 }
 function runoutPlan() {
@@ -8676,7 +8676,7 @@ function inrunTuck(technique) {
 function preparedLandingPose(actor) {
   if(actor.landingStyle==='both'||actor.landingTime==null)return {...poses.approach,stride:0};
   const time=actor.tick-actor.landingTime;
-  const stride=.11*smooth(0,.17,time)+.165*smooth(.095,.315,time);
+  const stride=(.11*smooth(0,.17,time)+.165*smooth(.095,.315,time))*(actor.landingLeg||1);
   return {...poses.approach,stride};
 }
 // The same half-angle drives the rendered skis and the aerodynamic model.
@@ -8770,7 +8770,8 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     const fall=actor.landing==='Upadek',telemark=actor.landing==='Telemark';
     const shock=landingShock(actor);
     const support=actor.landing==='Podparcie';
-    const target=fall?(fallPoses[actor.fallKind]??poses.fall):support?poses.support:telemark?poses.telemark:poses.absorb;
+    const telemarkTarget=(actor.landingLeg||1)<0?{...poses.telemark,stride:-poses.telemark.stride}:poses.telemark;
+    const target=fall?(fallPoses[actor.fallKind]??poses.fall):support?poses.support:telemark?telemarkTarget:poses.absorb;
     const absorbTime=telemark?mix(.34,.26,shock):fall?.31:mix(.19,.10,shock);
     const contact=blendPose(actor.touchdownPose,target,smooth(0,absorbTime,age));
     if(fall&&actor.fallKind) {
@@ -8794,7 +8795,7 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     posture.knee[1]-=.061*load;
     posture.shoulder[1]-=.104*load;
     posture.head[1]-=.092*load;
-    posture.hip[0]+=posture.stride*(telemark?.24*smooth(0,.30,age)+.32*load:.23*load);
+    posture.hip[0]+=Math.abs(posture.stride)*(telemark?.24*smooth(0,.30,age)+.32*load:.23*load);
     if(actor.state==='outrun'&&age<landingCelebrationEnd&&celebratesLanding(actor)) {
       const start=support?.92:.72;
       const raise=smooth(start,start+.50,age)*(1-smooth(1.70,landingCelebrationEnd,age));
@@ -9338,7 +9339,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     }
   }
   const [noseBend,tailBend]=skiDeflection(actor);
-  const frontLoad=actor.state==='outrun'&&actor.landing==='Telemark'?.26*smooth(0,.24,pose.stride):0;
+  const frontLoad=actor.state==='outrun'&&actor.landing==='Telemark'?.26*smooth(0,.24,Math.abs(pose.stride))*Math.sign(pose.stride||1):0;
   const legs=[];
   let walkingFeet,exitArms;
   if(actor.exitAge!==undefined){
@@ -9846,17 +9847,22 @@ function viewGoal(actor=s,settings=cameraSettings) {
     const {x,y,z}=actor;
     const azimuth=radians(athletePreview.angle),zoom=athletePreview.zoom/100;
     const pitch=athletePreview.pitch??14;
+    const groundAt=(gx,gz)=>actor.previewPhase==='inrun'?Math.max(snowfield(gx,gz),gx<=0&&Math.abs(gz)<4?ramp(gx):-Infinity):snowfield(gx,gz);
     if(actor.facePreview) {
-      const elev=radians(clamp(pitch,-20,34));
+      const elev=radians(clamp(pitch,-12,34));
       const r=.85,horiz=r*Math.cos(elev),vert=r*Math.sin(elev);
-      return {plannedEye:[x+.13+horiz*Math.cos(azimuth),y+1.65+vert,z-horiz*Math.sin(azimuth)],plannedAim:[x+.12,y+1.648,z],
+      const ex=x+.13+horiz*Math.cos(azimuth),ez=z-horiz*Math.sin(azimuth);
+      const ey=Math.max(y+1.65+vert,groundAt(ex,ez)+.28);
+      return {plannedEye:[ex,ey,ez],plannedAim:[x+.12,y+1.648,z],
         focal:Math.min(1.12,1.02*width/height)*zoom};
     }
     const standing=actor.previewPhase==='standing';
     const aimY=y+(standing?.89:.57),aimX=x+(standing?.07:.32);
-    const elev=radians(clamp(pitch,-20,60));
+    const elev=radians(clamp(pitch,-6,62));
     const r=3.8,horiz=r*Math.cos(elev),vert=r*Math.sin(elev);
-    return {plannedEye:[aimX+horiz*Math.cos(azimuth),aimY+vert,z-horiz*Math.sin(azimuth)],
+    const ex=aimX+horiz*Math.cos(azimuth),ez=z-horiz*Math.sin(azimuth);
+    const ey=Math.max(aimY+vert,groundAt(ex,ez)+.40);
+    return {plannedEye:[ex,ey,ez],
       plannedAim:[aimX,aimY,z],focal:Math.min(1.02,.96*width/height)*zoom};
   }
   if(actor.ceremony) {
@@ -10107,8 +10113,9 @@ function landingPowder(actor,age,impact,quality) {
   for(let i=0;i<budget;i++) {
     const sample=landingPowderSamples[i],blade=i%2,side=blade*2-1;
     // The leading ski takes the first load as the skier sinks into telemark.
-    const load=telemark?(blade===1?1.12:.64):1;
-    const delay=.014+sample.delay*.083+(telemark&&blade===0?.032:0);
+    const leadBlade=(actor.landingLeg||1)<0?0:1;
+    const load=telemark?(blade===leadBlade?1.12:.64):1;
+    const delay=.014+sample.delay*.083+(telemark&&blade!==leadBlade?.032:0);
     const t=age-delay,life=.16+.18*sample.life;
     if(t<=0||t>=life) continue;
     const ski=blades[blade],tail=-.16-.62*sample.speed;
@@ -10466,6 +10473,14 @@ function render(elapsed,blend=1,visualTime=0) {
     eye[2]=mix(eye[2],plannedEye[2],k);
   }
   eye[1]=mix(eye[1],plannedEye[1],k);
+  if(!cut&&!ceremony&&shot!=='FPS') {
+    const ex=eye[0],ez=eye[2];
+    let floor=snowfield(ex,ez);
+    if(ex>=0&&Math.abs(ez)<=landingWidth(ex)+2.5) floor=Math.max(floor,terrain(ex));
+    if(ex<=1&&ex>=initialX-6&&Math.abs(ez)<4.8) floor=Math.max(floor,ramp(ex));
+    const minEyeY=floor+(outfitPreview?.36:.48);
+    if(eye[1]<minEyeY) eye[1]=minEyeY;
+  }
   for(let i=0;i<3;i++) aim[i]=mix(aim[i],plannedAim[i],k);
   const forward=normalize(subtract(aim,eye));
   const right=normalize(cross(forward,[0,1,0]));
@@ -10543,14 +10558,10 @@ function render(elapsed,blend=1,visualTime=0) {
     codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
   buildStartBench(gate);
-  const startNearby=Math.abs(actor.x-benchX)<12&&actor.state!=='flight';
-  const showBackdrop=startNearby&&actor.state!=='inrun'&&eye[0]>benchX-1.43;
-  if(publicStart&&startNearby&&['ready','waiting','inrun'].includes(actor.state)) addGateQueue(actor,model,podium,!!rig,benchX);
-  // The tracking camera passes behind the seat at push-off. Keep the beam
-  // in front-facing shots and clear the sightline while following the jumper.
-  const showSeat=actor.state!=='inrun'||eye[0]>=benchX-.16;
-  const startParts=startNearby?[startBench,startDeck,showBackdrop?startBackdrop:emptyOverlay,
-    showSeat?startSeat:emptyOverlay]:[];
+  const startNearby=!ceremony&&(Math.abs(actor.x-benchX)<85||eye[0]<benchX+45);
+  const showBackdrop=startNearby;
+  if(publicStart&&Math.abs(actor.x-benchX)<22&&['ready','waiting','inrun'].includes(actor.state)) addGateQueue(actor,model,podium,!!rig,benchX);
+  const startParts=startNearby?[startBench,startDeck,startBackdrop,startSeat]:[];
   const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of [...overlays,...startParts]) model.push(...faces);
@@ -11078,7 +11089,7 @@ $('panel').addEventListener('pointermove',e=>{
       followUntil=performance.now()+250;
     } else {
       athletePreview.angle=athletePreview.angle-dx*.65;
-      athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-20,60);
+      athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-6,62);
       athletePreview.dirty=true;
       syncAthletePreviewSliders();
     }
@@ -11092,7 +11103,7 @@ $('panel').addEventListener('pointermove',e=>{
     athleteDrag.x=e.clientX;
     athleteDrag.y=e.clientY;
     athletePreview.angle=athletePreview.angle-dx*.65;
-    athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-20,60);
+    athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-6,62);
     athletePreview.dirty=true;
     syncAthletePreviewSliders();
   }
@@ -11536,7 +11547,7 @@ function controlsPanel() {
         <div><dt>Lewy przycisk · Start</dt><dd>Kliknij scenę, gdy skoczek siedzi na belce.</dd></div>
         <div><dt>Góra / dół · Balans i lot</dt><dd>Ruszaj delikatnie. Domyślnie ruch w dół pochyla skoczka w locie, a ruch w górę go unosi.</dd></div>
         <div><dt>Oba przyciski razem · Pełne wybicie</dt><dd>Wciśnij lewy i prawy przycisk na końcu progu. Jeden przycisk daje połowę siły.</dd></div>
-        <div><dt>Jeden przycisk · Telemark</dt><dd>Tuż przed kontaktem ze śniegiem kliknij lewym albo prawym.</dd></div>
+        <div><dt>Jeden przycisk · Telemark</dt><dd>Lewy wysuwa lewą nogę, prawy wysuwa prawą nogę do przodu.</dd></div>
         <div><dt>Oba przyciski razem · Lądowanie obunóż</dt><dd>Wciśnij lewy i prawy tuż przed kontaktem ze śniegiem.</dd></div>
       </dl><div class="settings-row"><label><input id="mouse-enabled" type="checkbox" ${controls.mouse?'checked':''}> Steruj myszą</label>
       <label for="mouse-sensitivity">Czułość <output id="mouse-value">${controls.sensitivity}%</output></label>
