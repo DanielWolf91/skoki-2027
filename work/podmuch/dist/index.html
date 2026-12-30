@@ -1107,8 +1107,82 @@ dialog[data-kind^="round-"] button{border-radius:999px}
 .tv-id{border-left:4px solid var(--pill-mint)}
 .takeoff-analysis,.record-notice-card{border-top:2px solid var(--pill-mint)}
 .metrics{border-radius:16px;border-color:rgba(184,217,220,.72);box-shadow:0 10px 28px rgba(3,10,18,.40)}
+/* Spójne rozmiary okien dialogowych i przycisków (2 klasy szerokości na desktop + ujednolicona wysokość kontrolek) */
+@media(min-width:820px){
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]){
+    width:min(408px,44vw);padding:16px 18px
+  }
+  #panel:is([data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]){
+    width:min(780px,calc(100% - 24px));padding:16px 18px
+  }
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"],[data-kind="online"]) #panel-dismiss button{
+  min-height:36px;padding:6px 14px;font-size:.81rem
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) .choice-grid button,
+#panel[data-kind="hills"] .hills-tabs button,
+#panel[data-kind="athlete"] .athlete-nav button,
+#panel[data-kind="camera"] .camera-sections button{
+  min-height:34px;padding:5px 10px;font-size:.79rem
+}
+/* 4 zakładki w menu głównym (Szybka gra | Kariera | Multiplayer | Rekordy) */
+#intro .menu-card{width:min(476px,calc(100% - 28px))}
+#intro .menu-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#intro .menu-tab{font-size:.76rem;padding:5px 5px}
+.records-tab-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.records-scope-pills{
+  display:inline-flex;gap:3px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)
+}
+.records-scope-pills button{
+  min-height:30px;padding:4px 12px;border-radius:999px;border:0;background:transparent;
+  color:#cbe3ec;font-size:.75rem;font-weight:750
+}
+.records-scope-pills button[aria-pressed="true"]{background:var(--pill-mint);color:var(--pill-ink);font-weight:800}
+.records-tab-meta{display:flex;align-items:center;gap:6px;font-size:.72rem;color:#a9cad6}
+.records-tab-meta button{min-height:28px;padding:3px 10px;font-size:.72rem}
+.records-table-wrap{
+  max-height:min(260px,36dvh);overflow:auto;overscroll-behavior:contain;
+  border-radius:14px;border:1px solid rgba(255,255,255,.11);background:rgba(7,18,28,.55)
+}
+.records-table{width:100%;border-collapse:collapse;font-size:.76rem;font-variant-numeric:tabular-nums}
+.records-table thead th{
+  position:sticky;top:0;z-index:1;padding:6px 8px;text-align:left;font-size:.69rem;
+  letter-spacing:.04em;text-transform:uppercase;color:#9fc2cf;background:rgba(10,24,36,.96);
+  border-bottom:1px solid rgba(255,255,255,.12)
+}
+.records-table th:nth-child(2),.records-table td:nth-child(2){text-align:right;white-space:nowrap}
+.records-table th:nth-child(4),.records-table td:nth-child(4){text-align:right;white-space:nowrap}
+.records-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.07);color:#e7f5fa}
+.records-table tbody tr:last-child td{border-bottom:0}
+.records-table tbody tr[data-current]{background:rgba(158,240,219,.13)}
+.records-table .rec-dist{font-weight:850;color:var(--pill-mint)}
+.records-table .rec-skier{display:inline-flex;align-items:center;gap:5px;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.records-table .flag{width:15px;height:10px;flex:none}
+.records-table .rec-ver{
+  display:inline-block;padding:1px 6px;border-radius:999px;font-size:.67rem;font-weight:750;
+  background:rgba(255,255,255,.09);color:#b7d8e4
+}
+.records-tab-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.72rem;color:#a9cad6}
+.records-tab-footer button{min-height:30px;padding:4px 11px;font-size:.73rem}
+/* Naprawa kontrastu przycisków na jasnym panelu wyniku po skoku */
 .broadcast-result{border-radius:20px;box-shadow:0 18px 48px rgba(3,10,18,.44)}
-.tv-result-actions button{border-radius:999px}
+.tv-result-actions{gap:7px;padding:7px 13px 9px}
+.tv-result-actions button{
+  border-radius:999px;min-height:36px;padding:6px 13px;font-size:.77rem;font-weight:750;
+  background:#113d46;border:1px solid #0b2d34;color:#f1fffd
+}
+.tv-result-actions button:hover{background:#195560;border-color:#0f414b;color:#ffffff}
+.tv-result-actions button.primary{
+  background:linear-gradient(135deg,#0b5962,#0f7479);border-color:#08474e;color:#ffffff;
+  box-shadow:0 4px 14px rgba(9,71,78,.28)
+}
+.tv-result-actions button.primary:hover{background:linear-gradient(135deg,#0f6b75,#148a90)}
+[data-phone-result] .phone-result-tabs button{
+  border-radius:0;border:0;border-bottom:3px solid transparent;background:transparent;color:#153c42
+}
+[data-phone-result] .phone-result-tabs button[aria-pressed="true"]{color:#085158;border-bottom-color:#0a947e;background:transparent}
+[data-phone-result] .phone-result-menu button{background:#113d46;border:1px solid #0b2d34;color:#f1fffd}
 .game[data-touch-controls] .touch button{
   border-radius:999px;background:var(--pill-bg);border:1px solid var(--pill-border);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(3,10,18,.42)
@@ -1117,6 +1191,10 @@ dialog[data-kind^="round-"] button{border-radius:999px}
   background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));color:var(--pill-ink);border-color:transparent
 }
 /* Responsywność Glass Pill na wąskich ekranach i telefonach */
+@media(max-width:650px){
+  #intro .menu-pills{grid-template-columns:minmax(0,1.85fr) repeat(3,minmax(0,1fr))}
+  #intro .menu-tab{font-size:.72rem;padding:5px 3px}
+}
 @media(max-width:560px){
   #replay-panel.glass-pill{padding:9px 11px 10px;border-radius:20px}
   #replay-panel.glass-pill .replay-controls{gap:6px}
@@ -1129,6 +1207,7 @@ dialog[data-kind^="round-"] button{border-radius:999px}
   #replay-panel.glass-pill{bottom:max(8px,env(safe-area-inset-bottom));padding:6px 11px;border-radius:18px}
   #replay-panel.glass-pill .replay-controls{margin-top:5px;gap:5px}
   #intro .menu-tabs{margin:6px 10px 0}
+  .records-table-wrap{max-height:32dvh}
 }
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
@@ -1142,7 +1221,7 @@ dialog[data-kind^="round-"] button{border-radius:999px}
   <header class="top" id="game-header" hidden>
     <div class="brand"><span class="mark" aria-hidden="true">◢</span>SKOKI 2027</div>
     <div class="location"><span id="hill-name">Wielka Krokiew</span><small id="hill-details">K125 / HS140</small></div>
-    <nav class="top-actions" aria-label="Gra"><button id="camera" aria-label="Kamera i grafika">Kamera</button><button id="conditions" aria-label="Pogoda i pora dnia">Pogoda</button><button id="guide">Sterowanie</button><button id="records">Rekordy</button></nav>
+    <nav class="top-actions" aria-label="Gra"><button id="camera" aria-label="Kamera i grafika">Kamera</button><button id="conditions" aria-label="Pogoda i pora dnia">Pogoda</button><button id="guide">Sterowanie</button></nav>
   </header>
   <section class="metrics" id="jump-metrics" aria-label="Parametry skoku">
     <div class="metrics-cell wind-cell">
@@ -1188,7 +1267,6 @@ dialog[data-kind^="round-"] button{border-radius:999px}
         <button class="menu-pill" id="menu-weather" type="button" title="Pogoda i pora dnia" aria-label="Pogoda i pora dnia"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="pill-hide-xs menu-pill-text" id="menu-conditions">Losowa</span></button>
         <button class="menu-pill" id="menu-camera" type="button" title="Kamera i grafika" aria-label="Kamera i grafika"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="pill-hide-xs menu-pill-text" id="menu-camera-name">Transmisja</span></button>
         <button class="menu-pill" id="menu-controls" type="button" title="Sterowanie" aria-label="Sterowanie"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg><span class="pill-hide-xs">Sterowanie</span><span id="menu-input" hidden></span></button>
-        <button class="menu-pill" id="menu-records" type="button" title="Rekordy skoczni" aria-label="Rekordy skoczni"><svg class="menu-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span class="pill-hide-xs">Rekordy</span></button>
       </nav>
     </header>
     <div class="menu-card" id="menu-card">
@@ -1196,6 +1274,7 @@ dialog[data-kind^="round-"] button{border-radius:999px}
         <button class="menu-tab" id="menu-tab-quick" type="button" role="tab" aria-selected="true" aria-controls="menu-pane-quick">Szybka gra</button>
         <button class="menu-tab" id="menu-tab-career" type="button" role="tab" aria-selected="false" aria-controls="menu-pane-career"><span>Kariera</span><span class="menu-tab-badge" id="menu-career-tab-badge">Nowa</span></button>
         <button class="menu-tab" id="menu-tab-online" type="button" role="tab" aria-selected="false" aria-controls="menu-pane-online">Multiplayer</button>
+        <button class="menu-tab" id="menu-tab-records" type="button" role="tab" aria-selected="false" aria-controls="menu-pane-records">Rekordy</button>
       </div>
       <div class="menu-pane" id="menu-pane-quick" role="tabpanel" aria-labelledby="menu-tab-quick">
         <fieldset class="mode-setup" id="game-mode"><legend class="sr-only">Szybka gra</legend>
@@ -1260,6 +1339,28 @@ dialog[data-kind^="round-"] button{border-radius:999px}
         </div>
         <div class="menu-online-side">
           <button class="menu-primary-btn" id="menu-online" type="button">Otwórz pokoje multiplayer</button>
+        </div>
+      </div>
+      <div class="menu-pane" id="menu-pane-records" role="tabpanel" aria-labelledby="menu-tab-records" hidden>
+        <div class="records-tab-bar">
+          <div class="records-scope-pills" role="group" aria-label="Zakres rekordów">
+            <button id="records-scope-global" type="button" aria-pressed="true">Globalne</button>
+            <button id="records-scope-local" type="button" aria-pressed="false">Moje lokalne</button>
+          </div>
+          <div class="records-tab-meta">
+            <span id="records-sync-status">GitHub</span>
+            <button id="records-refresh" type="button" title="Odśwież globalne rekordy z GitHuba">Odśwież</button>
+          </div>
+        </div>
+        <div class="records-table-wrap">
+          <table class="records-table" aria-label="Rekordy skoczni">
+            <thead><tr><th scope="col">Skocznia</th><th scope="col">Rekord</th><th scope="col">Zawodnik</th><th scope="col">Wersja</th></tr></thead>
+            <tbody id="records-tab-rows"></tbody>
+          </table>
+        </div>
+        <div class="records-tab-footer">
+          <span id="records-tab-note">Ustany skok zapisuje rekord natychmiast po wylądowaniu.</span>
+          <button id="records-open-saves" type="button">Eksport / zapisy</button>
         </div>
       </div>
     </div>
@@ -1851,10 +1952,157 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.10':'__GAME_VERSION__';
+const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
+let globalRecords={};
+let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
 function hillRecord(hill) {
   return Number(stored('podmuch-record-'+hill.id,hill.id===zakopane.id?stored('podmuch-v1-best',0):0))||0;
 }
-const menuTabs=['quick','career','online'];
+function hillRecordMeta(hill) {
+  const dist=hillRecord(hill);
+  if(!dist) return null;
+  const meta=stored('podmuch-record-meta-'+hill.id,null);
+  if(meta&&typeof meta==='object'&&Number(meta.distance)===dist) return meta;
+  return {distance:dist,athlete:athlete?.name||'Zawodnik',country:athlete?.country||'POL',version:meta?.version||'—'};
+}
+function saveLocalHillRecord(hill,distance,jumper=currentJumper()) {
+  const dist=Math.round(distance*2)/2;
+  remember('podmuch-record-'+hill.id,dist);
+  const entry={distance:dist,athlete:(jumper?.name||'Zawodnik').slice(0,28),
+    country:Object.hasOwn(countries,jumper?.country)?jumper.country:'POL',
+    version:gameVersion,updatedAt:new Date().toISOString()};
+  remember('podmuch-record-meta-'+hill.id,entry);
+  return entry;
+}
+async function resolveRecordsApi() {
+  if(recordsApiUrl!==null) return recordsApiUrl;
+  try {
+    const res=await fetch(new URL('multiplayer-config.json',location.href),{cache:'no-store'});
+    const cfg=await res.json();
+    if(typeof cfg?.api==='string'&&cfg.api) {
+      recordsApiUrl=new URL(cfg.api,location.href).href.replace(/\/api\/rooms\/?$/,'/api/records');
+      return recordsApiUrl;
+    }
+  } catch {}
+  recordsApiUrl='';
+  return '';
+}
+function mergeGlobalRecords(source) {
+  if(!source||typeof source!=='object') return;
+  for(const [id,rec] of Object.entries(source)) {
+    if(!rec||!Number.isFinite(Number(rec.distance))) continue;
+    const prev=globalRecords[id];
+    if(!prev||Number(rec.distance)>Number(prev.distance)) {
+      globalRecords[id]={distance:Number(rec.distance),athlete:String(rec.athlete||'Zawodnik').slice(0,28),
+        country:Object.hasOwn(countries,rec.country)?rec.country:'POL',
+        version:String(rec.version||'—').slice(0,16),updatedAt:rec.updatedAt||''};
+    }
+  }
+}
+async function loadGlobalRecords(force=false) {
+  if(globalRecordsBusy||(globalRecordsLoaded&&!force)) {renderRecordsTab();return;}
+  globalRecordsBusy=true;
+  const status=$('records-sync-status');
+  if(status) status.textContent='Ładowanie…';
+  let syncedFrom='';
+  try {
+    const gh=await fetch(`${globalRecordsRawUrl}?t=${Math.floor(Date.now()/30000)}`,{cache:'no-store'});
+    if(gh.ok) {
+      const payload=await gh.json();
+      mergeGlobalRecords(payload?.records);
+      syncedFrom='GitHub';
+    }
+  } catch {}
+  if(!syncedFrom) {
+    try {
+      const localFile=await fetch(new URL('records.json',location.href),{cache:'no-store'});
+      if(localFile.ok) {
+        const payload=await localFile.json();
+        mergeGlobalRecords(payload?.records);
+        syncedFrom='GitHub';
+      }
+    } catch {}
+  }
+  try {
+    const endpoint=await resolveRecordsApi();
+    if(endpoint) {
+      const apiRes=await fetch(endpoint,{cache:'no-store'});
+      if(apiRes.ok) {
+        const payload=await apiRes.json();
+        mergeGlobalRecords(payload?.records);
+        syncedFrom=syncedFrom?'GitHub + Live':'Live';
+      }
+    }
+  } catch {}
+  globalRecordsLoaded=true;
+  globalRecordsBusy=false;
+  if(status) status.textContent=syncedFrom?`${syncedFrom} · v${gameVersion}`:`Offline · v${gameVersion}`;
+  renderRecordsTab();
+}
+async function submitGlobalRecord(hill,entry) {
+  if(!hill||!entry||!starterHills.some(h=>h.id===hill.id)) return;
+  const currentGlobal=globalRecords[hill.id];
+  if(!currentGlobal||entry.distance>currentGlobal.distance) {
+    globalRecords[hill.id]={...entry};
+    if(activeMenuTab==='records') renderRecordsTab();
+  }
+  try {
+    const endpoint=await resolveRecordsApi();
+    if(!endpoint) return;
+    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({hillId:hill.id,hs:hill.hs,distance:entry.distance,athlete:entry.athlete,country:entry.country,version:entry.version})});
+    if(res.ok) {
+      const payload=await res.json();
+      mergeGlobalRecords(payload?.records);
+      if(activeMenuTab==='records') renderRecordsTab();
+    }
+  } catch {}
+}
+function renderRecordsTab() {
+  const tbody=$('records-tab-rows');
+  if(!tbody) return;
+  tbody.innerHTML='';
+  const isGlobal=recordsScope==='global';
+  $('records-scope-global')?.setAttribute('aria-pressed',String(isGlobal));
+  $('records-scope-local')?.setAttribute('aria-pressed',String(!isGlobal));
+  const list=isGlobal?[activeHill,...starterHills.filter(item=>item.id!==activeHill.id)]:
+    [activeHill,...[...starterHills,...savedHills].filter(item=>item.id!==activeHill.id)];
+  for(const hill of list) {
+    const rec=isGlobal?globalRecords[hill.id]:hillRecordMeta(hill);
+    const tr=document.createElement('tr');
+    if(hill.id===activeHill.id) tr.dataset.current='';
+    const tdHill=document.createElement('td');
+    tdHill.textContent=hill.name;
+    const tdDist=document.createElement('td');
+    tdDist.className='rec-dist';
+    tdDist.textContent=rec?`${num(rec.distance)} m`:'—';
+    const tdSkier=document.createElement('td');
+    if(rec) {
+      const wrap=document.createElement('span');
+      wrap.className='rec-skier';
+      const flag=document.createElement('span');
+      flag.className='flag';
+      flag.dataset.flag=rec.country||'POL';
+      flag.setAttribute('aria-hidden','true');
+      const nameSpan=document.createElement('span');
+      nameSpan.textContent=rec.athlete||'Zawodnik';
+      wrap.title=rec.athlete||'Zawodnik';
+      wrap.append(flag,nameSpan);
+      tdSkier.append(wrap);
+    } else tdSkier.textContent='—';
+    const tdVer=document.createElement('td');
+    if(rec&&rec.version&&rec.version!=='—') {
+      const badge=document.createElement('span');
+      badge.className='rec-ver';
+      badge.textContent=rec.version.startsWith('v')?rec.version:`v${rec.version}`;
+      tdVer.append(badge);
+    } else tdVer.textContent='—';
+    tr.append(tdHill,tdDist,tdSkier,tdVer);
+    tbody.append(tr);
+  }
+}
+const menuTabs=['quick','career','online','records'];
 let activeMenuTab='quick';
 const careerChapterNames=['Młodzik','Junior','FIS Cup','Puchar Kontynentalny','Puchar Świata','Sezon mistrzowski'];
 const careerClubNames={podhale:'KS Podhale',beskidy:'KS Beskidy'};
@@ -1865,6 +2113,7 @@ function selectMenuTab(tab) {
     $('menu-tab-'+name).setAttribute('aria-selected',String(name===tab));
     $('menu-pane-'+name).hidden=name!==tab;
   }
+  if(tab==='records') loadGlobalRecords();
 }
 function refreshCareerSummary() {
   let saved=null;
@@ -3049,11 +3298,17 @@ function simulate(stepSize) {
       s.recordBroken=isBest;
       s.crowdRecord=isBest||isCareerHillRecord(s);
       if(isBest) {
-        best=s.distance;
-        remember('podmuch-record-'+activeHill.id,best);
+        const entry=saveLocalHillRecord(activeHill,s.distance,recording?.athlete||currentJumper());
+        best=entry.distance;
         $('best').textContent=`${num(best)} m`;
         $('menu-hill-record').textContent=`Rekord ${num(best)} m`;
         updateRecordLine();
+        submitGlobalRecord(activeHill,entry);
+      } else if(!fall&&!onlineJump&&!careerAttempt&&s.distance>0) {
+        const currentGlobal=globalRecords[activeHill.id];
+        if(currentGlobal&&s.distance>currentGlobal.distance) {
+          submitGlobalRecord(activeHill,saveLocalHillRecord(activeHill,s.distance,recording?.athlete||currentJumper()));
+        }
       }
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.flightLength=age;
@@ -5088,10 +5343,13 @@ function setReplayPanelHidden(hidden) {
   $('replay-panel').hidden=!!hidden;
   if($('replay-show')) $('replay-show').hidden=!hidden;
 }
+const replayOrbit={yaw:0,pitch:0,zoom:1};
+function resetReplayOrbit() {replayOrbit.yaw=0;replayOrbit.pitch=0;replayOrbit.zoom=1;}
 function openReplay(record=false,returnToTable=false) {
   if(s.state!=='result'||!recording?.frames.length) return false;
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
+  resetReplayOrbit();
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
   replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false,panelHidden:false};
   offerReplayVideo();
@@ -10961,6 +11219,16 @@ function render(elapsed,blend=1,visualTime=0) {
     tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   let {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
+  if(replay&&!replay.fps&&(Math.abs(replayOrbit.yaw)>1e-4||Math.abs(replayOrbit.pitch)>1e-4||Math.abs(replayOrbit.zoom-1)>1e-4)) {
+    const ox=plannedEye[0]-plannedAim[0],oy=plannedEye[1]-plannedAim[1],oz=plannedEye[2]-plannedAim[2];
+    const dist=Math.max(1.2,Math.hypot(ox,oy,oz))*replayOrbit.zoom;
+    const baseAz=Math.atan2(oz,ox);
+    const baseEl=Math.asin(clamp(oy/Math.max(.001,Math.hypot(ox,oy,oz)),-.96,.96));
+    const az=baseAz+replayOrbit.yaw;
+    const el=clamp(baseEl+replayOrbit.pitch,-.35,1.22);
+    const horiz=dist*Math.cos(el);
+    plannedEye=[plannedAim[0]+horiz*Math.cos(az),plannedAim[1]+dist*Math.sin(el),plannedAim[2]+horiz*Math.sin(az)];
+  }
   let swapActive=false;
   if(skySwap&&!cut&&!openingFilm&&!replay&&!cpuShow&&!ceremony&&!onlineLive&&!cameraReset&&!s.camReset) {
     swapActive=true;
@@ -11455,7 +11723,8 @@ function beginCameraDrag(e,fromPreview=false) {
   const middle=e.button===1;
   if(middle) e.preventDefault();
   e.target.setPointerCapture(e.pointerId);
-  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview,
+  const inReplay=Boolean(replay&&!replay.fps&&!fromPreview);
+  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview,inReplay,
     pan:fromPreview&&e.button===0,middle,locked:false};
   if(fromPreview) $('panel').dataset.cameraDrag='';
   if(!middle)return;
@@ -11476,7 +11745,10 @@ function moveCameraDrag(e) {
   if(cameraDrag?.id!==e.pointerId) return false;
   const dx=cameraDrag.locked?(e.movementX||0):e.clientX-cameraDrag.x;
   const dy=cameraDrag.locked?(e.movementY||0):e.clientY-cameraDrag.y;
-  if(cameraDrag.pan) {
+  if(cameraDrag.inReplay) {
+    replayOrbit.yaw-=dx*.0082;
+    replayOrbit.pitch=clamp(replayOrbit.pitch+dy*.0056,-.55,.95);
+  } else if(cameraDrag.pan) {
     const {freeWidth,freeHeight}=cameraPreviewArea();
     cameraSettings.frameX=clamp(cameraSettings.frameX+100*dx/freeWidth,-frameLimit,frameLimit);
     cameraSettings.frameY=clamp(cameraSettings.frameY+100*dy/freeHeight,-frameLimit,frameLimit);
@@ -11492,12 +11764,12 @@ function moveCameraDrag(e) {
 function endCameraDrag(e) {
   if(!cameraDrag||(e&&cameraDrag.id!==e.pointerId)) return;
   if(e?.type==='lostpointercapture'&&cameraDrag.locked)return;
-  const {id,surface,fromPreview,locked}=cameraDrag;
+  const {id,surface,fromPreview,locked,inReplay}=cameraDrag;
   cameraDrag=null;
   if(locked&&document.pointerLockElement===surface)document.exitPointerLock();
   if(surface.hasPointerCapture?.(id)) surface.releasePointerCapture(id);
   if(fromPreview) delete $('panel').dataset.cameraDrag;
-  saveCamera();
+  if(!inReplay) saveCamera();
 }
 document.addEventListener?.('pointerlockchange',()=>{
   if(document.pointerLockElement&&document.pointerLockElement===cameraLockTarget) {
@@ -11523,11 +11795,18 @@ function zoomCameraWithWheel(e,fromPreview=false) {
   if(e.ctrlKey||e.metaKey||!e.deltaY) return;
   e.preventDefault();
   const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
+  if(replay&&!replay.fps&&!fromPreview) {
+    replayOrbit.zoom=clamp(replayOrbit.zoom*Math.exp(clamp(pixels,-180,180)*.0019),.40,3.0);
+    return;
+  }
   const next=clamp(cameraSettings.zoom*Math.exp(-clamp(pixels,-180,180)*.0018),minZoom,maxZoom);
   cameraSettings.zoom=Math.round(next*10)/10;
   if(fromPreview) syncCameraSliders();
   saveCamera();
 }
+stage?.addEventListener('dblclick',e=>{
+  if(replay&&!replay.fps&&gameSurface(e.target)&&!$('panel').open) resetReplayOrbit();
+});
 stage?.addEventListener('wheel',e=>{
   if(gameSurface(e.target)&&!$('panel').open) zoomCameraWithWheel(e);
 },{passive:false});
@@ -12229,8 +12508,12 @@ function recordsPanel() {
     }
   });
 }
-$('records').addEventListener('click',recordsPanel);
-$('menu-records').addEventListener('click',recordsPanel);
+$('records')?.addEventListener('click',recordsPanel);
+$('menu-records')?.addEventListener('click',()=>selectMenuTab('records'));
+$('records-scope-global')?.addEventListener('click',()=>{recordsScope='global';loadGlobalRecords();});
+$('records-scope-local')?.addEventListener('click',()=>{recordsScope='local';renderRecordsTab();});
+$('records-refresh')?.addEventListener('click',()=>{recordsScope='global';loadGlobalRecords(true);});
+$('records-open-saves')?.addEventListener('click',recordsPanel);
 let venueSerial=0,pendingHill=null,hillSwapTimer=null;
 function applyPendingHill() {
   if(!pendingHill)return;

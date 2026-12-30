@@ -4,7 +4,9 @@ const {deflateSync}=require('node:zlib');
 const esbuild=require('esbuild');
 
 const root=__dirname;
-const markup=fs.readFileSync(path.join(root,'dist','index.html'),'utf8');
+const versionData=JSON.parse(fs.readFileSync(path.join(root,'version.json'),'utf8'));
+const gameVersion=`${versionData.major}.${versionData.minor}.${versionData.patch}`;
+const markup=fs.readFileSync(path.join(root,'dist','index.html'),'utf8').replaceAll('__GAME_VERSION__',gameVersion);
 const placeholder='<!-- PODMUCH_RENDERER -->';
 if (!markup.includes(placeholder)) throw new Error('Brak miejsca na kod renderera w HTML.');
 const careerCode=esbuild.buildSync({

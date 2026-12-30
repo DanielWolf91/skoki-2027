@@ -420,10 +420,157 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
+const gameVersion='1.7.10'.startsWith('__')?'1.7.10':'1.7.10';
+const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
+let globalRecords={};
+let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
 function hillRecord(hill) {
   return Number(stored('podmuch-record-'+hill.id,hill.id===zakopane.id?stored('podmuch-v1-best',0):0))||0;
 }
-const menuTabs=['quick','career','online'];
+function hillRecordMeta(hill) {
+  const dist=hillRecord(hill);
+  if(!dist) return null;
+  const meta=stored('podmuch-record-meta-'+hill.id,null);
+  if(meta&&typeof meta==='object'&&Number(meta.distance)===dist) return meta;
+  return {distance:dist,athlete:athlete?.name||'Zawodnik',country:athlete?.country||'POL',version:meta?.version||'—'};
+}
+function saveLocalHillRecord(hill,distance,jumper=currentJumper()) {
+  const dist=Math.round(distance*2)/2;
+  remember('podmuch-record-'+hill.id,dist);
+  const entry={distance:dist,athlete:(jumper?.name||'Zawodnik').slice(0,28),
+    country:Object.hasOwn(countries,jumper?.country)?jumper.country:'POL',
+    version:gameVersion,updatedAt:new Date().toISOString()};
+  remember('podmuch-record-meta-'+hill.id,entry);
+  return entry;
+}
+async function resolveRecordsApi() {
+  if(recordsApiUrl!==null) return recordsApiUrl;
+  try {
+    const res=await fetch(new URL('multiplayer-config.json',location.href),{cache:'no-store'});
+    const cfg=await res.json();
+    if(typeof cfg?.api==='string'&&cfg.api) {
+      recordsApiUrl=new URL(cfg.api,location.href).href.replace(/\/api\/rooms\/?$/,'/api/records');
+      return recordsApiUrl;
+    }
+  } catch {}
+  recordsApiUrl='';
+  return '';
+}
+function mergeGlobalRecords(source) {
+  if(!source||typeof source!=='object') return;
+  for(const [id,rec] of Object.entries(source)) {
+    if(!rec||!Number.isFinite(Number(rec.distance))) continue;
+    const prev=globalRecords[id];
+    if(!prev||Number(rec.distance)>Number(prev.distance)) {
+      globalRecords[id]={distance:Number(rec.distance),athlete:String(rec.athlete||'Zawodnik').slice(0,28),
+        country:Object.hasOwn(countries,rec.country)?rec.country:'POL',
+        version:String(rec.version||'—').slice(0,16),updatedAt:rec.updatedAt||''};
+    }
+  }
+}
+async function loadGlobalRecords(force=false) {
+  if(globalRecordsBusy||(globalRecordsLoaded&&!force)) {renderRecordsTab();return;}
+  globalRecordsBusy=true;
+  const status=$('records-sync-status');
+  if(status) status.textContent='Ładowanie…';
+  let syncedFrom='';
+  try {
+    const gh=await fetch(`${globalRecordsRawUrl}?t=${Math.floor(Date.now()/30000)}`,{cache:'no-store'});
+    if(gh.ok) {
+      const payload=await gh.json();
+      mergeGlobalRecords(payload?.records);
+      syncedFrom='GitHub';
+    }
+  } catch {}
+  if(!syncedFrom) {
+    try {
+      const localFile=await fetch(new URL('records.json',location.href),{cache:'no-store'});
+      if(localFile.ok) {
+        const payload=await localFile.json();
+        mergeGlobalRecords(payload?.records);
+        syncedFrom='GitHub';
+      }
+    } catch {}
+  }
+  try {
+    const endpoint=await resolveRecordsApi();
+    if(endpoint) {
+      const apiRes=await fetch(endpoint,{cache:'no-store'});
+      if(apiRes.ok) {
+        const payload=await apiRes.json();
+        mergeGlobalRecords(payload?.records);
+        syncedFrom=syncedFrom?'GitHub + Live':'Live';
+      }
+    }
+  } catch {}
+  globalRecordsLoaded=true;
+  globalRecordsBusy=false;
+  if(status) status.textContent=syncedFrom?`${syncedFrom} · v${gameVersion}`:`Offline · v${gameVersion}`;
+  renderRecordsTab();
+}
+async function submitGlobalRecord(hill,entry) {
+  if(!hill||!entry||!starterHills.some(h=>h.id===hill.id)) return;
+  const currentGlobal=globalRecords[hill.id];
+  if(!currentGlobal||entry.distance>currentGlobal.distance) {
+    globalRecords[hill.id]={...entry};
+    if(activeMenuTab==='records') renderRecordsTab();
+  }
+  try {
+    const endpoint=await resolveRecordsApi();
+    if(!endpoint) return;
+    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({hillId:hill.id,hs:hill.hs,distance:entry.distance,athlete:entry.athlete,country:entry.country,version:entry.version})});
+    if(res.ok) {
+      const payload=await res.json();
+      mergeGlobalRecords(payload?.records);
+      if(activeMenuTab==='records') renderRecordsTab();
+    }
+  } catch {}
+}
+function renderRecordsTab() {
+  const tbody=$('records-tab-rows');
+  if(!tbody) return;
+  tbody.innerHTML='';
+  const isGlobal=recordsScope==='global';
+  $('records-scope-global')?.setAttribute('aria-pressed',String(isGlobal));
+  $('records-scope-local')?.setAttribute('aria-pressed',String(!isGlobal));
+  const list=isGlobal?[activeHill,...starterHills.filter(item=>item.id!==activeHill.id)]:
+    [activeHill,...[...starterHills,...savedHills].filter(item=>item.id!==activeHill.id)];
+  for(const hill of list) {
+    const rec=isGlobal?globalRecords[hill.id]:hillRecordMeta(hill);
+    const tr=document.createElement('tr');
+    if(hill.id===activeHill.id) tr.dataset.current='';
+    const tdHill=document.createElement('td');
+    tdHill.textContent=hill.name;
+    const tdDist=document.createElement('td');
+    tdDist.className='rec-dist';
+    tdDist.textContent=rec?`${num(rec.distance)} m`:'—';
+    const tdSkier=document.createElement('td');
+    if(rec) {
+      const wrap=document.createElement('span');
+      wrap.className='rec-skier';
+      const flag=document.createElement('span');
+      flag.className='flag';
+      flag.dataset.flag=rec.country||'POL';
+      flag.setAttribute('aria-hidden','true');
+      const nameSpan=document.createElement('span');
+      nameSpan.textContent=rec.athlete||'Zawodnik';
+      wrap.title=rec.athlete||'Zawodnik';
+      wrap.append(flag,nameSpan);
+      tdSkier.append(wrap);
+    } else tdSkier.textContent='—';
+    const tdVer=document.createElement('td');
+    if(rec&&rec.version&&rec.version!=='—') {
+      const badge=document.createElement('span');
+      badge.className='rec-ver';
+      badge.textContent=rec.version.startsWith('v')?rec.version:`v${rec.version}`;
+      tdVer.append(badge);
+    } else tdVer.textContent='—';
+    tr.append(tdHill,tdDist,tdSkier,tdVer);
+    tbody.append(tr);
+  }
+}
+const menuTabs=['quick','career','online','records'];
 let activeMenuTab='quick';
 const careerChapterNames=['Młodzik','Junior','FIS Cup','Puchar Kontynentalny','Puchar Świata','Sezon mistrzowski'];
 const careerClubNames={podhale:'KS Podhale',beskidy:'KS Beskidy'};
@@ -434,6 +581,7 @@ function selectMenuTab(tab) {
     $('menu-tab-'+name).setAttribute('aria-selected',String(name===tab));
     $('menu-pane-'+name).hidden=name!==tab;
   }
+  if(tab==='records') loadGlobalRecords();
 }
 function refreshCareerSummary() {
   let saved=null;
@@ -1618,11 +1766,17 @@ function simulate(stepSize) {
       s.recordBroken=isBest;
       s.crowdRecord=isBest||isCareerHillRecord(s);
       if(isBest) {
-        best=s.distance;
-        remember('podmuch-record-'+activeHill.id,best);
+        const entry=saveLocalHillRecord(activeHill,s.distance,recording?.athlete||currentJumper());
+        best=entry.distance;
         $('best').textContent=`${num(best)} m`;
         $('menu-hill-record').textContent=`Rekord ${num(best)} m`;
         updateRecordLine();
+        submitGlobalRecord(activeHill,entry);
+      } else if(!fall&&!onlineJump&&!careerAttempt&&s.distance>0) {
+        const currentGlobal=globalRecords[activeHill.id];
+        if(currentGlobal&&s.distance>currentGlobal.distance) {
+          submitGlobalRecord(activeHill,saveLocalHillRecord(activeHill,s.distance,recording?.athlete||currentJumper()));
+        }
       }
       s.distancePoints=distancePoints(activeHill,s.distance);
       s.flightLength=age;
@@ -3657,10 +3811,13 @@ function setReplayPanelHidden(hidden) {
   $('replay-panel').hidden=!!hidden;
   if($('replay-show')) $('replay-show').hidden=!hidden;
 }
+const replayOrbit={yaw:0,pitch:0,zoom:1};
+function resetReplayOrbit() {replayOrbit.yaw=0;replayOrbit.pitch=0;replayOrbit.zoom=1;}
 function openReplay(record=false,returnToTable=false) {
   if(s.state!=='result'||!recording?.frames.length) return false;
   const clips=record?recordReplayClips(recording.frames):null;
   if(record&&!clips) return false;
+  resetReplayOrbit();
   const duration=clips?clips.takeoffLength+clips.landingLength:recording.frames.at(-1).tick;
   replay={time:0,duration,rate:record ? .5 : 1,playing:true,clips,returnToTable,fps:false,panelHidden:false};
   offerReplayVideo();
@@ -9530,6 +9687,16 @@ function render(elapsed,blend=1,visualTime=0) {
     tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
   let {plannedEye,plannedAim,focal:scale}=gateShot?gateOpeningShot(actor,cameraGoal):cameraGoal;
+  if(replay&&!replay.fps&&(Math.abs(replayOrbit.yaw)>1e-4||Math.abs(replayOrbit.pitch)>1e-4||Math.abs(replayOrbit.zoom-1)>1e-4)) {
+    const ox=plannedEye[0]-plannedAim[0],oy=plannedEye[1]-plannedAim[1],oz=plannedEye[2]-plannedAim[2];
+    const dist=Math.max(1.2,Math.hypot(ox,oy,oz))*replayOrbit.zoom;
+    const baseAz=Math.atan2(oz,ox);
+    const baseEl=Math.asin(clamp(oy/Math.max(.001,Math.hypot(ox,oy,oz)),-.96,.96));
+    const az=baseAz+replayOrbit.yaw;
+    const el=clamp(baseEl+replayOrbit.pitch,-.35,1.22);
+    const horiz=dist*Math.cos(el);
+    plannedEye=[plannedAim[0]+horiz*Math.cos(az),plannedAim[1]+dist*Math.sin(el),plannedAim[2]+horiz*Math.sin(az)];
+  }
   let swapActive=false;
   if(skySwap&&!cut&&!openingFilm&&!replay&&!cpuShow&&!ceremony&&!onlineLive&&!cameraReset&&!s.camReset) {
     swapActive=true;
@@ -10024,7 +10191,8 @@ function beginCameraDrag(e,fromPreview=false) {
   const middle=e.button===1;
   if(middle) e.preventDefault();
   e.target.setPointerCapture(e.pointerId);
-  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview,
+  const inReplay=Boolean(replay&&!replay.fps&&!fromPreview);
+  cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY,surface:e.target,fromPreview,inReplay,
     pan:fromPreview&&e.button===0,middle,locked:false};
   if(fromPreview) $('panel').dataset.cameraDrag='';
   if(!middle)return;
@@ -10045,7 +10213,10 @@ function moveCameraDrag(e) {
   if(cameraDrag?.id!==e.pointerId) return false;
   const dx=cameraDrag.locked?(e.movementX||0):e.clientX-cameraDrag.x;
   const dy=cameraDrag.locked?(e.movementY||0):e.clientY-cameraDrag.y;
-  if(cameraDrag.pan) {
+  if(cameraDrag.inReplay) {
+    replayOrbit.yaw-=dx*.0082;
+    replayOrbit.pitch=clamp(replayOrbit.pitch+dy*.0056,-.55,.95);
+  } else if(cameraDrag.pan) {
     const {freeWidth,freeHeight}=cameraPreviewArea();
     cameraSettings.frameX=clamp(cameraSettings.frameX+100*dx/freeWidth,-frameLimit,frameLimit);
     cameraSettings.frameY=clamp(cameraSettings.frameY+100*dy/freeHeight,-frameLimit,frameLimit);
@@ -10061,12 +10232,12 @@ function moveCameraDrag(e) {
 function endCameraDrag(e) {
   if(!cameraDrag||(e&&cameraDrag.id!==e.pointerId)) return;
   if(e?.type==='lostpointercapture'&&cameraDrag.locked)return;
-  const {id,surface,fromPreview,locked}=cameraDrag;
+  const {id,surface,fromPreview,locked,inReplay}=cameraDrag;
   cameraDrag=null;
   if(locked&&document.pointerLockElement===surface)document.exitPointerLock();
   if(surface.hasPointerCapture?.(id)) surface.releasePointerCapture(id);
   if(fromPreview) delete $('panel').dataset.cameraDrag;
-  saveCamera();
+  if(!inReplay) saveCamera();
 }
 document.addEventListener?.('pointerlockchange',()=>{
   if(document.pointerLockElement&&document.pointerLockElement===cameraLockTarget) {
@@ -10092,11 +10263,18 @@ function zoomCameraWithWheel(e,fromPreview=false) {
   if(e.ctrlKey||e.metaKey||!e.deltaY) return;
   e.preventDefault();
   const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
+  if(replay&&!replay.fps&&!fromPreview) {
+    replayOrbit.zoom=clamp(replayOrbit.zoom*Math.exp(clamp(pixels,-180,180)*.0019),.40,3.0);
+    return;
+  }
   const next=clamp(cameraSettings.zoom*Math.exp(-clamp(pixels,-180,180)*.0018),minZoom,maxZoom);
   cameraSettings.zoom=Math.round(next*10)/10;
   if(fromPreview) syncCameraSliders();
   saveCamera();
 }
+stage?.addEventListener('dblclick',e=>{
+  if(replay&&!replay.fps&&gameSurface(e.target)&&!$('panel').open) resetReplayOrbit();
+});
 stage?.addEventListener('wheel',e=>{
   if(gameSurface(e.target)&&!$('panel').open) zoomCameraWithWheel(e);
 },{passive:false});
@@ -10798,8 +10976,12 @@ function recordsPanel() {
     }
   });
 }
-$('records').addEventListener('click',recordsPanel);
-$('menu-records').addEventListener('click',recordsPanel);
+$('records')?.addEventListener('click',recordsPanel);
+$('menu-records')?.addEventListener('click',()=>selectMenuTab('records'));
+$('records-scope-global')?.addEventListener('click',()=>{recordsScope='global';loadGlobalRecords();});
+$('records-scope-local')?.addEventListener('click',()=>{recordsScope='local';renderRecordsTab();});
+$('records-refresh')?.addEventListener('click',()=>{recordsScope='global';loadGlobalRecords(true);});
+$('records-open-saves')?.addEventListener('click',recordsPanel);
 let venueSerial=0,pendingHill=null,hillSwapTimer=null;
 function applyPendingHill() {
   if(!pendingHill)return;

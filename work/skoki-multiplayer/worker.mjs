@@ -303,9 +303,101 @@ export function githubRooms({GITHUB_REPOSITORY:repository,GITHUB_TOKEN:token},fe
   };
 }
 
+const recordVersionPattern=/^\d+\.\d+\.\d+$/;
+function readGlobalRecord(data) {
+  const hillId=text(data?.hillId,64),athlete=text(data?.athlete,28),country=text(data?.country,3),version=text(data?.version,20);
+  const hs=Number(data?.hs),distance=Number(data?.distance);
+  if(!/^[a-z0-9-]+$/.test(hillId)||!athlete||!/^[A-Z]{3}$/.test(country)||!recordVersionPattern.test(version)) {
+    fail(400,'Nieprawidłowe dane rekordu.');
+  }
+  if(!Number.isFinite(hs)||hs<45||hs>260||!Number.isFinite(distance)||distance<20||distance>hs*1.45||distance*2%1!==0) {
+    fail(400,'Nieprawidłowa odległość rekordu.');
+  }
+  return {hillId,distance,athlete,country,version};
+}
+export function recordsAPI(store,{now=Date.now,origins=[]}={}) {
+  return async request=>{
+    const origin=request.headers.get('Origin');
+    const headers={'Cache-Control':'no-store','Vary':'Origin'};
+    const reply=(value,status=200)=>Response.json(value,{status,headers});
+    if(origin) {
+      if(!origins.includes(origin)) return reply({error:'Niedozwolony adres gry.'},403);
+      headers['Access-Control-Allow-Origin']=origin;
+    }
+    if(request.method==='OPTIONS') {
+      return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'}});
+    }
+    try {
+      if(request.method==='GET') {
+        const saved=await store.read();
+        return reply(saved?.board??{updatedAt:null,records:{}});
+      }
+      if(request.method!=='POST') fail(405,'Niedozwolona metoda.');
+      const raw=await request.text();
+      if(raw.length>1024) fail(413,'Zapis jest za duży.');
+      let data;
+      try {data=JSON.parse(raw);} catch {fail(400,'Nieprawidłowe dane rekordu.');}
+      const entry=readGlobalRecord(data);
+      for(let attempt=0;attempt<5;attempt++) {
+        const saved=await store.read();
+        const board=saved?.board??{updatedAt:null,records:{}};
+        const current=board.records?.[entry.hillId];
+        if(current&&Number(current.distance)>=entry.distance) {
+          return reply({updated:false,record:current,records:board.records});
+        }
+        const stamp=new Date(now()).toISOString();
+        const nextRecord={distance:entry.distance,athlete:entry.athlete,country:entry.country,version:entry.version,updatedAt:stamp};
+        const nextBoard={updatedAt:stamp,records:{...(board.records??{}),[entry.hillId]:nextRecord}};
+        if(await store.write(nextBoard,saved?.version??null,entry)) {
+          return reply({updated:true,record:nextRecord,records:nextBoard.records},201);
+        }
+      }
+      fail(503,'Tablica rekordów jest zajęta. Spróbuj ponownie.');
+    } catch (error) {
+      if(error instanceof RoomError) return reply({error:error.message},error.status);
+      return reply({error:'Serwer rekordów jest chwilowo niedostępny.'},503);
+    }
+  };
+}
+export function githubRecords({GITHUB_RECORDS_REPOSITORY,GITHUB_REPOSITORY,GITHUB_TOKEN:token},fetcher=fetch) {
+  const repository=GITHUB_RECORDS_REPOSITORY||GITHUB_REPOSITORY;
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repository??'')||!token) throw new Error('Missing GitHub records configuration');
+  const endpoint=`https://api.github.com/repos/${repository}/contents/records.json`;
+  const headers={'Accept':'application/vnd.github+json','Authorization':`Bearer ${token}`,
+    'X-GitHub-Api-Version':'2022-11-28','User-Agent':'skoki-2027-records'};
+  return {
+    async read() {
+      const response=await fetcher(endpoint,{headers});
+      if(response.status===404) return null;
+      if(!response.ok) throw new Error('GitHub records read failed');
+      const {sha,content}=await response.json();
+      const bytes=Uint8Array.from(atob(content.replace(/\s/g,'')),char=>char.charCodeAt(0));
+      return {board:JSON.parse(new TextDecoder().decode(bytes)),version:sha};
+    },
+    async write(board,version,entry) {
+      const bytes=new TextEncoder().encode(JSON.stringify(board,null,2)+'\n');
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      const encoded=btoa(binary);
+      const message=entry?`Rekord skoczni ${entry.hillId}: ${entry.distance} m (${entry.athlete}, v${entry.version})`:'Aktualizacja rekordów skoczni';
+      const response=await fetcher(endpoint,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
+        body:JSON.stringify({message,content:encoded,...(version?{sha:version}:{})})});
+      if(response.status===409||response.status===422) return false;
+      if(!response.ok) throw new Error('GitHub records write failed');
+      return true;
+    }
+  };
+}
+
 export default {
   fetch(request,env) {
     const origins=(env.GAME_ORIGINS??'https://danielwolf91.github.io').split(',').map(origin=>origin.trim());
+    const pathname=new URL(request.url).pathname;
+    if(pathname==='/api/records') {
+      try {return recordsAPI(githubRecords(env),{origins})(request);}
+      catch {return new Response('Records storage is not configured.',{status:503});}
+    }
     try {return roomAPI(githubRooms(env),{origins})(request);}
     catch {return new Response('Multiplayer storage is not configured.',{status:503});}
   }

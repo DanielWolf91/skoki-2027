@@ -1,4 +1,4 @@
-import { roomAPI } from './worker.mjs';
+import { roomAPI, recordsAPI, githubRecords } from './worker.mjs';
 
 export function d1Rooms(db) {
   return {
@@ -27,11 +27,37 @@ export function d1Rooms(db) {
   };
 }
 
+function d1Records(db) {
+  const key = '__global_records__';
+  return {
+    async read() {
+      const row = await db.prepare('SELECT state, version FROM rooms WHERE code = ?').bind(key).first();
+      return row ? { board: JSON.parse(row.state), version: row.version } : null;
+    },
+    async write(board, version) {
+      const state = JSON.stringify(board);
+      const query = version === null
+        ? db.prepare('INSERT OR IGNORE INTO rooms (code, state, version) VALUES (?, ?, 1)').bind(key, state)
+        : db.prepare('UPDATE rooms SET state = ?, version = version + 1 WHERE code = ? AND version = ?').bind(state, key, version);
+      const result = await query.run();
+      if (!result.success) throw new Error('D1 records write failed');
+      return result.meta.changes === 1;
+    }
+  };
+}
+
 export default {
   fetch(request, env) {
-    if (new URL(request.url).pathname === '/') {
+    const pathname = new URL(request.url).pathname;
+    if (pathname === '/') {
       return new Response('SKOKI 2027 · serwer pokoi', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
-    return roomAPI(d1Rooms(env.DB), { origins: ['https://danielwolf91.github.io'], replays: true, live: true })(request);
+    const origins = ['https://danielwolf91.github.io'];
+    if (pathname === '/api/records') {
+      const store = env.GITHUB_TOKEN && (env.GITHUB_RECORDS_REPOSITORY || env.GITHUB_REPOSITORY)
+        ? githubRecords(env) : d1Records(env.DB);
+      return recordsAPI(store, { origins })(request);
+    }
+    return roomAPI(d1Rooms(env.DB), { origins, replays: true, live: true })(request);
   }
 };
