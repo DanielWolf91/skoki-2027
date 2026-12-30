@@ -504,7 +504,6 @@ dialog[data-kind="round-preview"] #panel-close{margin:0}
   #result-speed{font-size:.7rem}
 }
 .tv-components{display:flex;flex-wrap:wrap;gap:3px 13px;font-size:.74rem;color:#31595b}
-#replay-error:not([hidden]){color:#ffe3a5}
 .takeoff-analysis{position:absolute;z-index:1;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));
   width:min(249px,calc(100% - 24px));padding:9px 12px;border:1px solid #78a8ac;border-top:3px solid #81e4cf;
   border-radius:11px;background:#102630f5;color:#f1f6f4;box-shadow:0 6px 20px #06182266;
@@ -886,6 +885,251 @@ body:has(#panel[open]:is([data-kind="athlete"],[data-kind="conditions"])) .game 
   #panel[data-kind="records"] .record-list div{padding:7px 10px;font-size:.84rem}
   .choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* === Minimal Glass Pill — spójny styl wszystkich menu, paneli i powtórek === */
+:root{
+  --pill-bg:rgba(10,22,34,.84);
+  --pill-bg-strong:rgba(9,20,31,.90);
+  --pill-surface:rgba(255,255,255,.075);
+  --pill-surface-hover:rgba(255,255,255,.15);
+  --pill-border:rgba(255,255,255,.16);
+  --pill-mint:#9ef0db;
+  --pill-cyan:#8be9fd;
+  --pill-ink:#07222b;
+  --pill-shadow:0 18px 48px rgba(3,10,18,.52),inset 0 1px 0 rgba(255,255,255,.10);
+}
+button{border-radius:999px;border:1px solid var(--pill-border);background:var(--pill-surface);transition:background .15s ease,border-color .15s ease,color .15s ease,transform .12s ease}
+button:hover{background:var(--pill-surface-hover);border-color:rgba(255,255,255,.26)}
+button.primary{background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));color:var(--pill-ink);border-color:transparent;box-shadow:0 8px 22px rgba(130,232,224,.24)}
+button.primary:hover{background:linear-gradient(135deg,#b4f7e6,#a2effe);border-color:transparent}
+/* Górny pasek i pigułki nawigacji */
+.top,#intro .menu-topbar{
+  background:rgba(10,22,34,.74);border-bottom:1px solid rgba(255,255,255,.13);
+  backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);
+  box-shadow:0 8px 28px rgba(3,10,18,.28)
+}
+#intro .menu-mark,.mark{border-radius:10px;background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));color:var(--pill-ink);box-shadow:0 4px 14px rgba(130,232,224,.28)}
+#intro #menu-hill-pill{border-radius:999px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);color:#dff8f2}
+#intro .menu-pill,.top-actions button{
+  border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(10,22,34,.58);color:#eef8fc;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)
+}
+#intro .menu-pill:hover,.top-actions button:hover{background:rgba(158,240,219,.16);border-color:rgba(158,240,219,.52);color:#ffffff}
+#camera{background:rgba(158,240,219,.20);border-color:rgba(158,240,219,.48);color:#dffbf4}
+#camera:hover{background:rgba(158,240,219,.30);color:#ffffff}
+/* Karta menu głównego (Minimal Glass Pill) */
+#intro .menu-card{
+  border-radius:24px;border:1px solid var(--pill-border);background:var(--pill-bg);color:#eef8fc;color-scheme:dark;
+  backdrop-filter:blur(20px) saturate(1.24);-webkit-backdrop-filter:blur(20px) saturate(1.24);
+  box-shadow:var(--pill-shadow)
+}
+#intro .menu-card p,#intro #mode-details,#intro #menu-career-sub,#intro .menu-online-desc{color:#b9d4df}
+#intro .menu-tabs{
+  margin:12px 14px 2px;padding:4px;border-radius:999px;gap:4px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11)
+}
+#intro .menu-tab{min-height:36px;border-radius:999px;color:#cde4ec;padding:5px 8px}
+#intro .menu-tab:hover{background:rgba(255,255,255,.10);color:#ffffff}
+#intro .menu-tab[aria-selected="true"]{background:var(--pill-mint);color:var(--pill-ink);box-shadow:0 4px 14px rgba(158,240,219,.25)}
+#intro .menu-tab[aria-selected="true"] .menu-tab-badge{background:rgba(7,34,43,.18);color:var(--pill-ink)}
+#intro .menu-tab-badge{background:rgba(158,240,219,.22);color:#d7fcf2}
+#intro .menu-tab-badge[data-alert="true"]{background:#fbbf24;color:#2e1700}
+#intro .mode-grid{gap:6px}
+#intro .mode-grid label{
+  border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+  color:#e4f4f9;transition:background .15s ease,border-color .15s ease,color .15s ease
+}
+#intro .mode-grid label:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.24)}
+#intro .mode-grid label:has(:checked){
+  background:var(--pill-mint);border-color:var(--pill-mint);color:var(--pill-ink);
+  box-shadow:0 4px 14px rgba(158,240,219,.22)
+}
+#intro .menu-context-box{
+  border-radius:18px;border:1px solid rgba(255,255,255,.13);border-left:3px solid var(--pill-mint);
+  background:rgba(255,255,255,.055)
+}
+#intro .menu-hill-info strong,#intro .menu-career-head strong{color:#f2fbff}
+#intro .menu-hill-meta,#intro .menu-hill-meta span{color:#b6d3de}
+#intro #menu-location{background:rgba(158,240,219,.16);color:#c7f9ec;border:1px solid rgba(158,240,219,.28)}
+#intro .menu-sec-btn,#intro #menu-hill{
+  border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#eef8fc
+}
+#intro .menu-sec-btn:hover,#intro #menu-hill:hover{background:rgba(255,255,255,.18);border-color:rgba(158,240,219,.45)}
+#intro .cup-settings label{color:#c2dce6}
+#intro .cup-settings select,#intro #start-gate{
+  border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(15,34,49,.88);color:#eef8fc
+}
+#intro .menu-series-bar{
+  border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#d7edf5
+}
+#intro .menu-series-drawer,#intro .menu-career-next{
+  border-radius:14px;background:rgba(8,20,30,.66);border:1px solid rgba(255,255,255,.12);color:#e4f4f9
+}
+#intro #trial-choice input{accent-color:var(--pill-mint)}
+#intro #menu-career-card[data-alert="true"]{background:rgba(245,166,35,.15);border-color:rgba(251,191,36,.38);border-left-color:#fbbf24}
+#intro .menu-primary-btn,#intro #start,#intro #menu-career,#intro #menu-online{
+  border-radius:999px;background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));
+  color:var(--pill-ink);border:0;box-shadow:0 10px 26px rgba(130,232,224,.28)
+}
+#intro :is(.menu-primary-btn,#start,#menu-career,#menu-online):hover{
+  background:linear-gradient(135deg,#b5f8e7,#a2f0fe);box-shadow:0 12px 30px rgba(130,232,224,.36)
+}
+#intro .menu-start-kbd{background:rgba(7,34,43,.16);color:var(--pill-ink);border-radius:999px}
+/* Okna dialogowe (Zawodnik, Pogoda, Kamera, Sterowanie, Rekordy, Skocznie, Online, Kariera) */
+dialog:not([data-kind^="round-"]){
+  border-radius:24px;border:1px solid var(--pill-border);background:var(--pill-bg-strong);color:#eef8fc;
+  backdrop-filter:blur(20px) saturate(1.22);-webkit-backdrop-filter:blur(20px) saturate(1.22);
+  box-shadow:0 24px 64px rgba(3,10,18,.60),inset 0 1px 0 rgba(255,255,255,.10)
+}
+dialog#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
+  border-radius:24px;border:1px solid var(--pill-border);background:var(--pill-bg-strong);
+  box-shadow:0 24px 64px rgba(3,10,18,.60),inset 0 1px 0 rgba(255,255,255,.10)
+}
+dialog:not([data-kind^="round-"]) :is(select,input:not([type=range]):not([type=checkbox]):not([type=color])){
+  border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#eef8fc
+}
+dialog:not([data-kind^="round-"]) input[type=range]{accent-color:var(--pill-cyan)}
+.choice-grid button,#panel[data-kind="hills"] .hills-tabs button,.athlete-nav button,.athlete-presets button,.camera-sections button{
+  border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#e4f4f9
+}
+.choice-grid button:hover,#panel[data-kind="hills"] .hills-tabs button:hover,.athlete-nav button:hover,.athlete-presets button:hover,.camera-sections button:hover{
+  background:rgba(255,255,255,.15)
+}
+.choice-grid button[aria-pressed="true"],#panel[data-kind="hills"] .hills-tabs button[aria-pressed="true"],
+.athlete-nav [aria-pressed="true"],.athlete-presets [aria-pressed="true"],.camera-sections button[aria-pressed="true"],
+.hill-list button[aria-current="true"],#athlete-face-preview[aria-pressed="true"]{
+  background:var(--pill-mint);border-color:var(--pill-mint);color:var(--pill-ink);font-weight:800
+}
+#panel[data-kind="hills"] .hill-list button{border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+#panel[data-kind="hills"] .hill-list button:hover{background:rgba(255,255,255,.14)}
+.controls-guide-group,.record-list div,.athlete-palette label,.online-profile{
+  border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11)
+}
+.record-list [data-current]{background:rgba(158,240,219,.18);border-color:rgba(158,240,219,.45)}
+dialog[data-kind^="round-"]{border-radius:22px;box-shadow:0 24px 64px rgba(3,10,18,.52)}
+dialog[data-kind^="round-"] button{border-radius:999px}
+/* Nowe menu powtórek: Minimal Glass Pill (Wariant B) */
+#replay-panel.glass-pill{
+  width:min(604px,calc(100% - 20px));bottom:max(20px,calc(14px + env(safe-area-inset-bottom)));
+  padding:10px 14px 11px;border-radius:22px;border:1px solid var(--pill-border);background:var(--pill-bg);
+  backdrop-filter:blur(18px) saturate(1.22);-webkit-backdrop-filter:blur(18px) saturate(1.22);
+  box-shadow:var(--pill-shadow);color:#eef8fc
+}
+.game[data-touch-controls] #replay-panel.glass-pill{bottom:calc(var(--controls-bottom) + 6px)}
+#replay-panel.glass-pill[data-record]{border-top:2px solid var(--pill-mint)}
+.replay-badge{
+  display:inline-flex;align-items:center;margin-bottom:5px;padding:2px 9px;border-radius:999px;
+  background:rgba(158,240,219,.16);border:1px solid rgba(158,240,219,.35);color:var(--pill-mint);
+  font-size:.69rem;font-weight:800;letter-spacing:.03em
+}
+.replay-timeline-row{display:flex;align-items:center;gap:10px;min-width:0}
+#replay-panel.glass-pill .replay-phase{
+  margin:0;min-height:auto;min-width:58px;font-size:.75rem;font-weight:800;color:var(--pill-mint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px
+}
+.replay-scrubber{position:relative;flex:1;min-width:80px;display:flex;align-items:center;height:20px}
+#replay-panel.glass-pill #replay-seek{
+  width:100%;margin:0;position:relative;z-index:2;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer
+}
+#replay-panel.glass-pill #replay-seek::-webkit-slider-runnable-track{
+  height:5px;border-radius:999px;background:rgba(255,255,255,.22)
+}
+#replay-panel.glass-pill #replay-seek::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-4.5px;border-radius:999px;
+  background:var(--pill-cyan);border:2px solid #ffffff;box-shadow:0 1px 6px rgba(0,0,0,.48)
+}
+#replay-panel.glass-pill #replay-seek::-moz-range-track{
+  height:5px;border-radius:999px;background:rgba(255,255,255,.22)
+}
+#replay-panel.glass-pill #replay-seek::-moz-range-thumb{
+  width:14px;height:14px;border-radius:999px;background:var(--pill-cyan);border:2px solid #ffffff;
+  box-shadow:0 1px 6px rgba(0,0,0,.48)
+}
+.replay-mark{
+  position:absolute;top:50%;transform:translate(-50%,-50%);width:4px;height:12px;border-radius:999px;
+  pointer-events:none;z-index:1;box-shadow:0 0 6px rgba(0,0,0,.5)
+}
+.replay-mark-takeoff{background:#fcd34d}
+.replay-mark-landing{background:#6ee7b7}
+#replay-panel.glass-pill #replay-time{font-size:.75rem;color:rgba(235,247,255,.78);white-space:nowrap}
+#replay-panel.glass-pill .replay-controls{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap
+}
+.replay-group{display:flex;align-items:center;gap:6px}
+.replay-capsule{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11)
+}
+#replay-panel.glass-pill .pill-play{
+  width:34px;height:34px;min-height:34px;padding:0;display:grid;place-items:center;border-radius:999px;
+  background:var(--pill-mint);border-color:var(--pill-mint);color:var(--pill-ink);font-size:.82rem
+}
+#replay-panel.glass-pill .pill-play:hover{background:#b8f9e9}
+#replay-panel.glass-pill .pill-chip{
+  height:34px;min-height:34px;padding:0 11px;border-radius:999px;font-size:.75rem;font-weight:750
+}
+#replay-panel.glass-pill .replay-capsule button{
+  height:28px;min-height:28px;padding:0 11px;border-radius:999px;border:0;background:transparent;
+  font-size:.74rem;font-weight:700;color:#e5f5fa
+}
+#replay-panel.glass-pill .replay-capsule button:hover{background:rgba(255,255,255,.12)}
+#replay-panel.glass-pill .pill-jump-takeoff{color:#fde68a}
+#replay-panel.glass-pill .pill-jump-landing{color:#a7f3d0}
+#replay-panel.glass-pill #tv-cut[aria-pressed="true"],#replay-panel.glass-pill #replay-fps[aria-pressed="true"]{
+  background:var(--pill-mint);color:var(--pill-ink);font-weight:800
+}
+#replay-panel.glass-pill .pill-icon{
+  width:34px;height:34px;min-height:34px;padding:0;display:grid;place-items:center;border-radius:999px;font-size:.82rem
+}
+#replay-panel.glass-pill .pill-result{
+  height:34px;min-height:34px;margin-left:0;padding:0 13px;border-radius:999px;font-size:.75rem;font-weight:750;
+  background:rgba(139,233,253,.18);border:1px solid rgba(139,233,253,.45);color:#dff8ff
+}
+#replay-panel.glass-pill .pill-result:hover{background:rgba(139,233,253,.30);color:#ffffff}
+.replay-show{
+  padding:8px 16px;border-radius:999px;border:1px solid var(--pill-border);background:var(--pill-bg);
+  color:#eef8fc;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:var(--pill-shadow)
+}
+/* Spójne nakładki HUD, transmisji i stopki w stylu Glass Pill */
+.bottom{
+  background:rgba(10,22,34,.74);border-top:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+#footer-controls{border-radius:999px;background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18)}
+.control-strip-group{border-radius:14px;background:rgba(10,22,34,.72);border-color:rgba(255,255,255,.14)}
+#hud[data-phase="flight"],.takeoff-analysis,.record-notice-card,#cpu-panel,#podium-panel,#online-live-panel,
+.tv-id,.tv-start-status,#gate-standings,#finish-caption{
+  background:var(--pill-bg);border:1px solid var(--pill-border);
+  backdrop-filter:blur(16px) saturate(1.18);-webkit-backdrop-filter:blur(16px) saturate(1.18);
+  box-shadow:var(--pill-shadow)
+}
+#hud[data-phase="flight"]{border-radius:999px;padding:7px 14px}
+.takeoff-analysis,.record-notice-card,#cpu-panel,#podium-panel,#online-live-panel,.tv-id,.tv-start-status,#gate-standings{border-radius:18px}
+.tv-id{border-left:4px solid var(--pill-mint)}
+.takeoff-analysis,.record-notice-card{border-top:2px solid var(--pill-mint)}
+.metrics{border-radius:16px;border-color:rgba(184,217,220,.72);box-shadow:0 10px 28px rgba(3,10,18,.40)}
+.broadcast-result{border-radius:20px;box-shadow:0 18px 48px rgba(3,10,18,.44)}
+.tv-result-actions button{border-radius:999px}
+.game[data-touch-controls] .touch button{
+  border-radius:999px;background:var(--pill-bg);border:1px solid var(--pill-border);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(3,10,18,.42)
+}
+.game[data-touch-controls] .touch button.primary{
+  background:linear-gradient(135deg,var(--pill-mint),var(--pill-cyan));color:var(--pill-ink);border-color:transparent
+}
+/* Responsywność Glass Pill na wąskich ekranach i telefonach */
+@media(max-width:560px){
+  #replay-panel.glass-pill{padding:9px 11px 10px;border-radius:20px}
+  #replay-panel.glass-pill .replay-controls{gap:6px}
+  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-chip,#replay-panel.glass-pill .pill-icon,#replay-panel.glass-pill .pill-result{min-height:38px;height:38px}
+  #replay-panel.glass-pill .pill-play,#replay-panel.glass-pill .pill-icon{width:38px}
+  #replay-panel.glass-pill .replay-capsule button{min-height:32px;height:32px;padding:0 9px}
+  #intro .menu-tabs{margin:10px 10px 0}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #replay-panel.glass-pill{bottom:max(8px,env(safe-area-inset-bottom));padding:6px 11px;border-radius:18px}
+  #replay-panel.glass-pill .replay-controls{margin-top:5px;gap:5px}
+  #intro .menu-tabs{margin:6px 10px 0}
+}
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
 </head>
@@ -1068,11 +1312,36 @@ body:has(#panel[open]:is([data-kind="athlete"],[data-kind="conditions"])) .game 
       </details>
     </aside>
   </div>
-  <section class="replay-panel" id="replay-panel" aria-label="Powtórka skoku" hidden>
-    <div class="replay-heading"><strong id="replay-title">Powtórka</strong><button id="tv-cut" type="button" aria-pressed="true" title="Automatyczne kamery i zwolnienia">Realizacja TV</button><button id="replay-fps" type="button" aria-pressed="false" title="Kamera z oczu skoczka">FPS</button><button id="replay-hide" type="button" title="Ukryj panel powtórki">Ukryj</button><button id="replay-video" type="button" title="Eksportuj powtórkę bez dźwięku do WebM" hidden>Zapisz film</button><output id="replay-time" class="tabular" for="replay-seek"></output></div>
-    <div class="replay-phase" id="replay-phase"></div>
-    <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
-    <div class="replay-controls"><button id="replay-toggle">Pauza</button><label for="replay-rate">Tempo <select id="replay-rate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><button id="replay-takeoff">Próg</button><button id="replay-error" hidden>Błąd w locie</button><button id="replay-landing">Kontakt ze skocznią</button><button id="replay-close">Wynik</button></div>
+  <section class="replay-panel glass-pill" id="replay-panel" aria-label="Powtórka skoku" hidden>
+    <span id="replay-title" class="replay-badge" hidden>Powtórka</span>
+    <div class="replay-timeline-row">
+      <div class="replay-phase" id="replay-phase"></div>
+      <div class="replay-scrubber">
+        <input id="replay-seek" aria-label="Pozycja na osi czasu powtórki" type="range" min="0" step=".001" value="0">
+        <span class="replay-mark replay-mark-takeoff" id="replay-mark-takeoff" aria-hidden="true" hidden></span>
+        <span class="replay-mark replay-mark-landing" id="replay-mark-landing" aria-hidden="true" hidden></span>
+      </div>
+      <output id="replay-time" class="tabular" for="replay-seek"></output>
+    </div>
+    <div class="replay-controls">
+      <div class="replay-group">
+        <button id="replay-toggle" type="button" class="pill-play" aria-label="Odtwórz lub wstrzymaj">❚❚</button>
+        <button id="replay-rate" type="button" class="pill-chip tabular" value="1" title="Zmień tempo odtwarzania (1× / ½× / ¼×)">1×</button>
+      </div>
+      <div class="replay-capsule" role="group" aria-label="Szybkie przejście">
+        <button id="replay-takeoff" type="button" class="pill-jump-takeoff">Próg</button>
+        <button id="replay-landing" type="button" class="pill-jump-landing">Lądowanie</button>
+      </div>
+      <div class="replay-group replay-group-right">
+        <div class="replay-capsule" role="group" aria-label="Kamera powtórki">
+          <button id="tv-cut" type="button" aria-pressed="true" title="Automatyczne kamery TV">TV</button>
+          <button id="replay-fps" type="button" aria-pressed="false" title="Kamera z oczu skoczka">FPS</button>
+        </div>
+        <button id="replay-video" type="button" class="pill-icon" aria-label="Zapisz film WebM" title="Eksportuj powtórkę bez dźwięku do WebM" hidden>⬇</button>
+        <button id="replay-hide" type="button" class="pill-icon" aria-label="Ukryj panel powtórki" title="Ukryj panel powtórki">👁</button>
+        <button id="replay-close" type="button" class="pill-result">Wynik</button>
+      </div>
+    </div>
     <div class="replay-controls" id="online-replay-controls" hidden><span id="online-replay-turn" role="status"></span><button class="primary" type="button" id="online-replay-jump" hidden>Na belkę</button></div>
     <div class="replay-controls" id="career-review-controls" role="group" aria-label="Wybierz skok" hidden><button id="career-replay-last" aria-pressed="true">Ostatni skok</button><button id="career-replay-best" aria-pressed="false">Najdłuższy bez upadku</button></div>
   </section>
@@ -4559,6 +4828,12 @@ function updateTakeoffAnalysis(shot) {
   marker.hidden=!pressed;
   if(pressed)marker.style.left=`${takeoffTimelinePosition(-s.takeoffLead)}%`;
 }
+function syncReplayRate(rate=replay?.rate??1) {
+  const btn=$('replay-rate');
+  if(!btn) return;
+  btn.value=String(rate);
+  btn.textContent=rate<=.26?'¼×':rate<=.55?'½×':'1×';
+}
 function updateReplay() {
   const shot=tvShot(replay.time);
   if(replay.shot!==shot) cameraReset=true;
@@ -4568,8 +4843,9 @@ function updateReplay() {
   tv.hidden=!replay.tvAvailable;
   tv.setAttribute('aria-pressed',String(!!replay.directed&&!replay.fps));
   const slow=replay.directed&&!replay.fps&&!replay.manualRate&&tvRate(replay.time)<.92;
-  const caption=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
-  if(tv.textContent!==caption)tv.textContent=caption;
+  const tvTip=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
+  if(tv.textContent!=='TV') tv.textContent='TV';
+  if(tv.title!==tvTip) tv.title=tvTip;
   const fpsBtn=$('replay-fps');
   if(fpsBtn) {
     fpsBtn.hidden=!!replay.clips;
@@ -4579,10 +4855,16 @@ function updateReplay() {
     if(replay.fps) stage.dataset.replayFps='';
     else {delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');stage.style?.removeProperty?.('--fps-frost');}
   }
-  const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
+  const clock=`${num(replay.time,2)} s`;
   $('replay-time').textContent=clock;
+  $('replay-time').title=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-seek').value=String(replay.time);
-  $('replay-toggle').textContent=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
+  const toggleBtn=$('replay-toggle');
+  const toggleIcon=replay.playing?'❚❚':replay.time>=replay.duration?'↻':'▶';
+  const toggleLabel=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
+  if(toggleBtn.textContent!==toggleIcon) toggleBtn.textContent=toggleIcon;
+  toggleBtn.title=toggleLabel;
+  toggleBtn.setAttribute('aria-label',toggleLabel);
   if(replay.clips) {
     const {start,takeoffLength,landingStart}=replay.clips;
     const landingShot=replay.time>=takeoffLength;
@@ -4591,12 +4873,12 @@ function updateReplay() {
     replay.actor=replayFrame(landingShot?landingStart+(replay.time-takeoffLength):start+replay.time);
     const caption=landingShot?
       `${replay.actor.tick>=s.outStart?s.landing:'Lądowanie'} · ${num(s.distance)} m`:
-      `Wybicie z boku · ${takeoffSpeedLabel(s.takeoffSpeed)} na progu`;
+      `Wybicie · ${takeoffSpeedLabel(s.takeoffSpeed)}`;
     if($('replay-phase').textContent!==caption) $('replay-phase').textContent=caption;
     return;
   }
   replay.actor=replayFrame(replay.time);
-  const phase=({inrun:'Rozbieg',flight:'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
+  const phase=({inrun:'Rozbieg',flight:Math.abs(replay.time-s.flightStart)<.45?'Próg':'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
   const takeoff=s.takeoffTime??s.flightStart;
   const leadMs=Math.round(s.takeoffLead*1000);
   const score=replay.time>=takeoff?(s.takeoffLead===undefined?'Brak wybicia':
@@ -4605,8 +4887,9 @@ function updateReplay() {
   const landingScore=replay.time>=s.outStart&&s.landingLead!==null&&s.landingLead!==undefined?
     `${Math.max(0,Math.round(s.landingLead*1000))} ms przed kontaktem`:'';
   const detail=tvFocusWeight(replay.time)>.18?replay.focus.label:'';
-  $('replay-phase').textContent=detail?[phase,detail,landingScore].filter(Boolean).join(' · '):
-    [phase,landingScore,score].filter(Boolean).join(' · ');
+  const phaseEl=$('replay-phase');
+  if(phaseEl.textContent!==phase) phaseEl.textContent=phase;
+  phaseEl.title=(detail?[phase,detail,landingScore]:[phase,landingScore,score]).filter(Boolean).join(' · ');
   showSpeed(replay.actor);
 }
 // One video track in WebM. Cluster positions are relative to the Segment payload.
@@ -4812,8 +5095,9 @@ function openReplay(record=false,returnToTable=false) {
   if(record) $('replay-panel').dataset.record='';
   else delete $('replay-panel').dataset.record;
   $('replay-title').textContent=record?'Powtórka rekordu':'Powtórka';
-  $('replay-close').textContent=record?'Pomiń powtórkę':returnToTable?'Wróć do wyników':'Wynik';
-  $('replay-rate').value=String(replay.rate);
+  $('replay-title').hidden=!record;
+  $('replay-close').textContent=record?'Pomiń':returnToTable?'Wyniki':'Wynik';
+  syncReplayRate(replay.rate);
   $('replay-seek').max=String(replay.duration);
   cameraReset=true;
   updateConditions();
@@ -4986,7 +5270,8 @@ function startOnlineReplay(room,profile,result,{summary,frames}) {
   $('intro').hidden=true;
   openReplay();
   $('replay-title').textContent=`Powtórka · ${profile.name}`;
-  $('replay-close').textContent='Wróć do pokoju';
+  $('replay-title').hidden=false;
+  $('replay-close').textContent='Pokój';
   $('online-replay-controls').hidden=false;
 }
 function endOnlineReplay() {
@@ -5010,7 +5295,8 @@ function startCareerReview(clips,hill,onReturn,selection='last') {
 function updateCareerReviewControls() {
   const best=careerReview.choice==='best';
   $('replay-title').textContent=(best?'Najdłuższy skok':'Ostatni skok')+' · '+num(s.distance)+' m';
-  $('replay-close').textContent='Wróć do powtórek';
+  $('replay-title').hidden=false;
+  $('replay-close').textContent='Powrót';
   $('career-replay-last').setAttribute('aria-pressed',String(!best));
   $('career-replay-best').setAttribute('aria-pressed',String(best));
 }
@@ -5106,8 +5392,20 @@ function updateReplayMarkers() {
   }
   replay.focus=replay.tvAvailable?replayHighlight(s,flightAt,flightError):null;
   replay.errorAt=worst;
-  $('replay-error').hidden=worst===null;
-  $('replay-error').title=worst===null?'':`Największe odchylenie poza strefą lotu: ${num(worstError)}°`;
+  const dur=Math.max(.001,replay.duration||1);
+  const tMark=$('replay-mark-takeoff'),lMark=$('replay-mark-landing');
+  const tPos=replay.clips?replay.clips.takeoffAt:(careerReview?s.flightStart:s.takeoffTime??s.flightStart);
+  const lPos=replay.clips?replay.clips.takeoffLength+replay.clips.landingAt:s.outStart;
+  if(tMark) {
+    const show=Number.isFinite(tPos)&&tPos>0&&tPos<dur;
+    tMark.hidden=!show;
+    if(show) tMark.style.left=`${clamp(tPos/dur*100,2,98).toFixed(2)}%`;
+  }
+  if(lMark) {
+    const show=Number.isFinite(lPos)&&lPos>0&&lPos<dur;
+    lMark.hidden=!show;
+    if(show) lMark.style.left=`${clamp(lPos/dur*100,2,98).toFixed(2)}%`;
+  }
 }
 function seekReplayMoment(landing) {
   const clips=replay?.clips;
@@ -11490,7 +11788,7 @@ $('tv-cut').addEventListener('click',()=>{
   }
   replay.manualRate=false;
   replay.rate=1;
-  $('replay-rate').value='1';
+  syncReplayRate(1);
   cameraReset=true;
   updateReplay();
 });
@@ -11511,14 +11809,16 @@ $('replay-show').addEventListener('click',()=>{
   setReplayPanelHidden(false);
   $('replay-hide').focus?.();
 });
-$('replay-rate').addEventListener('change',e=>{
-  if(replay){replay.rate=Number(e.target.value);replay.manualRate=true;}
+$('replay-rate').addEventListener('click',()=>{
+  if(!replay)return;
+  const order=[1,.5,.25];
+  const idx=order.findIndex(r=>Math.abs(r-replay.rate)<.05);
+  replay.rate=order[(idx+1)%order.length];
+  replay.manualRate=true;
+  syncReplayRate(replay.rate);
 });
 $('replay-takeoff').addEventListener('click',()=>seekReplayMoment(false));
 $('replay-landing').addEventListener('click',()=>seekReplayMoment(true));
-$('replay-error').addEventListener('click',()=>{
-  if(replay?.errorAt!=null) seekReplay(replay.errorAt);
-});
 $('career-replay-last').addEventListener('click',()=>chooseCareerReplay('last'));
 $('career-replay-best').addEventListener('click',()=>chooseCareerReplay('best'));
 $('reset').addEventListener('click',resetAttempt);

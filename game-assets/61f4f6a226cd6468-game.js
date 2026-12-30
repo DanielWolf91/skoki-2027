@@ -3397,6 +3397,12 @@ function updateTakeoffAnalysis(shot) {
   marker.hidden=!pressed;
   if(pressed)marker.style.left=`${takeoffTimelinePosition(-s.takeoffLead)}%`;
 }
+function syncReplayRate(rate=replay?.rate??1) {
+  const btn=$('replay-rate');
+  if(!btn) return;
+  btn.value=String(rate);
+  btn.textContent=rate<=.26?'¼×':rate<=.55?'½×':'1×';
+}
 function updateReplay() {
   const shot=tvShot(replay.time);
   if(replay.shot!==shot) cameraReset=true;
@@ -3406,8 +3412,9 @@ function updateReplay() {
   tv.hidden=!replay.tvAvailable;
   tv.setAttribute('aria-pressed',String(!!replay.directed&&!replay.fps));
   const slow=replay.directed&&!replay.fps&&!replay.manualRate&&tvRate(replay.time)<.92;
-  const caption=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
-  if(tv.textContent!==caption)tv.textContent=caption;
+  const tvTip=replay.directed&&!replay.fps?'TV · '+shot+(slow?' · Zwolnienie':''):'Realizacja TV';
+  if(tv.textContent!=='TV') tv.textContent='TV';
+  if(tv.title!==tvTip) tv.title=tvTip;
   const fpsBtn=$('replay-fps');
   if(fpsBtn) {
     fpsBtn.hidden=!!replay.clips;
@@ -3417,10 +3424,16 @@ function updateReplay() {
     if(replay.fps) stage.dataset.replayFps='';
     else {delete stage.dataset.replayFps;stage.style?.removeProperty?.('--fps-vignette');stage.style?.removeProperty?.('--fps-frost');}
   }
-  const clock=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
+  const clock=`${num(replay.time,2)} s`;
   $('replay-time').textContent=clock;
+  $('replay-time').title=`${num(replay.time,2)} / ${num(replay.duration,2)} s`;
   $('replay-seek').value=String(replay.time);
-  $('replay-toggle').textContent=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
+  const toggleBtn=$('replay-toggle');
+  const toggleIcon=replay.playing?'❚❚':replay.time>=replay.duration?'↻':'▶';
+  const toggleLabel=replay.playing?'Pauza':replay.time>=replay.duration?'Odtwórz ponownie':'Odtwórz';
+  if(toggleBtn.textContent!==toggleIcon) toggleBtn.textContent=toggleIcon;
+  toggleBtn.title=toggleLabel;
+  toggleBtn.setAttribute('aria-label',toggleLabel);
   if(replay.clips) {
     const {start,takeoffLength,landingStart}=replay.clips;
     const landingShot=replay.time>=takeoffLength;
@@ -3429,12 +3442,12 @@ function updateReplay() {
     replay.actor=replayFrame(landingShot?landingStart+(replay.time-takeoffLength):start+replay.time);
     const caption=landingShot?
       `${replay.actor.tick>=s.outStart?s.landing:'Lądowanie'} · ${num(s.distance)} m`:
-      `Wybicie z boku · ${takeoffSpeedLabel(s.takeoffSpeed)} na progu`;
+      `Wybicie · ${takeoffSpeedLabel(s.takeoffSpeed)}`;
     if($('replay-phase').textContent!==caption) $('replay-phase').textContent=caption;
     return;
   }
   replay.actor=replayFrame(replay.time);
-  const phase=({inrun:'Rozbieg',flight:'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
+  const phase=({inrun:'Rozbieg',flight:Math.abs(replay.time-s.flightStart)<.45?'Próg':'Lot',outrun:s.landing,result:s.landing})[replay.actor.state]||'';
   const takeoff=s.takeoffTime??s.flightStart;
   const leadMs=Math.round(s.takeoffLead*1000);
   const score=replay.time>=takeoff?(s.takeoffLead===undefined?'Brak wybicia':
@@ -3443,8 +3456,9 @@ function updateReplay() {
   const landingScore=replay.time>=s.outStart&&s.landingLead!==null&&s.landingLead!==undefined?
     `${Math.max(0,Math.round(s.landingLead*1000))} ms przed kontaktem`:'';
   const detail=tvFocusWeight(replay.time)>.18?replay.focus.label:'';
-  $('replay-phase').textContent=detail?[phase,detail,landingScore].filter(Boolean).join(' · '):
-    [phase,landingScore,score].filter(Boolean).join(' · ');
+  const phaseEl=$('replay-phase');
+  if(phaseEl.textContent!==phase) phaseEl.textContent=phase;
+  phaseEl.title=(detail?[phase,detail,landingScore]:[phase,landingScore,score]).filter(Boolean).join(' · ');
   showSpeed(replay.actor);
 }
 // One video track in WebM. Cluster positions are relative to the Segment payload.
@@ -3650,8 +3664,9 @@ function openReplay(record=false,returnToTable=false) {
   if(record) $('replay-panel').dataset.record='';
   else delete $('replay-panel').dataset.record;
   $('replay-title').textContent=record?'Powtórka rekordu':'Powtórka';
-  $('replay-close').textContent=record?'Pomiń powtórkę':returnToTable?'Wróć do wyników':'Wynik';
-  $('replay-rate').value=String(replay.rate);
+  $('replay-title').hidden=!record;
+  $('replay-close').textContent=record?'Pomiń':returnToTable?'Wyniki':'Wynik';
+  syncReplayRate(replay.rate);
   $('replay-seek').max=String(replay.duration);
   cameraReset=true;
   updateConditions();
@@ -3824,7 +3839,8 @@ function startOnlineReplay(room,profile,result,{summary,frames}) {
   $('intro').hidden=true;
   openReplay();
   $('replay-title').textContent=`Powtórka · ${profile.name}`;
-  $('replay-close').textContent='Wróć do pokoju';
+  $('replay-title').hidden=false;
+  $('replay-close').textContent='Pokój';
   $('online-replay-controls').hidden=false;
 }
 function endOnlineReplay() {
@@ -3848,7 +3864,8 @@ function startCareerReview(clips,hill,onReturn,selection='last') {
 function updateCareerReviewControls() {
   const best=careerReview.choice==='best';
   $('replay-title').textContent=(best?'Najdłuższy skok':'Ostatni skok')+' · '+num(s.distance)+' m';
-  $('replay-close').textContent='Wróć do powtórek';
+  $('replay-title').hidden=false;
+  $('replay-close').textContent='Powrót';
   $('career-replay-last').setAttribute('aria-pressed',String(!best));
   $('career-replay-best').setAttribute('aria-pressed',String(best));
 }
@@ -3944,8 +3961,20 @@ function updateReplayMarkers() {
   }
   replay.focus=replay.tvAvailable?replayHighlight(s,flightAt,flightError):null;
   replay.errorAt=worst;
-  $('replay-error').hidden=worst===null;
-  $('replay-error').title=worst===null?'':`Największe odchylenie poza strefą lotu: ${num(worstError)}°`;
+  const dur=Math.max(.001,replay.duration||1);
+  const tMark=$('replay-mark-takeoff'),lMark=$('replay-mark-landing');
+  const tPos=replay.clips?replay.clips.takeoffAt:(careerReview?s.flightStart:s.takeoffTime??s.flightStart);
+  const lPos=replay.clips?replay.clips.takeoffLength+replay.clips.landingAt:s.outStart;
+  if(tMark) {
+    const show=Number.isFinite(tPos)&&tPos>0&&tPos<dur;
+    tMark.hidden=!show;
+    if(show) tMark.style.left=`${clamp(tPos/dur*100,2,98).toFixed(2)}%`;
+  }
+  if(lMark) {
+    const show=Number.isFinite(lPos)&&lPos>0&&lPos<dur;
+    lMark.hidden=!show;
+    if(show) lMark.style.left=`${clamp(lPos/dur*100,2,98).toFixed(2)}%`;
+  }
 }
 function seekReplayMoment(landing) {
   const clips=replay?.clips;
@@ -10328,7 +10357,7 @@ $('tv-cut').addEventListener('click',()=>{
   }
   replay.manualRate=false;
   replay.rate=1;
-  $('replay-rate').value='1';
+  syncReplayRate(1);
   cameraReset=true;
   updateReplay();
 });
@@ -10349,14 +10378,16 @@ $('replay-show').addEventListener('click',()=>{
   setReplayPanelHidden(false);
   $('replay-hide').focus?.();
 });
-$('replay-rate').addEventListener('change',e=>{
-  if(replay){replay.rate=Number(e.target.value);replay.manualRate=true;}
+$('replay-rate').addEventListener('click',()=>{
+  if(!replay)return;
+  const order=[1,.5,.25];
+  const idx=order.findIndex(r=>Math.abs(r-replay.rate)<.05);
+  replay.rate=order[(idx+1)%order.length];
+  replay.manualRate=true;
+  syncReplayRate(replay.rate);
 });
 $('replay-takeoff').addEventListener('click',()=>seekReplayMoment(false));
 $('replay-landing').addEventListener('click',()=>seekReplayMoment(true));
-$('replay-error').addEventListener('click',()=>{
-  if(replay?.errorAt!=null) seekReplay(replay.errorAt);
-});
 $('career-replay-last').addEventListener('click',()=>chooseCareerReplay('last'));
 $('career-replay-best').addEventListener('click',()=>chooseCareerReplay('best'));
 $('reset').addEventListener('click',resetAttempt);
