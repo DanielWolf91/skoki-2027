@@ -4,6 +4,7 @@ import {book,openLedger,careerPayout,careerPrizeType,careerExchangeRate,continen
 import {skills,nextSkill,matchesPractice,recordSkillJump,recoveryBonus} from './career-skills.mjs';
 import {sponsors,offersFor,signSponsor,settleMedia,settleSponsor,trackCareerDistance,sponsorTerms} from './career-sponsors.mjs';
 import {newStoryState,storyById,currentStory,requiredStory,storyChoiceShortage,storyChanges,chooseStory,settleStories} from './career-story-state.mjs';
+import {newAdventureState,ensureAdventure,claimAdventureRewards,settleAdventureContest,adventureSummaryCard,adventureView} from './career-adventure.mjs';
 import {seasonTable,nationalSelection,canGuestStart,losesWorldCupPlace,canTeamStart} from './career-selection.mjs';
 import {schedules,fullSchedules,latestCalendarVersion,championshipSchedules,championshipEditions,calendarHills,calendarSources} from './career-calendar.mjs';
 import {coachSuggestion,coachMetric,evaluateCoachPlan} from './career-coach.mjs';
@@ -139,7 +140,7 @@ export function newCareer(profile,club,coach,id,difficulty='medium') {
   if(!has(clubs,club)||!has(coaches,coach)||!has(difficulties,difficulty)||!cleanName(profile.name)) return null;
   const career={version,id,profile:{...profile,livery:null,name:cleanName(profile.name),country:'POL',suit:clubs[club].color},club,coach,difficulty,
     chapter:0,week:0,season:1,chapterStart:0,calendarVersion:latestCalendarVersion,championship:0,budget:650,xp:0,readiness:88,stats:emptyStats(),
-    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),world:newCareerWorld(),...newWorkshop()};
+    owned:Object.values(starterKit),equipment:'club',skills:{},skillProgress:{},media:0,mediaBests:{},contract:null,remaining:2,incident:null,history:[],report:null,pending:null,guest:false,teamHistory:[],coachPlan:null,coachReview:null,story:newStoryState(),adventure:newAdventureState(id),world:newCareerWorld(),...newWorkshop()};
   openLedger(career,'Budżet na start');
   book(career,-coaches[coach].fee,'Zatrudnienie · '+coaches[coach].name);
   return career;
@@ -199,6 +200,7 @@ export function loadCareer(serialized) {
     if(typeof s.guest!=='boolean'||(s.guest&&s.chapter!==3)||!Array.isArray(s.teamHistory)||
       (s.coachPlan&&!coachMetric(s.coachPlan.metric))||(s.coachReview&&!coachMetric(s.coachReview.metric))) return null;
     s.story??=newStoryState();
+    ensureAdventure(s);
     const world=s.world;
     if(!world||!world.form||!world.rivals||!world.relations?.partners||!Array.isArray(world.news)||
       !['a','b'].includes(world.squad?.assignment)||!isInteger(world.squad.from,0,s.history.length)||
@@ -223,6 +225,7 @@ export function preparation(s,command,id) {
   if(s.pending) return false;
   if(command==='difficulty'&&has(difficulties,id)) {s.difficulty=id;return true;}
   if(command==='story') return chooseStory(s,current(s),id);
+  if(command==='claim-adventure') return claimAdventureRewards(s);
   if(command==='peak') return setPeakTarget(s,Number(id),scheduleFor(s).length);
   if(command==='relation') return relationshipAction(s,id);
   if(command==='guest') {
@@ -364,6 +367,7 @@ export function finishAttempt(s,id,jump,contest) {
       s.coachPlan=null;
     }
     report.media=settleMedia(s,entry,race);
+    report.adventure=settleAdventureContest(s,entry,race,jump,contest.rivals);
     report.sponsor=settleSponsor(s,entry);
     entry.reward=report.reward;
     report.earned=place?2:1;
@@ -468,8 +472,8 @@ export const eventFor=entry=>{
   return entry.rotation&&race?rotationRace(entry,race):entry.guest?guestRace:race;
 };
 const titleEarned=(s,kind)=>s.history.some(entry=>eventFor(entry)?.medals===kind&&entry.place===1);
-const pageNames={plan:'Plan startu',stories:'Dziennik',news:'Wiadomości',relationships:'Relacje',rivals:'Rywale',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Powtórki',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
-const careerSections=[['Centrum',['plan','news','stories','video']],['Sezon',['calendar','standings','selection','rivals','history','cabinet']],
+const pageNames={plan:'Plan startu',adventure:'Przygoda',stories:'Dziennik',news:'Wiadomości',relationships:'Relacje',rivals:'Rywale',calendar:'Kalendarz',standings:'Klasyfikacje',selection:'Kadra',skills:'Umiejętności',gear:'Sprzęt',coach:'Sztab',video:'Powtórki',history:'Historia',finance:'Budżet',sponsors:'Sponsorzy',cabinet:'Trofea'};
+const careerSections=[['Centrum',['plan','adventure','news','stories','video']],['Sezon',['calendar','standings','selection','rivals','history','cabinet']],
   ['Zawodnik',['skills','gear','coach','relationships']],['Finanse',['finance','sponsors']]];
 const card=(body,selected=false)=>`<article class="career-card${selected?' career-selected':''}">${body}</article>`;
 const action=(label,command,id='',{disabled=false,primary=false}={})=>`<button type="button" data-command="${command}" data-value="${id}" ${disabled?'disabled':''} ${primary?'data-primary':''}>${label}</button>`;
@@ -593,12 +597,13 @@ ${formView(s,hillName)}
       ${card(`<h4>Cel sezonu</h4><p>${(s.calendarVersion?chapter:legacyChapters[s.chapter]).goal}</p>${s.chapter===5?'':promotionCard(s)}
         ${chapter.rivals?`<details class="career-compact-details"><summary>Źródło składu rywali</summary>${sourceLink(chapter.rivals)}</details>`:''}`)}
     </div>
-    ${updates?`<div class="career-dashboard-extras">
+    <div class="career-dashboard-extras">
+      ${adventureSummaryCard(s,current(s),action)}
       ${story?card(`<div class="career-card-title"><div><span class="career-kicker">${story.theme}</span><h4>${story.title}</h4></div>
         ${action('Otwórz dziennik','tab','stories')}</div>`):''}
       ${latest?card(`<div class="career-card-title"><h4>Wiadomości</h4>${action('Otwórz portal','tab','news')}</div><p>${escapeHTML(latest.title)}</p>`):''}
       ${upcoming.length?card(`<div class="career-card-title"><h4>Kolejne starty</h4>${action('Otwórz kalendarz','tab','calendar')}</div>
-        <ol class="career-list career-upcoming">${upcoming.map(event=>`<li><strong>${event.title}</strong>${raceDate(event)?`<span>${raceDate(event)}</span>`:''}</li>`).join('')}</ol>`):''}</div>`:''}
+        <ol class="career-list career-upcoming">${upcoming.map(event=>`<li><strong>${event.title}</strong>${raceDate(event)?`<span>${raceDate(event)}</span>`:''}</li>`).join('')}</ol>`):''}</div>
   </div>`;
 }
 function formView(s,hillName) {
@@ -1185,7 +1190,7 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        <div class="career-content">${active?`<nav class="career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
-       ${({plan:()=>planView(state,hillName),news:()=>newsView(state),relationships:()=>relationshipsView(state),rivals:()=>rivalsView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
+       ${({plan:()=>planView(state,hillName),adventure:()=>adventureView(state,scheduleFor(state),hillName),news:()=>newsView(state),relationships:()=>relationshipsView(state),rivals:()=>rivalsView(state,hillName),stories:()=>storyView(state),calendar:()=>calendarView(state,hillName),standings:()=>standingsView(state,standingsSeason),selection:()=>selectionView(state),skills:()=>skillView(state,activeSkill),
          gear:()=>gearView(state,hillName,activeSlot,selectedGear),coach:()=>coachView(state),video:()=>videoView(state,review,hillName),history:()=>historyView(state),
          finance:()=>financeView(state),sponsors:()=>sponsorView(state),cabinet:()=>cabinetView(state,awards),save:()=>card(`<h3>Ustawienia kariery</h3>
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>

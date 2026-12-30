@@ -336,5 +336,43 @@ export const careerStories=[
       ['Zostań na spotkaniu kończącym sezon',{media:8,xp:1,ready:-9}],['Podziękuj sztabowi i przejdź do regeneracji',{media:3,ready:11}]
     ],{week:3,post:true})
   ]),
+  ...group('Przygoda: Zagubione narty',1,5,[
+    scene('adv-skis-1','Zagubiony pokrowiec na lotnisku','Kierownik ekipy','„Torba ze startowymi nartami utknęła w przesiadce. Możemy wypożyczyć parę od lokalnego serwisu albo ściągnąć rezerwę kurierem.”',[
+      ['Pożycz narty na miejscu i trenuj',{xp:1,ready:-6}],
+      ['Zamów ekspresowy kurier z rezerwą',{cash:-260,ready:4}]
+    ],{priority:true}),
+    scene('adv-skis-2','Wieczór w warsztacie przed startem','Serwisant','„Pożyczona para ma inne odbicie na progu. Zostajesz do późna, żeby wyczuć smarowanie, czy idziesz spać?”',[
+      ['Testuj woskowanie z serwisantem',{xp:2,ready:-8}],
+      ['Zaufaj ekipie i odpocznij',{ready:11}]
+    ],{after:['adv-skis-1',0],post:false}),
+    scene('adv-skis-3','Finał zamieszania ze sprzętem','Trener','„Twoje właściwe narty właśnie dotarły. Cała sytuacja pokazała, jak reagujesz pod presją.”',[
+      ['Wykorzystaj doświadczenie w rozmowie z mediami',{media:7,xp:1}],
+      ['Zanotuj wnioski i skup się na kolejnym starcie',{ready:12,xp:1}]
+    ],{after:['adv-skis-2',0],post:true})
+  ]),
+  ...group('Przygoda: Tajny obóz lotów',2,5,[
+    scene('adv-camp-1','Zaproszenie na obóz na mamucie','Trener lotów','„Zwolniło się jedno miejsce na zamkniętym treningu. Duży skok doświadczenia, ale nogi mocno to odczują.”',[
+      ['Przyjmij zaproszenie',{xp:3,ready:-14,blocks:-1}],
+      ['Zostań przy normalnym cyklu',{ready:10,xp:1}]
+    ],{priority:true}),
+    scene('adv-camp-2','Powiew w połowie zeskoku','Trener lotów','„Na tym obiekcie powietrze nosi inaczej niż na dużych skoczniach. Chcesz spróbować wyższej belki?”',[
+      ['Weź wyższą belkę i powalcz o daleki lot',{xp:2,media:6,ready:-8}],
+      ['Utrzymaj bezpieczną belkę i szlifuj styl',{xp:2,ready:6}]
+    ],{after:['adv-camp-1',0],post:false}),
+    scene('adv-camp-3','Echa obozu lotów','Dziennikarz','„W środowisku już głośno o Twoich próbach z obozu. Jak odpowiadasz na pytanie o rekord?”',[
+      ['Zapowiedz walkę o życiówkę',{media:9,goal:{top:10,success:{media:8,xp:2},fail:{media:-3}}}],
+      ['Powiedz, że najważniejsza jest równość',{media:4,ready:9}]
+    ],{after:['adv-camp-2',0],post:true})
+  ]),
+  ...group('Przygoda: Ostatnia szansa',0,4,[
+    scene('adv-chance-1','Decydujący weekend przed powołaniem','Selekcjoner','„Patrzymy uważnie na ten start. Jedna czysta seria może otworzyć Ci drzwi do kolejnej kadry.”',[
+      ['Podejmij pełne ryzyko i zaatakuj TOP 10',{media:6,goal:{top:10,success:{xp:3,cash:240},fail:{ready:-5}}}],
+      ['Skacz pewnie i buduj formę krok po kroku',{xp:1,ready:8}]
+    ],{priority:true}),
+    scene('adv-chance-2','Rozmowa po decydującej próbie','Trener','„To był weekend, który buduje charakter. Chcesz od razu wejść w nowy blok analizy czy najpierw złapać oddech?”',[
+      ['Przeanalizuj wideo z obu skoków',{xp:2,ready:-6}],
+      ['Zregeneruj głowę i ciało przed trasą',{ready:14}]
+    ],{after:['adv-chance-1',0],post:true})
+  ]),
   ...extraCareerStories
 ];

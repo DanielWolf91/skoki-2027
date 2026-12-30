@@ -102,7 +102,7 @@ assert.deepEqual(automated.skillProgress,{});
 assert.deepEqual(automated.mediaBests,{});
 assert.equal(automated.coachPlan.baseline,82);
 assert.equal(loadCareer(JSON.stringify(automated)).report.rounds[0].distance,55);
-assert.equal(careerStories.length,200);
+assert.equal(careerStories.length,208);
 assert.equal(extraCareerStories.length,100);
 assert.equal(new Set(careerStories.map(scene=>scene.id)).size,careerStories.length);
 assert.equal(new Set(careerStories.map(scene=>scene.title)).size,careerStories.length);
