@@ -551,7 +551,7 @@ dialog[data-kind="round-preview"] #panel-close{margin:0}
 #camera{background:#c8f0ec;color:#163838}
 #camera:hover{background:#e6fbf6}
 body:has(#panel[open][data-kind="camera"]) .game > :is(.top,.card,.bottom,.broadcast-start,.jump-results,.hud,.touch,.metrics,.replay-panel,#gate-standings){visibility:hidden}
-body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
+body:has(#panel[open]:is([data-kind="athlete"],[data-kind="conditions"])) .game > :is(.top,.card,.bottom,.metrics){visibility:hidden}
 #online-lobby-options{margin:12px 0}
 .online-profile{display:grid;gap:6px;min-width:0;margin:0;padding:10px 12px;border:1px solid #ffffff38;border-radius:10px}
 .online-profile legend,.online-profile label{font-weight:750}
@@ -834,22 +834,57 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
 #panel[data-kind="hills"] #create-hill{margin:0;min-height:30px;padding:4px 10px;font-size:.77rem}
 #panel[data-kind="hills"] .hill-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:none;overflow:visible}
 #panel[data-kind="hills"] .hill-list button{min-height:34px;padding:5px 8px;font-size:.77rem;line-height:1.2}
-@media(max-width:740px){
+@media(max-width:819px),(max-height:559px){
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
+    padding:12px 14px;overflow:hidden;max-height:calc(100dvh - 16px)
+  }
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
+    overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:2px
+  }
+  #panel:is([data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
+    width:min(540px,calc(100% - 16px));margin:auto
+  }
   #panel[data-kind="records"] .record-list,#panel[data-kind="hills"] .hill-list{grid-template-columns:repeat(2,minmax(0,1fr))}
   #panel[data-kind="controls"] .controls-guide-grid{grid-template-columns:1fr}
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .settings-row :is(select,input:not([type=range]):not([type=checkbox]):not([type=color])){
+    min-height:38px;padding:7px 9px;font-size:.86rem
+  }
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-dismiss button{
+    min-height:40px;padding:7px 14px;font-size:.86rem
+  }
+}
+@media(max-width:819px) and (orientation:landscape){
+  #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"]){
+    inset:0 auto 0 max(8px,env(safe-area-inset-left));margin:auto 0;width:min(360px,48vw);max-height:calc(100dvh - 14px)
+  }
+  #panel[data-kind="athlete"] .panel-grid-2,
+  #panel[data-kind="camera"] .camera-sliders-grid,
+  #panel[data-kind="athlete"] .athlete-ranges-grid{grid-template-columns:1fr}
+  #panel[data-kind="athlete"] .athlete-preview-bar{grid-template-columns:1fr 1fr}
+  #panel[data-kind="athlete"] #athlete-face-preview{grid-column:1/-1;min-height:36px}
 }
 @media(orientation:portrait){
   #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"]){
-    inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(520px,calc(100% - 16px));max-height:56dvh;padding:11px 13px
+    inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(520px,calc(100% - 16px));max-height:52dvh;padding:12px 14px
   }
-  #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
-    overflow:auto
-  }
+  #panel[data-kind="conditions"]{max-height:60dvh}
+  #panel[data-kind="athlete"] .athlete-preview-bar{grid-template-columns:1fr 1fr;gap:8px}
+  #panel[data-kind="athlete"] #athlete-face-preview{grid-column:1/-1;min-height:38px;font-size:.82rem}
+  #panel[data-kind="camera"] .camera-actions button,
+  #panel[data-kind="athlete"] .athlete-palette-actions button,
+  #panel[data-kind="athlete"] .athlete-nav button,
+  #panel[data-kind="camera"] .camera-sections button{min-height:38px;font-size:.83rem}
+  .choice-grid button{min-height:38px;font-size:.83rem}
 }
-@media(max-height:540px){
-  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
-    overflow:auto
-  }
+@media(max-width:520px){
+  #panel[data-kind="athlete"] .panel-grid-2,
+  #panel[data-kind="camera"] .camera-sliders-grid,
+  #panel[data-kind="athlete"] .athlete-ranges-grid,
+  #panel[data-kind="records"] .record-list,
+  #panel[data-kind="hills"] .hill-list{grid-template-columns:1fr}
+  #panel[data-kind="hills"] .hill-list button{min-height:42px;font-size:.84rem;padding:7px 10px}
+  #panel[data-kind="records"] .record-list div{padding:7px 10px;font-size:.84rem}
+  .choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
@@ -1229,7 +1264,7 @@ const controls={mouse:true,sensitivity:100,invert:false,sound:true};
 let frameFrozen=false;
 let athlete={...defaultAthlete},draftOutfit=null,savedHills=[],storedHill='zakopane',activeHill=zakopane;
 let facePreview=false;
-let athletePreview={phase:'standing',angle:55,zoom:100},returnFromAthleteEditor=null;
+let athletePreview={phase:'standing',angle:55,pitch:14,zoom:100},returnFromAthleteEditor=null;
 const cloudSettings=window.__SKOKI_SETTINGS__;
 const pendingKey='podmuch-cloud-pending';
 let pendingSettings={},syncTimer,syncInProgress=false;
@@ -1871,7 +1906,7 @@ function showAthlete(prefix,profile) {
   $(`${prefix}-country`).title=countries[profile.country];
   $(`${prefix}-athlete`).textContent=profile.name;
 }
-function init(wind,windSide=0,variableWind=wind===undefined) {
+function init(wind,windSide=0,variableWind=wind===undefined,keepConditions=false) {
   endOpening();
   if(frameFrozen) setFrameFrozen(false);
   if(wind===undefined&&competition?.mode==='hotseat') {
@@ -1906,7 +1941,8 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   if(careerAttempt?.fixedWeather||onlineJump) {
     Object.assign(conditions,{day:'day',weather:'clear',snowfall:1,trackSnow:0});
     updateConditions();
-  } else if(competition)setMeetWeather();
+  } else if(keepConditions) updateConditions();
+  else if(competition)setMeetWeather();
   else rerollConditions();
   $('start-signal').hidden=true;
   $('takeoff-result').hidden=true;
@@ -1935,10 +1971,11 @@ function init(wind,windSide=0,variableWind=wind===undefined) {
   clearHeldControls();
 }
 function resetAttempt() {
-  if(cpuShow||ceremony||careerAttempt||careerReview||onlineJump||onlineLive) return;
+  if(!$('intro').hidden||cpuShow||ceremony||careerAttempt||careerReview||onlineJump||onlineLive) return;
   if(competition&&s.state==='result') return;
-  init(s.baseWind,s.baseWindSide,s.variableWind);
-  if(competition) start();
+  init(s.baseWind,s.baseWindSide,s.variableWind,true);
+  $('intro').hidden=true;
+  start();
 }
 function simWind(age) {
   if(careerAttempt?.fixedWeather) return;
@@ -3500,7 +3537,7 @@ function returnToOnlineRoom() {
 }
 function returnToMenu(afterInterview=false) {
   if(onlineJump) {returnToOnlineRoom();return;}
-  const hill=menuHill||activeHill;
+  const hill=activeHill;
   const attempt=careerAttempt;
   if(afterInterview!==true&&gpu?.planFinish&&!reducedArcMotion?.matches&&!frameFrozen){
     const interview=attempt?.pressStory?.();
@@ -3517,7 +3554,7 @@ function returnToMenu(afterInterview=false) {
   careerAttempt=null;
   competition=null;
   menuHill=null;
-  useHill(hill,false);
+  useHill(hill,false,undefined,undefined,undefined,true);
   attempt?.onReturn();
 }
 const careerNationalTeams={
@@ -9808,13 +9845,18 @@ function viewGoal(actor=s,settings=cameraSettings) {
   if(actor.outfitPreview) {
     const {x,y,z}=actor;
     const azimuth=radians(athletePreview.angle),zoom=athletePreview.zoom/100;
+    const pitch=athletePreview.pitch??14;
     if(actor.facePreview) {
-      return {plannedEye:[x+.13+.85*Math.cos(azimuth),y+1.73,z-.85*Math.sin(azimuth)],plannedAim:[x+.12,y+1.648,z],
+      const elev=radians(clamp(pitch,-20,34));
+      const r=.85,horiz=r*Math.cos(elev),vert=r*Math.sin(elev);
+      return {plannedEye:[x+.13+horiz*Math.cos(azimuth),y+1.65+vert,z-horiz*Math.sin(azimuth)],plannedAim:[x+.12,y+1.648,z],
         focal:Math.min(1.12,1.02*width/height)*zoom};
     }
     const standing=actor.previewPhase==='standing';
     const aimY=y+(standing?.89:.57),aimX=x+(standing?.07:.32);
-    return {plannedEye:[aimX+3.8*Math.cos(azimuth),aimY+(standing?.65:.86),z-3.8*Math.sin(azimuth)],
+    const elev=radians(clamp(pitch,-20,60));
+    const r=3.8,horiz=r*Math.cos(elev),vert=r*Math.sin(elev);
+    return {plannedEye:[aimX+horiz*Math.cos(azimuth),aimY+vert,z-horiz*Math.sin(azimuth)],
       plannedAim:[aimX,aimY,z],focal:Math.min(1.02,.96*width/height)*zoom};
   }
   if(actor.ceremony) {
@@ -10784,12 +10826,17 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat) setFrameFrozen(!frameFrozen);
     return;
   }
+  if(replay&&e.code==='Escape') {closeReplay();return;}
+  if(ceremony&&e.code==='Escape') {closePodium();return;}
+  if(e.code==='Escape'&&!e.repeat&&$('intro').hidden&&!onlineLive) {
+    e.preventDefault();
+    returnToMenu();
+    return;
+  }
   if(frameFrozen) {
     if(e.target!==$('footer-controls')&&(controlKeys[e.code]||e.code==='Space'||e.code==='Enter')) e.preventDefault();
     return;
   }
-  if(replay&&e.code==='Escape') {closeReplay();return;}
-  if(ceremony&&e.code==='Escape') {closePodium();return;}
   if(e.target?.matches?.('input,select,textarea,[contenteditable]')||
     e.target?.closest?.('#gate-standings,#result-standings,#result-details,#phone-result-tabs,#phone-result-more')) return;
   if(controlKeys[e.code]){e.preventDefault();down.add(controlKeys[e.code]);}
@@ -10970,6 +11017,9 @@ $('panel').addEventListener('wheel',e=>{
     syncAthletePreviewSliders();
   }
 },{passive:false});
+$('panel').addEventListener('mousedown',e=>{
+  if(e.button===1&&(isCameraPreviewEvent(e)||isAthletePreviewEvent(e))) e.preventDefault();
+});
 $('panel').addEventListener('pointerdown',e=>{
   if(frameFrozen) return;
   if(e.pointerType==='touch') {
@@ -11028,6 +11078,7 @@ $('panel').addEventListener('pointermove',e=>{
       followUntil=performance.now()+250;
     } else {
       athletePreview.angle=athletePreview.angle-dx*.65;
+      athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-20,60);
       athletePreview.dirty=true;
       syncAthletePreviewSliders();
     }
@@ -11037,10 +11088,11 @@ $('panel').addEventListener('pointermove',e=>{
     moveCameraDrag(e);
     followUntil=performance.now()+250;
   } else if(athleteDrag?.id===e.pointerId) {
-    const dx=e.clientX-athleteDrag.x;
+    const dx=e.clientX-athleteDrag.x,dy=e.clientY-athleteDrag.y;
     athleteDrag.x=e.clientX;
     athleteDrag.y=e.clientY;
     athletePreview.angle=athletePreview.angle-dx*.65;
+    athletePreview.pitch=clamp((athletePreview.pitch??14)+dy*.45,-20,60);
     athletePreview.dirty=true;
     syncAthletePreviewSliders();
   }
@@ -11478,7 +11530,7 @@ function controlsPanel() {
         <div><dt><kbd>Spacja</kbd> Start, wybicie i telemark</dt><dd>Na belce rusza skoczka, na końcu progu daje pełne wybicie, a tuż nad zeskokiem przygotowuje telemark.</dd></div>
         <div><dt><kbd>←</kbd> <kbd>→</kbd> Rozbieg i lot</dt><dd>Na rozbiegu korygują balans. W locie lewa strzałka pochyla sylwetkę, a prawa ją unosi.</dd></div>
         <div><dt><kbd>Z</kbd> Zatrzymaj lub wznów klatkę</dt><dd>W multiplayerze czas kolejki nadal płynie.</dd></div>
-        <div><dt><kbd>R</kbd> Zacznij skok od nowa</dt></div>
+        <div><dt><kbd>R</kbd> Restart na belce · <kbd>Esc</kbd> Powrót do menu</dt></div>
       </dl></section>
       <section class="controls-guide-group"><h3>Mysz</h3><dl>
         <div><dt>Lewy przycisk · Start</dt><dd>Kliknij scenę, gdy skoczek siedzi na belce.</dd></div>
@@ -11626,7 +11678,7 @@ function finishHillBanner(serial) {
     window.setTimeout(()=>{if(serial===venueSerial)card.hidden=true;},260);
   },1200)));
 }
-function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
+function useHill(hill,savePreference=true,wind,sideWind,variableWind,keepConditions=false) {
   const changed=['id','name','k','hs','inrun','windFactor','tailwindFactor'].some(key=>hill[key]!==activeHill[key]);
   let bannerSerial=null;
   if(changed) {
@@ -11648,7 +11700,7 @@ function useHill(hill,savePreference=true,wind,sideWind,variableWind) {
     finishHillBanner(bannerSerial);
   }
   const saved=!savePreference||remember('podmuch-active-hill',hill.id);
-  init(wind,sideWind,variableWind);
+  init(wind,sideWind,variableWind,keepConditions);
   if(changed&&!competition&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) panoramaRemaining=1.15;
   return saved;
 }
@@ -11813,7 +11865,7 @@ function hillEditor() {
 function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
   const careerProfile=local?null:profile;
   facePreview=false;
-  athletePreview={phase:'standing',angle:55,zoom:100,stockSkis};
+  athletePreview={phase:'standing',angle:55,pitch:14,zoom:100,stockSkis};
   returnFromAthleteEditor=onClose??null;
   const isPreview=s.state==='ready';
   const sections=[['profile','Profil'],['equipment','Sprzęt'],['inrun','Najazd'],['flight','Lot']];
