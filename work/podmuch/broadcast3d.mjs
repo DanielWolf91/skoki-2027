@@ -13,7 +13,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 const gtao={
   name:'SkiGTAO',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0}},
+    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0},reversedDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -27,13 +27,17 @@ const gtao={
     uniform vec2 size;
     uniform float focalPixels,ssrNight;
     uniform vec3 sunScreen;
-    uniform bool packDepth,pcUltra;
+    uniform bool packDepth,pcUltra,reversedDepth;
     const float halfPi=1.570796327;
 
     vec3 surface(vec2 uv) {
       float z=texture2D(tDepth,uv).r;
-      vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);
+      vec4 p=inverseProjection*vec4(uv*2.-1.,reversedDepth?z:z*2.-1.,1.);
       return p.xyz/p.w;
+    }
+    float isSky(vec2 uv) {
+      float z=texture2D(tDepth,uv).r;
+      return reversedDepth?step(z,1e-6):step(.9999999,z);
     }
 
     // Use the nearest depth difference at silhouettes, where a quad
@@ -153,9 +157,9 @@ const gtao={
           float openSky=0.;
           for(int i=0;i<6;i++) {
             vec2 uv=mix(coords,sunScreen.xy,(float(i)+.5)/6.);
-            openSky+=step(.9999999,texture2D(tDepth,uv).r);
+            openSky+=isSky(uv);
           }
-          float source=step(.9999999,texture2D(tDepth,sunScreen.xy).r);
+          float source=isSky(sunScreen.xy);
           float angle=atan(offset.x,max(.001,-offset.y));
           float fan=.6+.23*cos(angle*17.)+.17*sin(angle*29.);
           float haze=openSky/6.*fan*smoothstep(10.,85.,-p.z)*smoothstep(.0,.08,-offset.y);
@@ -379,6 +383,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.projection.value.copy(camera.projectionMatrix);
       contact.uniforms.pcUltra.value=quality===3;
       contact.uniforms.ssrNight.value=night?1:0;
+      contact.uniforms.reversedDepth.value=Boolean(renderer.capabilities.reversedDepthBuffer);
       contact.uniforms.focalPixels.value=view.focal*h/height;
     }
     grade.enabled=!reducedEffects;

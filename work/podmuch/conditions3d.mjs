@@ -243,7 +243,7 @@ function snowFragment(airborne) {return `
   }`;}
 
 function flurries(lamps) {
-  const count=1100;
+  const count=4400;
   const positions=new Float32Array(count*2*3);
   const ends=new Float32Array(count*2);
   for(let i=0;i<count;i++) {
@@ -258,7 +258,7 @@ function flurries(lamps) {
   geometry.setAttribute('end',new BufferAttribute(ends,1));
   const lights=lamps.map(()=>new Vector3()),directions=lamps.map(()=>new Vector3());
   const uniforms={clock:{value:new Vector4()},origin:{value:new Vector3()},relFlow:{value:new Vector3()},
-    tint:{value:new Color(0xeaf6ff)},lights:{value:lights},directions:{value:directions},dark:{value:0}};
+    skier:{value:new Vector3()},tint:{value:new Color(0xeaf6ff)},lights:{value:lights},directions:{value:directions},dark:{value:0}};
   function setLamps(positions) {
     positions.forEach(({source,target},i)=>{
       lights[i].fromArray(source);
@@ -270,7 +270,7 @@ function flurries(lamps) {
     vertexShader:`
       attribute float end;
       uniform vec4 clock;
-      uniform vec3 origin,relFlow;
+      uniform vec3 origin,relFlow,skier;
       uniform vec3 lights[${lamps.length}],directions[${lamps.length}];
       uniform float dark;
       varying float alpha,illuminated,shimmer;
@@ -281,8 +281,18 @@ function flurries(lamps) {
         vec3 p=mod(position*volume+stepWind-origin+volume*.5,volume)-volume*.5;
         float speed=length(relFlow);
         float swayFade=1.0-smoothstep(4.0,18.0,speed);
-        p.x+=sin(clock.x*1.65+position.y*105.0)*.34*swayFade;
-        p.z+=cos(clock.x*1.15+position.z*94.0)*.38*swayFade;
+        // 3D curl-like wind eddy turbulence computed 100% on GPU.
+        float tPhase=clock.x*1.45+position.y*105.0;
+        p.x+=sin(tPhase)*.34*swayFade+cos(clock.x*.9+p.z*.25)*.14;
+        p.y+=sin(clock.x*1.1+p.x*.22+position.z*63.0)*.16*swayFade;
+        p.z+=cos(clock.x*1.15+position.z*94.0)*.38*swayFade+sin(clock.x*.85+p.x*.24)*.14;
+        // Aerodynamic wake deflection around the moving skier.
+        vec3 toFlake=(origin+p)-skier;
+        float wakeDist=length(toFlake);
+        if(wakeDist>.15&&wakeDist<3.6) {
+          float push=(1.0-smoothstep(.4,3.6,wakeDist))*smoothstep(6.0,22.0,speed)*.55;
+          p+=normalize(toFlake)*push;
+        }
         // Relative flake velocity in world space: wind-driven snow minus observer/camera velocity.
         vec3 flakeVel=relFlow+vec3(0.0,-fallSpeed,0.0);
         float streakSec=mix(.038,.026,clamp((speed-6.0)/24.0,0.0,1.0));
@@ -336,7 +346,8 @@ function flurries(lamps) {
   return {object,setLamps,update(view,actor,settings,time,ratio,darkness) {
     object.visible=settings.weather==='snow';
     if(!object.visible) return;
-    const budget=settings.quality>=2?count:settings.quality===1?620:280;
+    const budget=settings.quality===3?count:settings.quality===2?1100:settings.quality===1?620:280;
+    uniforms.skier.value.set(actor.x,actor.y+1.0,actor.z||0);
     const dt=lastTime===null||settings.still?0:clamp(time-lastTime,-.12,.12);
     lastTime=time;
     if(prevEye&&dt>.001) {
@@ -372,7 +383,7 @@ function flurries(lamps) {
 // A persistent buffer of launch seeds. Compute each grain analytically from the
 // event clock, so scrubbing or playing a slow replay does not accumulate drift.
 function spray(terrain) {
-  const capacity=384;
+  const capacity=720;
   const seeds=new Float32Array(capacity*3),shape=new Float32Array(capacity*3);
   for(let i=0;i<capacity;i++){
     for(let j=0;j<3;j++){
@@ -487,7 +498,7 @@ function spray(terrain) {
     object.visible=braking||impact>0||launch;
     if(!object.visible)return;
     const landing=!braking&&!launch&&!fall;
-    const budget=settings.quality>=2?capacity:settings.quality===1?210:90;
+    const budget=settings.quality===3?capacity:settings.quality===2?384:settings.quality===1?210:90;
     const {soft,fresh}=settings.snow;
     const density=.62+.17*soft+.21*fresh;
     const particles=launch?.25:landing?.58*density:density;

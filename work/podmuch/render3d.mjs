@@ -8,12 +8,13 @@ import {makeCrew} from "./crew3d.mjs";
 import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
 import {
-  ACESFilmicToneMapping, BackSide, CanvasTexture, BufferAttribute, BufferGeometry, Color,
+  AgXToneMapping, BackSide, BatchedMesh, CanvasTexture, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, Frustum, HemisphereLight, InstancedMesh, Matrix4, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PMREMGenerator, PointLight,
   RepeatWrapping, Scene, ShaderMaterial, SkinnedMesh, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
 import {makeBroadcastEffects} from './broadcast3d.mjs';
@@ -403,6 +404,7 @@ function attachOutfits(model,items,helmet,goggles) {
 
 export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset,v28Asset) {
   const loader=new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const [file,boot,goggles,face,helmet,v27,v28]=await Promise.all([
     loader.parseAsync(binary,''),
     bootAsset?loader.parseAsync(bootAsset,''):null,
@@ -785,7 +787,8 @@ function instanceSector(mesh,shapes,padding) {
 // position-only indexed mesh per sector, with exactly the original triangles.
 const stadiumShadowLayer=7;
 function stadiumShadowMeshes(sectors,material) {
-  const meshes=[];
+  const geos=[];
+  let totalVerts=0,totalIndices=0;
   for(const faces of sectors.values()){
     const points=[],indices=[],vertices=new Map();
     function index(point){
@@ -815,14 +818,28 @@ function stadiumShadowMeshes(sectors,material) {
     geometry.setIndex(indices);
     geometry.computeBoundingBox();
     geometry.boundingBox.expandByScalar(.03);
-    const mesh=new Mesh(geometry,material);
-    mesh.castShadow=true;
-    mesh.layers.set(stadiumShadowLayer);
-    mesh.matrixAutoUpdate=false;
-    mesh.intersectsFrustum=frustum=>frustum.intersectsBox(geometry.boundingBox);
-    meshes.push(mesh);
+    geometry.computeBoundingSphere();
+    totalVerts+=points.length/3;
+    totalIndices+=indices.length;
+    geos.push(geometry);
   }
-  return meshes;
+  if(!geos.length)return [];
+  const batch=new BatchedMesh(geos.length,totalVerts,totalIndices,material);
+  batch.castShadow=true;
+  batch.layers.set(stadiumShadowLayer);
+  batch.matrixAutoUpdate=false;
+  batch.sortObjects=false;
+  batch.perObjectFrustumCulled=true;
+  const identity=new Matrix4();
+  for(const geo of geos) {
+    const gid=batch.addGeometry(geo);
+    const iid=batch.addInstance(gid);
+    batch.setMatrixAt(iid,identity);
+    geo.dispose();
+  }
+  batch.computeBoundingBox();
+  batch.computeBoundingSphere();
+  return [batch];
 }
 
 // Three's sphere test is loose for long boards and flat stretches of snow.
@@ -1088,14 +1105,14 @@ function makeCrowd(faces,scene,tiles) {
 }
 
 export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
-  const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance'});
+  const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance',reversedDepthBuffer:true});
   const layer=renderer.domElement;
   const budget=gpuBudget(renderer.getContext());
   const output=presentation(layer,refresh);
   layer.setAttribute('aria-hidden','true');
   renderer.outputColorSpace=SRGBColorSpace;
-  renderer.toneMapping=ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.02;
+  renderer.toneMapping=AgXToneMapping;
+  renderer.toneMappingExposure=1.0;
   renderer.shadowMap.type=PCFShadowMap;
   const scene=new Scene();
   const sky=makeSky();
@@ -1113,6 +1130,17 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   key.shadow.radius=1.25;
   key.shadow.intensity=.92;
   scene.add(key,key.target);
+  // Second shadow cascade (far CSM) active only on Ultra (PC) for simultaneous close + stadium-wide crisp shadows.
+  const farKey=new DirectionalLight(0xffefd9,0);
+  farKey.visible=false;
+  farKey.castShadow=false;
+  farKey.shadow.camera.layers.enable(stadiumShadowLayer);
+  farKey.shadow.normalBias=.045;
+  farKey.shadow.bias=-.00018;
+  farKey.shadow.radius=1.45;
+  farKey.shadow.intensity=.92;
+  farKey.shadow.mapSize.set(2048,2048);
+  scene.add(farKey,farKey.target);
   const fill=new DirectionalLight(0x9ebde5,.35);
   fill.position.set(3,3,5);
   scene.add(fill);
@@ -1186,7 +1214,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     for(const {chunk} of world) {scene.remove(chunk);if(chunk.isInstancedMesh)chunk.dispose();chunk.geometry.dispose();}
     world=[];
     detailChunks=[];
-    for(const mesh of staticCasters){mesh.removeFromParent();mesh.geometry.dispose();}
+    for(const mesh of staticCasters){mesh.removeFromParent();mesh.dispose?.();mesh.geometry?.dispose();}
     const shadowSectors=new Map();
     crowd?.dispose();
     yield;
@@ -1369,7 +1397,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       postEffects=null;
     }
     if(hill.checkScene&&!firstCheck)probeSceneAsync();
-    output.draw(renderWidth,renderHeight);
+    output.draw(renderWidth,renderHeight,currentQuality);
   }
   function drawScene(view,kitFaces,actor,rig,settings,selection,time,hill) {
     // Decrease non-essential detail first, preserving the player model and physics.
@@ -1429,10 +1457,23 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
     const exitWalk=actor.exitAge!==undefined&&!actor.hidden;
     const pcUltra=currentQuality===3;
-    const extent=panorama?(pcUltra?120:136)*hill.scale:exitWalk?(pcUltra?20:currentQuality===2?24:32):close?(pcUltra?24:currentQuality===2?26:36):(pcUltra?52:currentQuality===2?44:54);
+    const dualCascade=pcUltra&&!panorama&&renderer.shadowMap.enabled;
+    // On Ultra (PC) dual-cascade CSM: key covers tight near ski/boot detail (~1.5 cm/texel),
+    // farKey simultaneously covers the full stadium, tower, stands, and trees.
+    const extent=panorama?(pcUltra?120:136)*hill.scale:dualCascade?(exitWalk||close?16:24):exitWalk?(currentQuality===2?24:32):close?(currentQuality===2?26:36):(currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
     else if(exitWalk) key.target.position.set(actor.x,actor.y,actor.z);
-    else key.target.position.set(panorama?36*hill.scale:actor.x+10,panorama?-29*hill.height:actor.y-5,panorama?0:actor.z);
+    else key.target.position.set(panorama?36*hill.scale:actor.x+(dualCascade?4:10),panorama?-29*hill.height:actor.y-(dualCascade?2:5),panorama?0:actor.z);
+    farKey.visible=farKey.castShadow=dualCascade;
+    if(dualCascade) {
+      const total=key.intensity;
+      key.intensity=total*.68;
+      farKey.intensity=total*.32;
+      farKey.color.copy(key.color);
+      farKey.shadow.intensity=key.shadow.intensity;
+      farKey.shadow.radius=key.shadow.radius*1.2;
+      farKey.target.position.set(actor.x+24*hill.scale,actor.y-10*hill.height,0);
+    }
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
       const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony||exitWalk;
@@ -1453,6 +1494,17 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       }
       Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:panorama?.5:18,far:panorama?330:260});
       key.shadow.camera.updateProjectionMatrix();
+      if(dualCascade) {
+        const farExtent=118*hill.scale;
+        const farTexel=2*farExtent/farKey.shadow.mapSize.x;
+        for(const axis of [shadowRight,shadowUp]) {
+          const position=farKey.target.position.dot(axis);
+          farKey.target.position.addScaledVector(axis,Math.round(position/farTexel)*farTexel-position);
+        }
+        Object.assign(farKey.shadow.camera,{left:-farExtent,right:farExtent,top:farExtent,bottom:-farExtent,near:.5,far:340});
+        farKey.shadow.camera.updateProjectionMatrix();
+        farKey.position.copy(farKey.target.position).addScaledVector(skyConditions.sun,145);
+      }
     }
     key.position.copy(key.target.position).addScaledVector(skyConditions.sun,124);
     athlete.model.visible=!actor.hidden;
@@ -1548,7 +1600,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         if(rig?.joints)athlete.update(rig,hill.athlete);
       }
     });
-    const useEffects=canUsePost&&currentQuality>0&&(currentQuality===2||skyConditions.darkness);
+    const useEffects=canUsePost&&currentQuality>0&&(currentQuality>=2||skyConditions.darkness);
     const reducedEffects=settings.adaptive&&(renderRatio<.8||settings.renderScale<.8);
     if(useEffects) {
       try {
@@ -1574,8 +1626,10 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   return {layer,resize,frame,planFinish,clearView,setWorld,setWorldAsync,prepared:()=>shaderReady,usesRig:true,
     isContextLost:()=>renderer.getContext().isContextLost(),
     get backend(){return output.status;},
-    metrics:()=>({...budget.report(),backend:output.status}),dispose(){
+    metrics:()=>({...budget.report(),backend:output.status,reversedDepth:Boolean(renderer.capabilities.reversedDepthBuffer)}),dispose(){
     for(const {chunk} of world)if(chunk.isInstancedMesh)chunk.dispose();
+    for(const mesh of staticCasters)mesh.dispose?.();
+    farKey.shadow.map?.dispose();
     lighting.dispose();
     particles.dispose();
     budget.reset();
