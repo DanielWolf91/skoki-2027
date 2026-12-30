@@ -13,7 +13,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 const gtao={
   name:'SkiGTAO',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0},reversedDepth:{value:false}},
+    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0},reversedDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -26,7 +26,7 @@ const gtao={
     uniform mat4 inverseProjection,projection;
     uniform vec2 size;
     uniform float focalPixels,ssrNight;
-    uniform vec3 sunScreen;
+    uniform vec3 sunScreen,sunView;
     uniform bool packDepth,pcUltra,reversedDepth;
     const float halfPi=1.570796327;
 
@@ -87,6 +87,27 @@ const gtao={
       }
       return clamp(1.-visible/max(.001,open),0.,.72)*(1.-smoothstep(42.,94.,-p.z));
     }
+    // Short 4-step screen-space raymarch toward the main light locks skis, boots, fences,
+    // and spectators crisply onto surfaces without floating.
+    float contactShadow(vec3 p,vec3 n,float jitter) {
+      float ndl=dot(n,sunView);
+      if(ndl<.06||-p.z>46.) return 0.0;
+      float occ=0.0;
+      for(int k=1;k<=4;k++) {
+        float dist=(float(k)-.35+.55*jitter)*.115;
+        vec3 sampleP=p+sunView*dist+n*.012;
+        vec4 clip=projection*vec4(sampleP,1.0);
+        if(clip.w<=0.0) break;
+        vec2 uv=clip.xy/clip.w*.5+.5;
+        if(any(greaterThan(abs(uv-.5),vec2(.495)))) break;
+        vec3 sceneP=surface(uv);
+        float diff=sceneP.z-sampleP.z;
+        if(diff>.014&&diff<.22) {
+          occ=max(occ,(1.-smoothstep(.09,.22,diff))*(1.-float(k-1)*.18));
+        }
+      }
+      return occ*smoothstep(.06,.24,ndl)*(1.-smoothstep(22.,46.,-p.z));
+    }
     void main() {
       vec3 p=surface(coords);
       vec3 color=texture2D(tDiffuse,coords).rgb;
@@ -99,7 +120,11 @@ const gtao={
           float brightness=max(color.r,max(color.g,color.b));
           float diffuse=1.-smoothstep(.65,2.4,brightness);
           float occ=occlusion(p,n);
-          color*=1.-.52*diffuse*occ;
+          float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+          float cShad=contactShadow(p,n,dither);
+          vec3 shadowTint=mix(vec3(.82,.90,1.06),vec3(.78,.86,1.02),ssrNight);
+          color*=mix(vec3(1.),shadowTint*(1.-.52*diffuse*occ),clamp(occ,0.,1.));
+          color*=mix(vec3(1.),shadowTint*.64,cShad*.46*diffuse);
           if(pcUltra) {
             // Subtle SSGI snow bounce: nearby bright surfaces tint facing shadow creases.
             vec3 bounce=vec3(0.0);
@@ -113,59 +138,89 @@ const gtao={
               bounce+=sc*smoothstep(.38,1.25,lum);
             }
             vec3 bounceTint=mix(vec3(.88,.95,1.08),vec3(.82,.88,1.02),ssrNight);
-            color+=bounce*bounceTint*occ*diffuse*.052;
-            // Screen-Space Reflections (SSR) on glossy/grazing surfaces (ice track, glass, helmets).
+            color+=bounce*bounceTint*occ*diffuse*.058;
+            // 12-step jittered SSR with 3-step binary search refinement for smooth ice, glass & visor reflections.
             vec3 viewDir=normalize(p);
-            float fresnel=pow(1.-max(0.,dot(-viewDir,n)),3.0);
-            float ssrMask=smoothstep(.16,.58,fresnel)*diffuse*(1.-smoothstep(28.,86.,-p.z));
+            float ndv=max(0.,dot(-viewDir,n));
+            float fresnel=pow(1.-ndv,2.8);
+            float glossHint=smoothstep(.12,.52,fresnel)*(1.-smoothstep(1.9,3.4,brightness));
+            float ssrMask=glossHint*(1.-smoothstep(32.,90.,-p.z));
             if(ssrMask>.02) {
               vec3 refl=reflect(viewDir,n);
-              if(refl.z<.15) {
-                vec3 ray=p+n*.06;
+              if(refl.z<.18) {
                 float hit=0.0;
                 vec2 hitUv=coords;
-                for(int k=1;k<=6;k++) {
-                  float stepLen=.65*float(k);
-                  ray=p+refl*stepLen;
+                float prevT=0.0,currT=0.0;
+                for(int k=1;k<=12;k++) {
+                  float fk=float(k)+dither*.75;
+                  currT=.22*fk+.045*fk*fk;
+                  vec3 ray=p+n*.04+refl*currT;
                   vec4 clip=projection*vec4(ray,1.0);
                   if(clip.w<=0.0) break;
                   vec2 ruv=clip.xy/clip.w*.5+.5;
                   if(any(greaterThan(abs(ruv-.5),vec2(.495)))) break;
                   vec3 scenePos=surface(ruv);
                   float diff=scenePos.z-ray.z;
-                  if(diff>.02&&diff<.85+stepLen*.45) {
+                  if(diff>.015&&diff<.65+currT*.35) {
+                    // 3-iteration binary refinement eliminates stair-stepped reflections.
+                    float lo=prevT,hi=currT;
+                    vec2 bestUv=ruv;
+                    for(int b=0;b<3;b++) {
+                      float mid=(lo+hi)*.5;
+                      vec3 mRay=p+n*.04+refl*mid;
+                      vec4 mClip=projection*vec4(mRay,1.0);
+                      vec2 mUv=mClip.xy/mClip.w*.5+.5;
+                      float mDiff=surface(mUv).z-mRay.z;
+                      if(mDiff>.01) {hi=mid;bestUv=mUv;} else lo=mid;
+                    }
                     hit=1.0;
-                    hitUv=ruv;
+                    hitUv=bestUv;
                     break;
                   }
+                  prevT=currT;
                 }
                 if(hit>.5) {
                   vec2 edgeFade=smoothstep(vec2(0.),vec2(.09),min(hitUv,1.-hitUv));
-                  float fade=edgeFade.x*edgeFade.y*ssrMask*.24;
-                  color=mix(color,texture2D(tDiffuse,hitUv).rgb,fade);
+                  vec3 reflCol=texture2D(tDiffuse,hitUv).rgb;
+                  float nightPop=1.+ssrNight*.35*smoothstep(.55,1.6,max(reflCol.r,max(reflCol.g,reflCol.b)));
+                  float fade=clamp(edgeFade.x*edgeFade.y*ssrMask*.32*nightPop,0.,.42);
+                  color=mix(color,reflCol,fade);
                 }
               }
             }
           }
         }
       }
-      // Reuse scene depth to stop shafts at the skyline and keep near objects clear.
-      if(sunScreen.z>0.&&-p.z>10.) {
+      // Physical sun glare, depth-occluded crepuscular rays, subtle anamorphic streak & telephoto lens ghost.
+      if(sunScreen.z>0.&&-p.z>8.) {
         vec2 offset=(coords-sunScreen.xy)*size/focalPixels;
         float distanceFromSun=length(offset);
-        if(distanceFromSun<.64) {
+        float source=isSky(sunScreen.xy);
+        if(source>.5&&distanceFromSun<.72) {
           float openSky=0.;
           for(int i=0;i<6;i++) {
             vec2 uv=mix(coords,sunScreen.xy,(float(i)+.5)/6.);
             openSky+=isSky(uv);
           }
-          float source=isSky(sunScreen.xy);
           float angle=atan(offset.x,max(.001,-offset.y));
           float fan=.6+.23*cos(angle*17.)+.17*sin(angle*29.);
           float haze=openSky/6.*fan*smoothstep(10.,85.,-p.z)*smoothstep(.0,.08,-offset.y);
-          float flare=.105*exp(-distanceFromSun*6.2)+.032*exp(-distanceFromSun*2.4);
-          color+=vec3(1.,.63,.27)*source*sunScreen.z*(haze*.24+flare)
-            *(1.-smoothstep(.16,.68,distanceFromSun));
+          float flare=.115*exp(-distanceFromSun*6.0)+.036*exp(-distanceFromSun*2.3);
+          float anam=exp(-abs(offset.x)*3.4)*exp(-abs(offset.y)*42.)*.14;
+          vec3 glareHue=mix(vec3(1.,.93,.82),vec3(1.,.63,.27),clamp(sunScreen.z,0.,1.));
+          color+=glareHue*source*sunScreen.z*(haze*.24+flare+anam)
+            *(1.-smoothstep(.16,.72,distanceFromSun));
+        }
+        // Subtle opposite-axis broadcast lens ghost when the unoccluded sun is in frame.
+        if(source>.5&&sunScreen.z>.22) {
+          vec2 ghostPos=vec2(1.)-sunScreen.xy;
+          vec2 gOff=(coords-ghostPos)*size/focalPixels;
+          float gDist=length(gOff);
+          if(gDist<.18) {
+            float ring=smoothstep(.05,.095,gDist)*(1.-smoothstep(.095,.14,gDist));
+            float core=exp(-gDist*gDist*120.);
+            color+=vec3(.72,.88,1.0)*sunScreen.z*(ring*.035+core*.028);
+          }
         }
       }
       gl_FragColor=vec4(color,packDepth?-p.z:1.);
@@ -406,8 +461,12 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
     if(contact.enabled) {
       const source=contact.uniforms.sunScreen.value;
       source.set(0,0,0);
-      if(frame.sun&&frame.weather!=='fog'&&(frame.day==='dawn'||frame.day==='sunset')) {
-        const weatherScale=frame.weather==='clear'?1:frame.weather==='overcast'?.5:.38;
+      if(frame.sun) {
+        contact.uniforms.sunView.value.copy(frame.sun).transformDirection(camera.matrixWorldInverse).normalize();
+      }
+      if(frame.sun&&frame.weather!=='fog'&&(frame.day==='dawn'||frame.day==='sunset'||(frame.day==='day'&&frame.weather==='clear'))) {
+        const dayBoost=frame.day==='day'?.56:1.0;
+        const weatherScale=(frame.weather==='clear'?1:frame.weather==='overcast'?.5:.38)*dayBoost;
         source.copy(frame.sun).transformDirection(camera.matrixWorldInverse);
         if(source.z<-.1) {
           source.applyMatrix4(camera.projectionMatrix);

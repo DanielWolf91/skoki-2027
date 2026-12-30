@@ -662,13 +662,33 @@ function makeSky(reflections=false) {
           vec3 auroraCol=mix(vec3(.08,.78,.56),vec3(.34,.22,.78),smoothstep(.28,.56,d.y));
           sky+=auroraCol*band*ray*clearNight*.28;
         }
-        // Snow below the skyline and the dark tree line are visible in glossy equipment.
+        // Rich stadium environment reflection dome: alpine peaks, dark spruce skyline, FIS perimeter boards,
+        // bright snow-slope underside bounce, and night floodlight/tribune accents for goggles, skis, and glass.
         if(stadium>.5) {
-          float ridge=.025+.046*noise(d.xz*15.0)+.025*noise(d.xz*48.0);
-          vec3 snow=mix(vec3(.75,.85,.96),vec3(.12,.17,.27),night);
-          vec3 forest=mix(vec3(.053,.10,.13),vec3(.009,.015,.032),night);
-          vec3 terrain=mix(forest,snow,smoothstep(.02,.13,-d.y));
+          float az=atan(d.z,d.x);
+          float peaks=.045+.075*pow(noise(vec2(az*3.2+.8,1.7)),1.4)+.032*noise(vec2(az*9.5,2.3));
+          float ridge=.018+.038*noise(d.xz*16.0)+.022*noise(d.xz*48.0);
+          vec3 peakCol=mix(vec3(.78,.86,.95),vec3(.04,.06,.11),night);
+          vec3 snow=mix(vec3(.88,.93,1.0),vec3(.16,.22,.34),night);
+          vec3 forest=mix(vec3(.055,.11,.135),vec3(.009,.016,.034),night);
+          // Alpine distant ridge above the conifer treeline
+          sky=mix(sky,peakCol,smoothstep(peaks+.018,peaks-.012,d.y)*smoothstep(ridge-.006,ridge+.022,d.y)*(1.-cover*.45));
+          // Perimeter FIS blue/white ad-board ribbon right along the lower snowline
+          float boardBand=smoothstep(.045,.018,abs(d.y+.032));
+          vec3 boardHue=mix(vec3(.10,.36,.74),vec3(.92,.96,1.0),step(.5,fract(az*6.5)))*mix(1.0,.42,night);
+          vec3 snowBounce=snow*(.82+.36*smoothstep(-.05,-.65,d.y));
+          vec3 terrain=mix(forest,snowBounce,smoothstep(.015,.14,-d.y));
+          terrain=mix(terrain,boardHue,boardBand*.58);
           sky=mix(sky,terrain,1.0-smoothstep(ridge-.012,ridge+.012,d.y));
+          // Crisp stadium tribune glow band at night
+          if(night>.5) {
+            float tribune=exp(-pow((d.y+.01)*22.0,2.0))*pow(.5+.5*sin(az*2.0+.4),2.0);
+            float warmSpots=.45+.55*pow(.5+.5*cos(az*38.0),4.0);
+            sky+=vec3(1.0,.72,.42)*tribune*warmSpots*.85;
+            // Subtle cyan/emerald scoreboard reflection accent on one side
+            float boardGlow=exp(-pow((d.y-.04)*18.0,2.0))*exp(-pow(az+1.1,2.0)*6.0);
+            sky+=vec3(.22,.82,1.0)*boardGlow*1.35;
+          }
         }
         if(stadium*night>.5) {
           float bearing=atan(d.z,d.x);
@@ -677,7 +697,7 @@ function makeSky(reflections=false) {
           float cool=pow(.5+.5*cos(bearing*4.0+.8),21.0);
           float warm=pow(.5+.5*cos(bearing*4.0-1.42),24.0);
           float lenses=.46+.54*pow(.5+.5*cos(bearing*47.0),2.0);
-          sky+=(vec3(.46,.70,1.0)*cool+vec3(1.0,.62,.35)*warm)*(mainRow+upperRow)*lenses*5.1;
+          sky+=(vec3(.46,.70,1.0)*cool+vec3(1.0,.62,.35)*warm)*(mainRow+upperRow)*lenses*5.4;
         }
         gl_FragColor=vec4(sky,1.0);
         #include <tonemapping_fragment>
@@ -1146,6 +1166,10 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   scene.add(fill);
   const portraitLight=new PointLight(0xfff2e7,0,4.8);
   scene.add(portraitLight);
+  // Permanent dynamic local light (zero shader recompile): start traffic signal, night torches, LED wall spill.
+  const accentLight=new PointLight(0x38f29c,0,16,1.55);
+  scene.add(accentLight);
+  const nightAltSun=new Vector3(),farShadowRight=new Vector3(),farShadowUp=new Vector3();
   const anisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
   const tiles=window.SkokiBoot?streamTiles('surface',surfaceAsset,renderer,anisotropy,refresh):makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
   const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
@@ -1430,7 +1454,34 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
       portraitLight.intensity=9;
-    } else portraitLight.intensity=0;
+      accentLight.intensity=0;
+    } else {
+      portraitLight.intensity=0;
+      const nightOn=skyConditions.darkness>.5;
+      if((actor.state==='waiting'||(actor.state==='inrun'&&actor.tick<.85))&&!actor.hidden) {
+        // Start gate traffic signal illuminates the jumper's helmet, suit, and skis on the bar.
+        const fade=actor.state==='waiting'?1:Math.max(0,1-actor.tick/.85);
+        const warning=actor.state==='waiting'&&(actor.waited??0)>7.6;
+        accentLight.color.setHex(warning?0xffb648:0x2ff098);
+        accentLight.position.set(actor.x+1.55,actor.y+1.45,actor.z-1.15);
+        accentLight.distance=7.5;
+        accentLight.intensity=(nightOn?7.5:3.8)*fade;
+      } else if(nightOn&&(actor.state==='outrun'||actor.ceremony||actor.exitAge!==undefined)&&!actor.hidden) {
+        // Warm flickering stadium torch & celebration glow in the night finish bowl.
+        const flicker=.86+.14*Math.sin(time*9.2)+.08*Math.sin(time*17.5);
+        const celeb=actor.nightCelebration||actor.hsCelebration||actor.ceremony;
+        accentLight.color.setHex(celeb?0xffa042:0x66c8ff);
+        accentLight.position.set(actor.x+2.6,actor.y+2.4,actor.z+(celeb?-3.2:4.0));
+        accentLight.distance=celeb?22:18;
+        accentLight.intensity=(celeb?13.5:6.2)*flicker;
+      } else if(actor.x>120*hill.scale&&!actor.hidden) {
+        // Subtle cyan-white LED video wall spill onto snow & skier near the finish bowl.
+        accentLight.color.setHex(0x88d4ff);
+        accentLight.position.set(actor.x+5.5,actor.y+3.8,actor.z-6.5);
+        accentLight.distance=20;
+        accentLight.intensity=nightOn?8.5:2.4;
+      } else accentLight.intensity=0;
+    }
     const snow=snowSurface(selection);
     const damp=selection.weather==='fog'?.8:snow.fresh*.62;
     venueWeather.value.set(damp,snow.fresh);
@@ -1490,13 +1541,20 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     else key.target.position.set(panorama?36*hill.scale:actor.x+(dualCascade?4:10),panorama?-29*hill.height:actor.y-(dualCascade?2:5),panorama?0:actor.z);
     farKey.visible=farKey.castShadow=farCascadeEnabled;
     const baseKey=key.userData.baseIntensity??key.intensity;
+    const nightDual=dualCascade&&skyConditions.darkness>.5;
+    // Altitude-dependent penumbra (PCSS behavior): razor-sharp at ground contact, smoothly softer high in flight.
+    const flightSpread=actor.state==='flight'?clamp((hill.shadow?.spread??1)-1,0,1.5)/1.5:0;
+    const weatherCover=sky.material.uniforms.cover.value||0;
+    const baseRadius=(pcUltra?.82:1.15)+weatherCover*(pcUltra?1.65:2.1);
+    key.shadow.radius=baseRadius*(1+flightSpread*1.18);
     if(dualCascade) {
-      key.intensity=baseKey*.68;
-      farKey.intensity=baseKey*.32;
-      farKey.color.copy(key.color);
-      farKey.shadow.intensity=key.shadow.intensity;
-      farKey.shadow.radius=key.shadow.radius*1.2;
-      farKey.target.position.set(actor.x+24*hill.scale,actor.y-10*hill.height,0);
+      key.intensity=baseKey*(nightDual?.62:.68);
+      farKey.intensity=baseKey*(nightDual?.42:.32);
+      if(nightDual) farKey.color.setHex(0xd6e8ff);
+      else farKey.color.copy(key.color);
+      farKey.shadow.intensity=key.shadow.intensity*(nightDual?.82:1);
+      farKey.shadow.radius=key.shadow.radius*(nightDual?1.45:1.2);
+      farKey.target.position.set(actor.x+(nightDual?2:24*hill.scale),actor.y-(nightDual?1:10*hill.height),nightDual?actor.z:0);
     } else {
       key.intensity=baseKey;
       farKey.intensity=0;
@@ -1523,15 +1581,21 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:panorama?.5:18,far:panorama?330:260});
       key.shadow.camera.updateProjectionMatrix();
       if(farCascadeEnabled) {
-        const farExtent=118*hill.scale;
+        // At night, aim farKey from the opposite floodlight bank for authentic crossed World Cup double shadows.
+        const farDir=nightDual
+          ?nightAltSun.set(-skyConditions.sun.x*.48,Math.max(.62,skyConditions.sun.y+.36),-skyConditions.sun.z*.95).normalize()
+          :skyConditions.sun;
+        const farExtent=nightDual?(exitWalk||close?28:46):118*hill.scale;
         const farTexel=2*farExtent/farKey.shadow.mapSize.x;
-        for(const axis of [shadowRight,shadowUp]) {
+        farShadowRight.crossVectors(worldUp,farDir).normalize();
+        farShadowUp.crossVectors(farDir,farShadowRight);
+        for(const axis of [farShadowRight,farShadowUp]) {
           const position=farKey.target.position.dot(axis);
           farKey.target.position.addScaledVector(axis,Math.round(position/farTexel)*farTexel-position);
         }
         Object.assign(farKey.shadow.camera,{left:-farExtent,right:farExtent,top:farExtent,bottom:-farExtent,near:.5,far:340});
         farKey.shadow.camera.updateProjectionMatrix();
-        farKey.position.copy(farKey.target.position).addScaledVector(skyConditions.sun,145);
+        farKey.position.copy(farKey.target.position).addScaledVector(farDir,145);
       }
     }
     key.position.copy(key.target.position).addScaledVector(skyConditions.sun,124);

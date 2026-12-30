@@ -241,23 +241,34 @@ export function makeSnowMaterial(style,detail,shadows) {
     `).replace('#include <aomap_fragment>',`#include <aomap_fragment>
       ${style==='powder'?'totalEmissiveRadiance+=vec3(.84,.38,.115)*windowSpill*snowScene.y;':''}
       ${style==='groomed'||style==='powder'?`
-      // Two-tier crystal glints (tight specular diamond flecks + soft icy sheen), faded at subpixel scale.
+      // Multi-scale micro-facet diamond crystal Glint BRDF: world-locked tiny ice facets
+      // sparkle crisply with camera motion without full-screen grain.
       vec3 viewDir=normalize(vViewPosition);
       vec3 sunView=normalize(mat3(viewMatrix)*snowSun);
       float resolved=1.-smoothstep(.018,.091,max(fwidth(snowUv.x),fwidth(snowUv.y)));
       float fleck=smoothstep(.55,.84,crystals.a)*smoothstep(.45,.78,crystals.b);
+      vec2 facetCell=floor(ground*28.0);
+      vec2 fHash=fract(sin(vec2(dot(facetCell,vec2(127.1,311.7)),dot(facetCell,vec2(269.5,183.3))))*43758.5453);
+      vec3 microN=normalize(normal+vec3((fHash.x-.5)*.34,(fHash.y-.5)*.34,0.));
       vec3 halfRay=normalize(viewDir+sunView);
       float nDotH=max(0.,dot(halfRay,normal));
+      float microSpark=pow(max(0.,dot(halfRay,microN)),164.)*step(.76,fHash.x)*smoothstep(42.,6.,length(vViewPosition));
       float glint=pow(nDotH,76.)*.68+pow(nDotH,196.)*1.15;
       float sheen=pow(nDotH,18.)*.16;
-      float freshBoost=1.0+.42*snowSurface.y;
+      float freshBoost=1.0+.46*snowSurface.y;
       vec3 glintTint=mix(vec3(1.0,.96,.88),vec3(.74,.86,1.05),snowScene.y);
-      totalEmissiveRadiance+=glintTint*(glint*fleck*resolved*freshBoost+sheen*(1.-.55*snowSurface.x))*(1.-track)*(.46+.54*(1.-snowScene.y))*(1.-.55*snowSurface.x);
-      // Subtle subsurface ice-blue shadow bounce and grazing warm forward translucency.
+      totalEmissiveRadiance+=glintTint*((glint*fleck*resolved+microSpark*1.35)*freshBoost+sheen*(1.-.55*snowSurface.x))*(1.-track)*(.46+.54*(1.-snowScene.y))*(1.-.52*snowSurface.x);
+      // Physical Snow Subsurface Scattering (SSS): warm forward-scattered edges at low sun
+      // + icy turquoise-blue deep subsurface scatter in shadow valleys and ski grooves.
       float fresnel=pow(1.-max(0.,dot(normal,viewDir)),3.0);
-      float backScatter=pow(max(0.,dot(-viewDir,sunView)),3.5)*fresnel*(1.-snowScene.y);
-      reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.88,.94,1.05),clamp(1.-max(0.,dot(normal,sunView)),0.,1.)*.32);
-      reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.0,.92,.78)*backScatter*.26;
+      float backScatter=pow(max(0.,dot(-viewDir,sunView)),3.2)*fresnel*(1.-snowScene.y);
+      float lowSunFactor=1.-smoothstep(.16,.62,snowSun.y);
+      float sssTrough=clamp(track*.65+max(0.,-grooves)*.45,0.,1.);
+      float shadowSide=clamp(1.-max(0.,dot(normal,sunView))*1.35,0.,1.);
+      vec3 skyShadowTint=mix(vec3(1.),vec3(.80,.90,1.09),shadowSide*(.36+.18*(1.-snowScene.y)));
+      reflectedLight.indirectDiffuse*=skyShadowTint;
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.12,.28,.46)*sssTrough*(.14+.10*(1.-snowScene.y));
+      reflectedLight.directDiffuse+=diffuseColor.rgb*mix(vec3(1.0,.92,.78),vec3(1.0,.76,.54),lowSunFactor)*backScatter*(.28+.24*lowSunFactor);
       `:''}
       // Subtle valley height fog enhances vertical scale below the takeoff tower (daytime only).
       float valleyFog=(1.-smoothstep(-78.,-8.,snowPoint.y))*smoothstep(18.,140.,length(vViewPosition))*(1.-snowScene.y);
@@ -268,8 +279,8 @@ export function makeSnowMaterial(style,detail,shadows) {
         float under=.14*exp(-dot(body,body)*1.35);
         contactShade-=(max(skiShade(snowSkis[0],snowPoint),skiShade(snowSkis[1],snowPoint))+under)*snowContact.w;
       }
-      reflectedLight.indirectDiffuse*=contactShade;
-      reflectedLight.directDiffuse*=mix(1.0,contactShade,.68);
+      reflectedLight.indirectDiffuse*=mix(vec3(1.0),vec3(.84,.91,1.05),(1.-contactShade)*.65)*contactShade;
+      reflectedLight.directDiffuse*=mix(1.0,contactShade,.72);
     `);
   };
   return material;

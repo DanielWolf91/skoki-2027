@@ -99,11 +99,13 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
             float h=.5-p.y,r=length(p.xz)/max(.001,h);
             if(r>1.||h>1.)break;
             float drift=sin(17.*p.x+8.*p.z+clock*.45)*sin(21.*p.y-6.*p.z+clock*.31);
-            float light=(1.-smoothstep(.08,.99,r))*(1.-smoothstep(.58,1.,h));
-            float lowMist=1.0+.28*smoothstep(.35,.95,h)*mist;
-            density+=light*lowMist*(1.+.32*mist*drift)*ds/(.17+h*h*2.6);
+            // Soft bell-curve radial edge and ground fade prevent hard cone intersections on snow/stands.
+            float radial=pow(1.-smoothstep(.04,.98,r),1.45);
+            float endFade=smoothstep(.0,.09,h)*(1.-smoothstep(.48,.96,h));
+            float lowMist=1.0+.30*smoothstep(.32,.92,h)*mist;
+            density+=radial*endFade*lowMist*(1.+.30*mist*drift)*ds/(.17+h*h*2.6);
           }
-          gl_FragColor=vec4(tint*mie,1.-exp(-density*strength*1.12));
+          gl_FragColor=vec4(tint*mie,1.-exp(-density*strength*1.18));
           #include <colorspace_fragment>
         }`
     }));
@@ -123,26 +125,48 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   }
   banks.forEach(aimBeam);
   scene.fog=new FogExp2(0xa7c6db,.00113);
+  let adaptedExposure=times.day.exposure,lastAdaptTime=0;
   function apply(selection,key,hemi,fill,time,settings,view,actor,hillId,clearMenu=false) {
     for(const {beam} of banks)beam.material.uniforms.clock.value=time;
     const baseId=selection.day+'-'+selection.weather+'-'+hillId;
     const changed=baseId!==selected;
     const menuChanged=clearMenu!==lastClearMenu;
+    // Smooth broadcast auto-exposure (eye adaptation): stops down slightly when facing bright sunlit snow/sun,
+    // opens up slightly in shadow/dusk/night valleys to keep snow relief crisp without clipping.
+    const dtAdapt=lastAdaptTime?clamp(time-lastAdaptTime,0,.15):.016;
+    lastAdaptTime=time;
+    const activeTime=times[selection.day]||times.day;
+    const activeWeather=weather[selection.weather]||weather.clear;
+    const down=Math.max(0,-view.forward[1]);
+    const sunDot=Math.max(0,view.forward[0]*sun.x+view.forward[1]*sun.y+view.forward[2]*sun.z);
+    let targetExposure=activeTime.exposure;
+    if(activeTime.night) {
+      const showAge=actor.outStart!==undefined?actor.tick-actor.outStart:-1;
+      const showEnv=actor.ceremony?.45:
+        ((actor.nightCelebration||actor.hsCelebration)&&showAge>=0&&showAge<5.5)?
+          Math.min(1,showAge/.32)*(1-Math.max(0,(showAge-3.6)/1.9)):0;
+      targetExposure=activeTime.exposure*(1-.12*down+.045*Number(!!actor.ceremony)+.04*showEnv);
+    } else {
+      const sunGlare=sunDot*sunDot*(1-activeWeather.cover*.72);
+      const snowBounce=down*(1-activeWeather.cover*.45);
+      targetExposure=activeTime.exposure*(1-.075*sunGlare-.055*snowBounce+.045*activeWeather.cover);
+    }
+    if(changed||settings.still) adaptedExposure=targetExposure;
+    else adaptedExposure=mix(adaptedExposure,targetExposure,1-Math.exp(-dtAdapt/.58));
+    renderer.toneMappingExposure=adaptedExposure;
     if(!changed&&!menuChanged&&!current.night)return;
     selected=baseId;
     lastClearMenu=clearMenu;
-    current=times[selection.day]||times.day;
-    currentWeather=weather[selection.weather]||weather.clear;
+    current=activeTime;
+    currentWeather=activeWeather;
     if(current.night) {
       // Meter the floodlit snow in the camera direction. A soft shoulder preserves
       // highlights during close-ups. Avoid ray marching off-camera beams under load.
-      const down=Math.max(0,-view.forward[1]);
       const rich=settings.quality>0&&(!settings.adaptive||settings.renderScale>=.72);
       const showAge=actor.outStart!==undefined?actor.tick-actor.outStart:-1;
       const showEnv=actor.ceremony?.45:
         ((actor.nightCelebration||actor.hsCelebration)&&showAge>=0&&showAge<5.5)?
           Math.min(1,showAge/.32)*(1-Math.max(0,(showAge-3.6)/1.9)):0;
-      renderer.toneMappingExposure=current.exposure*(1-.12*down+.045*Number(!!actor.ceremony)+.04*showEnv);
       for(let i=0;i<banks.length;i++) {
         const bank=banks[i],{beam,halo,bulb,lamp}=bank;
         const d=lamp.position.distanceToSquared(cameraPoint.fromArray(view.eye));
@@ -183,7 +207,6 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
       u.night.value=current.night;
       u.disc.value=current.disc*(1-cover*.81);
     }
-    if(!current.night)renderer.toneMappingExposure=current.exposure;
     key.color.set(current.direct);
     key.intensity=current.key*currentWeather.key;
     key.userData.baseIntensity=key.intensity;
