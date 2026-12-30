@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.7.12'.startsWith('__')?'1.7.12':'1.7.12';
+const gameVersion='1.7.13'.startsWith('__')?'1.7.13':'1.7.13';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -4937,7 +4937,50 @@ function paddedBoard(start,end,at,index,reverse,height) {
   face([left[7],right[7],p,l],'#d6e5f1',mesh,1);
   face([left[4],right[4],q,r],'#d6e5f1',mesh,1);
 }
+function woodenLandingBoard(a,b,side) {
+  const at=(x,depth,h)=>[x,terrain(x)+h,side*(landingWidth(x)+depth)];
+  const planks=5,bottom=-.06,top=1.24,plankH=(top-bottom)/planks;
+  const tones=['#352d28','#2d2621','#3b322c','#29231e','#372f29'];
+  // 5 stacked weathered dark horizontal wooden planks with dark horizontal seam grooves.
+  for(let p=0;p<planks;p++) {
+    const h0=bottom+p*plankH+.007,h1=bottom+(p+1)*plankH-.007;
+    const col=tones[(p+Math.abs(Math.round(a/2)))%tones.length];
+    const outerCol=tones[(p+2)%tones.length];
+    // Inner face (facing the landing slope)
+    face([at(a,-.085,h0),at(b,-.085,h0),at(b,-.085,h1),at(a,-.085,h1)],col,mesh,0,null,finishes.oak);
+    // Outer face
+    face([at(a,.095,h0),at(a,.095,h1),at(b,.095,h1),at(b,.095,h0)],outerCol,mesh,0,null,finishes.oak);
+    // Dark seam groove between planks
+    if(p>0) {
+      face([at(a,-.082,h0-.014),at(b,-.082,h0-.014),at(b,-.082,h0),at(a,-.082,h0)],'#161210',mesh,0,null,finishes.oak);
+    }
+  }
+  // Weathered timber top cap rail + natural snow blanket resting on top.
+  const cap0=top,cap1=top+.085;
+  face([at(a,-.105,cap0),at(b,-.105,cap0),at(b,-.105,cap1),at(a,-.105,cap1)],'#4f4740',mesh,0,null,finishes.oak);
+  face([at(a,.115,cap0),at(a,.115,cap1),at(b,.115,cap1),at(b,.115,cap0)],'#463f39',mesh,0,null,finishes.oak);
+  face([at(a,-.105,cap1),at(b,-.105,cap1),at(b,.115,cap1),at(a,.115,cap1)],'#635a52',mesh,0,null,finishes.oak);
+  const snowY=(u,s)=>cap1+.028+.016*Math.sin(u*4.1+s)+.008*Math.cos(u*7.3);
+  const sl=at(a,-.088,snowY(a,-1)),sr=at(a,.096,snowY(a,1));
+  const el=at(b,-.088,snowY(b,-1)),er=at(b,.096,snowY(b,1));
+  face([sl,el,er,sr],'#ebf2f8',mesh,1);
+  face([at(a,-.105,cap1),at(b,-.105,cap1),el,sl],'#d4e1ec',mesh,1);
+  // Galvanized steel safety railing above the wooden board (posts every 4m + two horizontal rails).
+  beam(at(a,.06,cap1+.44),at(b,.06,cap1+.44),.024,brushed,mesh,finishes.coated);
+  beam(at(a,.06,cap1+.86),at(b,.06,cap1+.86),.028,brushed,mesh,finishes.coated);
+  if(Math.round(a)%4===0) {
+    const [px,py,pz]=at(a,.06,cap1-.04);
+    box(px-.026,py,pz-.026,.052,.92,.052,brushed,mesh,finishes.coated);
+    // Vertical backing timber post behind the wooden wall
+    const [bx,by,bz]=at(a,.14,0);
+    box(bx-.055,by-.14,bz-.055,.11,1.38,.11,['#3a322b','#2e2722','#241e1a'],mesh,finishes.oak);
+  }
+}
 function landingBoard(a,b,side) {
+  if(b<=162) {
+    woodenLandingBoard(a,b,side);
+    return;
+  }
   const at=(x,depth,h)=>[x,terrain(x)+h,side*(landingWidth(x)+depth)];
   paddedBoard(a,b,at,Math.round(a/2),side>0,.64);
   // Rubber spline closes the vertical joint. Steel uprights sit outside the skier's path.
@@ -5978,7 +6021,11 @@ const letterMasks={
   S:[15,16,16,14,1,1,30],T:[31,4,4,4,4,4,4],U:[17,17,17,17,17,17,14],
   V:[17,17,17,17,17,10,4],W:[17,17,17,21,21,21,10],X:[17,17,10,4,10,17,17],
   Y:[17,17,10,4,4,4,4],Z:[31,1,2,4,8,16,31],
-  ',':[0,0,0,0,4,4,8],'.':[0,0,0,0,0,0,4],'–':[0,0,0,31,0,0,0]
+  ',':[0,0,0,0,4,4,8],'.':[0,0,0,0,0,0,4],'–':[0,0,0,31,0,0,0],'-':[0,0,0,14,0,0,0],
+  '0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,6,8,16,31],
+  '3':[14,17,1,6,1,17,14],'4':[2,6,10,18,31,2,2],'5':[31,16,30,1,1,17,14],
+  '6':[6,8,16,30,17,17,14],'7':[31,1,2,4,8,8,8],'8':[14,17,17,14,17,17,14],
+  '9':[14,17,17,15,1,2,12]
 };
 function letters(label,origin,horizontal,size,color,into=mesh,lean=0) {
   const word=label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/Ł/g,'L');
@@ -7402,78 +7449,116 @@ function buildHillGeometry(hill,staged) {
   judgePavilion(hill);
   broadcastCrew();
   stadiumDisplay();
-  const twigs=['#294b35','#345939','#396341','#416b43','#50724a'];
-  const twig=(x,z,len=.26,wid=.13,i=0)=>{
-    const y=terrain(x)+.058,c=twigs[Math.abs(i)%twigs.length];
-    const skew=((Math.abs(Math.sin(x*13.7+z*29.3)))-.5)*.06;
-    face([[x-len*.5,y,z-wid*.5+skew],[x+len*.5,y,z-wid*.5-skew],
-      [x+len*.5,y,z+wid*.5-skew],[x-len*.5,y,z+wid*.5+skew]],c,worldFaces);
+  const twigs=['#1e3e28','#274d31','#2f5a39','#386642','#23462d'];
+  // Upright 3D miniature spruce sprigs stuck vertically into the snow (like real FIS slope markers).
+  const twig=(x,z,h=.32,w=.16,i=0)=>{
+    const y=terrain(x)+.02,c=twigs[Math.abs(i)%twigs.length];
+    const c2=twigs[(Math.abs(i)+2)%twigs.length];
+    const seed=Math.sin(x*13.7+z*29.3),lean=seed*.045;
+    const hw=w*.5,tipY=y+h*(.86+Math.abs(seed)*.28);
+    // Two crossed angled needle fans so the sprig reads in 3D from both side TV and behind-skier views.
+    face([[x-hw,y+.02,z],[x+hw,y+.02,z],[x+lean+hw*.25,tipY,z+lean*.5],[x+lean-hw*.25,tipY,z+lean*.5]],c,worldFaces,0,null,finishes.fir);
+    face([[x,y+.02,z-hw],[x,y+.02,z+hw],[x+lean*.5,tipY,z+lean+hw*.25],[x+lean*.5,tipY,z+lean-hw*.25]],c2,worldFaces,0,null,finishes.fir);
   };
-  // Continuous blue-red-blue FIS side bands along both edges of the landing zone.
-  const pStart=Math.max(hill.k*.68,hill.k-32),hsEnd=Math.min(distanceAt.at(-1)-2,hill.hs+18);
-  const bandSegments=[[pStart,hill.k,'#2f62a1'],[hill.k,hill.hs,'#c9463e'],[hill.hs,hsEnd,'#2f62a1']];
+  // Painted FIS snow edge bands (blue -> red K approach -> blue K..HS+6) + red transverse K-line + blue outrun fall-line.
+  const pStart=Math.max(hill.k*.68,hill.k-30),hsEnd=Math.min(distanceAt.at(-1)-2,hill.hs+8);
+  const kApproach=Math.max(pStart,hill.k-5);
+  const bandSegments=[[pStart,kApproach,'#2768b8'],[kApproach,hill.k,'#d13636'],[hill.k,hsEnd,'#2768b8']];
   for(const [d0,d1,color] of bandSegments) {
+    if(d1<=d0) continue;
     const steps=Math.max(1,Math.ceil((d1-d0)/4));
     for(let i=0;i<steps;i++) {
       const a=xAtDistance(mix(d0,d1,i/steps)),b=xAtDistance(mix(d0,d1,(i+1)/steps));
-      const ya=terrain(a)+.060,yb=terrain(b)+.060;
-      const wa=landingWidth(a),wb=landingWidth(b),bw=1.08*hillWidth;
+      const ya=terrain(a)+.058,yb=terrain(b)+.058;
+      const wa=landingWidth(a),wb=landingWidth(b),bw=.82*hillWidth;
       for(const sign of [-1,1]) {
         face([[a,ya,sign*wa],[b,yb,sign*wb],[b,yb,sign*(wb-bw)],[a,ya,sign*(wa-bw)]],color,worldFaces);
       }
     }
   }
-  // White K / HS end caps on the side bands for crisp readability from above and side views.
-  for(const [d,label,ink] of [[hill.k,'K','#c9463e'],[hill.hs,'HS','#2f62a1']]) {
-    const x=xAtDistance(d),a=x-.42,b=x+.42,ya=terrain(a)+.064,yb=terrain(b)+.064;
-    const wa=landingWidth(a),wb=landingWidth(b),bw=1.08*hillWidth;
-    for(const sign of [-1,1]) {
-      face([[a,ya,sign*wa],[b,yb,sign*wb],[b,yb,sign*(wb-bw)],[a,ya,sign*(wa-bw)]],'#f2f6fa',worldFaces);
-      letters(label,[x,terrain(x)+.072,sign*(landingWidth(x)-bw*.5)],[0,sign],.075,ink,worldFaces);
-    }
-  }
-  // Dotted spruce-twig rows every 5 m (full dense line at K/HS, light full line at 10 m, side dashes at 5 m).
-  const step5=5,firstMark=Math.ceil(hill.k*.50/step5)*step5,lastMark=Math.min(distanceAt.at(-1)-2,hill.hs+20);
+  // Red painted transverse K-point line across the snow + blue transverse fall-line in the outrun.
+  const snowCrossLine=(dist,halfW,color)=>{
+    const x=xAtDistance(dist),a=x-halfW,b=x+halfW,ya=terrain(a)+.060,yb=terrain(b)+.060;
+    const wa=landingWidth(a)-.35*hillWidth,wb=landingWidth(b)-.35*hillWidth;
+    face([[a,ya,-wa],[b,yb,-wb],[b,yb,wb],[a,ya,wa]],color,worldFaces);
+  };
+  snowCrossLine(hill.k,.21,'#d43a3a');
+  const fallLineDist=Math.min(distanceAt.at(-1)-8,hill.hs+14);
+  if(fallLineDist>hill.hs+4) snowCrossLine(fallLineDist,.16,'#2b74c7');
+
+  // Full rows of upright 3D spruce sprigs every 5 m across the landing slope.
+  const step5=5,firstMark=Math.ceil(hill.k*.52/step5)*step5,lastMark=Math.min(distanceAt.at(-1)-4,hill.hs+15);
   const marks=new Set([hill.k,hill.hs]);
   for(let d=firstMark;d<=lastMark;d+=step5) {
     if(Math.abs(d-hill.k)>1&&Math.abs(d-hill.hs)>1) marks.add(d);
   }
   for(const d of marks) {
-    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs,ten=d%10===0;
-    const spacing=major?.78:ten?1.45:.86;
-    const span=major||ten?w-1.15*hillWidth:w-1.15*hillWidth;
-    const inner=major||ten?0:w*.66;
-    if(major||ten) {
-      const count=Math.max(2,Math.round(span*2/spacing));
-      for(let i=0;i<=count;i++) {
-        const z=mix(-span,span,i/count);
-        twig(x,z,major?.28:.20,major?.16:.11,i+Math.round(d));
-      }
-    } else {
-      for(const sign of [-1,1]) {
-        const count=Math.max(2,Math.round((span-inner)/spacing));
-        for(let i=0;i<=count;i++) {
-          twig(x,sign*mix(inner,span,i/count),.22,.12,i+Math.round(d)+sign);
-        }
-      }
-    }
-    if(major||ten) {
-      const ink=d===hill.k?'#bc4a43':d===hill.hs?'#2e7897':'#729ab6';
-      for(const sign of [-1,1]) {
-        const z=sign*(w+.75);
-        box(x,terrain(x)-.10,z-.048,.13,major?2.1:1.25,.096,major?red:steel,worldFaces);
-        signNumber(x-.07,terrain(x)+(major?1.24:.53),z,d,worldFaces);
-        if(major) letters(d===hill.k?'K':'HS',[x-.082,terrain(x)+2.37,z],[0,1],.076,ink,worldFaces);
-      }
+    const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs;
+    const spacing=major?1.25:1.78;
+    const span=w-.88*hillWidth;
+    const count=Math.max(4,Math.round(span*2/spacing));
+    for(let i=0;i<=count;i++) {
+      const z=mix(-span,span,i/count);
+      twig(x,z,major?.36:.30,major?.18:.15,i+Math.round(d)*3);
     }
   }
-  // Trapezoidal dotted twig corridor framing the K -> HS landing zone.
-  const kX=xAtDistance(hill.k),hsX=xAtDistance(hill.hs),kW=landingWidth(kX),hsW=landingWidth(hsX);
-  const corrSteps=Math.max(8,Math.round((hill.hs-hill.k)/1.25));
-  for(let i=1;i<corrSteps;i++) {
-    const t=i/corrSteps,x=xAtDistance(mix(hill.k,hill.hs,t));
-    const edgeZ=mix(kW*.34,hsW*.48,t);
-    for(const sign of [-1,1]) twig(x,sign*edgeZ,.24,.14,i*3+sign);
+
+  // Wooden board markings (mounted directly on the inner face of both dark wooden retaining walls):
+  // 1) Top colored FIS zone strips (green -> red K-point -> blue -> yellow HS) + K-xxx / HS-xxx labels.
+  const woodEndX=161*hillScale;
+  const boardZ=(x,side,inset=.104)=>side*(landingWidth(x)-inset*hillWidth);
+  const boardQuad=(x0,x1,h0,h1,side,color,inset=.104)=>{
+    const y00=terrain(x0)+h0*hillHeight,y01=terrain(x0)+h1*hillHeight;
+    const y10=terrain(x1)+h0*hillHeight,y11=terrain(x1)+h1*hillHeight;
+    const z0=boardZ(x0,side,inset),z1=boardZ(x1,side,inset);
+    face([[x0,y00,z0],[x1,y10,z1],[x1,y11,z1],[x0,y01,z0]],color,worldFaces);
+  };
+  const zoneStrips=[
+    [Math.max(firstMark,hill.k-15),hill.k-5,'#267d3d'],
+    [hill.k-5,hill.k+5,'#c92929'],
+    [hill.k+5,hill.hs-5,'#1f62ad'],
+    [hill.hs-5,hill.hs+1,'#e8c42a']
+  ];
+  for(const [d0,d1,color] of zoneStrips) {
+    if(d1<=d0) continue;
+    const steps=Math.max(1,Math.ceil((d1-d0)/2));
+    for(let i=0;i<steps;i++) {
+      const xa=xAtDistance(mix(d0,d1,i/steps)),xb=xAtDistance(mix(d0,d1,(i+1)/steps));
+      if(xb>woodEndX) continue;
+      for(const sign of [-1,1]) boardQuad(xa,xb,1.00,1.23,sign,color,.102);
+    }
+  }
+  for(const [dist,label,ink] of [[hill.k,`K-${Math.round(hill.k)}`,'#f6fafc'],[hill.hs,`HS-${Math.round(hill.hs)}`,'#b41d1d']]) {
+    const x=xAtDistance(dist);
+    if(x>woodEndX-1.5) continue;
+    const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5);
+    for(const sign of [-1,1]) {
+      const dir=sign<0?1:-1;
+      letters(label,[x,terrain(x)+1.185*hillHeight,boardZ(x,sign,.120)],[dir,sign*wSlope*dir],.024*hillHeight,ink,worldFaces,lean*dir);
+    }
+  }
+  // 2) Crisp 1-meter white vertical ticks painted on the dark wooden planks.
+  const firstTick=Math.max(firstMark-5,Math.ceil(hill.k*.45));
+  for(let d=firstTick;d<=lastMark;d++) {
+    if(marks.has(d)) continue;
+    const x=xAtDistance(d);
+    if(x<takeoffClearance*hillScale+1||x>woodEndX-.5) continue;
+    const hw=.044*hillScale;
+    for(const sign of [-1,1]) boardQuad(x-hw,x+hw,.44,.86,sign,'#eef4f8',.104);
+  }
+  // 3) 5-meter white plates ("100M", "105M", ...) with vertical accent bar (red at K, blue at HS, white elsewhere).
+  for(const d of marks) {
+    const x=xAtDistance(d);
+    if(x<takeoffClearance*hillScale+1||x>woodEndX-1) continue;
+    const stripeCol=d===hill.k?'#d63333':d===hill.hs?'#256bc4':'#eef4f8';
+    const sw=.075*hillScale,pw=.68*hillScale;
+    const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5),label=`${Math.round(d)}M`;
+    for(const sign of [-1,1]) {
+      boardQuad(x-sw,x+sw,.06,.99,sign,stripeCol,.104);
+      boardQuad(x-pw,x+pw,.40,.88,sign,'#f2f6fa',.112);
+      const dir=sign<0?1:-1;
+      letters(label,[x,terrain(x)+.77*hillHeight,boardZ(x,sign,.128)],[dir,sign*wSlope*dir],.038*hillHeight,'#161c24',worldFaces,lean*dir);
+    }
   }
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
   spruceLettering(hill.name);
