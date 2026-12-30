@@ -744,6 +744,113 @@ body:has(#panel[open][data-kind="athlete"]) .game > :is(.top,.card,.bottom,.metr
   #intro .menu-pill,#intro #menu-records{padding:3px 7px}
 }
 @media(prefers-reduced-motion:reduce){#venue-intro.preview.leaving:not([hidden])~.game #intro.menu-shell{transition:none}}
+/* === Spójne okna paneli górnego paska (bez pasków przewijania) === */
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]){
+  padding:14px 16px;border-radius:14px;border:1px solid #84e2cf3d;background:#102a33f5;
+  box-shadow:0 18px 50px #04151e7a;overflow:visible;max-height:calc(100dvh - 18px)
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"])[open]{
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) h2{
+  margin:0 0 8px;font-size:1.15rem;letter-spacing:-.02em;color:#eefcf8
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
+  min-height:0;overflow:visible;scrollbar-width:none
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body::-webkit-scrollbar{display:none}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-dismiss{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-dismiss button{
+  margin-top:0;min-height:36px;padding:6px 12px;font-size:.83rem
+}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .settings-row{gap:3px;margin:6px 0}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .settings-row label{font-size:.78rem;color:#c9e2e6}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .settings-row :is(select,input:not([type=range]):not([type=checkbox]):not([type=color])){padding:5px 8px;font-size:.82rem;min-height:32px}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) button{margin-top:0}
+#panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"]) .setting-note{font-size:.74rem;line-height:1.3;margin-top:5px}
+.panel-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;align-items:end}
+.panel-grid-2 .settings-row{margin:0!important}
+.panel-grid-2 .span-2{grid-column:1/-1}
+.choice-section{margin:0 0 9px}
+.choice-section:last-of-type{margin-bottom:6px}
+.choice-label{display:block;margin:0 0 5px;font-size:.78rem;font-weight:750;color:#c9e2e6}
+.choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.choice-grid button{margin:0;min-height:34px;padding:5px 7px;font-size:.79rem;border-radius:8px;background:#183640;border:1px solid #ffffff26;color:#dfeff0}
+.choice-grid button:hover{background:#234955}
+.choice-grid button[aria-pressed="true"]{background:#255b61;border-color:#78dfd0;color:#eefefb}
+#panel[data-kind="camera"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(404px,44vw)}
+#panel[data-kind="camera"] .camera-sections{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px}
+#panel[data-kind="camera"] .camera-sections button{min-height:34px;padding:5px 8px;font-size:.81rem}
+#panel[data-kind="camera"] .camera-sliders-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin:7px 0}
+#panel[data-kind="camera"] .camera-sliders-grid .settings-row{margin:0}
+#panel[data-kind="camera"] .camera-sliders-grid label{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:.75rem}
+#panel[data-kind="camera"] .camera-sliders-grid input[type=range]{margin:1px 0;height:18px}
+#panel[data-kind="camera"] .camera-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#panel[data-kind="camera"] .camera-actions button{min-height:32px;padding:5px 9px;font-size:.78rem}
+#panel[data-kind="camera"] #camera-favorite-status{margin-top:4px;min-height:1.1em}
+#panel[data-kind="athlete"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(404px,44vw)}
+#panel[data-kind="athlete"] .athlete-nav{margin:0 0 8px}
+#panel[data-kind="athlete"] .athlete-nav button{min-height:34px;padding:4px 4px;font-size:.8rem}
+#panel[data-kind="athlete"] .athlete-presets{margin:0 0 7px}
+#panel[data-kind="athlete"] .athlete-presets button{min-height:32px;padding:4px 4px;font-size:.77rem}
+#panel[data-kind="athlete"] .athlete-palette{gap:5px;margin-bottom:7px}
+#panel[data-kind="athlete"] .athlete-palette label{padding:4px 6px;font-size:.76rem}
+#panel[data-kind="athlete"] .athlete-palette input{width:32px;height:26px}
+#panel[data-kind="athlete"] .athlete-palette-actions{margin-bottom:4px}
+#panel[data-kind="athlete"] .athlete-palette-actions button{min-height:32px;padding:4px 9px;font-size:.78rem}
+#panel[data-kind="athlete"] .athlete-ranges-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
+#panel[data-kind="athlete"] .athlete-range{margin:0;gap:2px 6px;font-size:.76rem}
+#panel[data-kind="athlete"] .athlete-range input{min-height:18px;margin:0}
+#panel[data-kind="athlete"] .athlete-preview-bar{display:grid;grid-template-columns:1fr 1fr auto;gap:6px 8px;align-items:end;margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+#panel[data-kind="athlete"] .athlete-preview-bar .athlete-range{font-size:.72rem}
+#panel[data-kind="athlete"] #athlete-face-preview{min-height:30px;padding:4px 8px;font-size:.74rem;white-space:nowrap}
+#panel[data-kind="conditions"]{inset:0 auto 0 max(12px,env(safe-area-inset-left));margin:auto 0;width:min(388px,43vw)}
+#panel[data-kind="controls"]{width:min(790px,calc(100% - 24px))}
+#panel[data-kind="controls"] .controls-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#panel[data-kind="controls"] .controls-guide-group{padding:9px 11px}
+#panel[data-kind="controls"] .controls-guide-group h3{margin:0 0 5px;font-size:.92rem}
+#panel[data-kind="controls"] .controls-guide-group dl{gap:4px}
+#panel[data-kind="controls"] .controls-guide-group dt{font-size:.79rem}
+#panel[data-kind="controls"] .controls-guide-group dd{font-size:.74rem;line-height:1.25}
+#panel[data-kind="controls"] .controls-guide-group .settings-row{margin:7px 0 0;gap:4px;font-size:.78rem}
+#panel[data-kind="controls"] .controls-footer-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:.79rem}
+#panel[data-kind="controls"] .controls-footer-bar label{display:inline-flex;align-items:center;gap:6px;font-weight:750;cursor:pointer}
+#panel[data-kind="controls"] .controls-footer-bar input{accent-color:var(--accent)}
+#panel[data-kind="controls"] .control-guide{margin-top:6px;font-size:.74rem}
+#panel[data-kind="records"]{width:min(820px,calc(100% - 24px))}
+#panel[data-kind="records"] #record-detail{font-size:.84rem;color:#c8fff1;font-weight:700;margin-bottom:8px}
+#panel[data-kind="records"] .record-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 9px}
+#panel[data-kind="records"] .record-list div{padding:5px 8px;font-size:.78rem;border-radius:7px}
+#panel[data-kind="records"] .records-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#panel[data-kind="records"] .records-actions p{font-size:.76rem}
+#panel[data-kind="records"] .records-actions button{margin:0;min-height:32px;padding:5px 10px;font-size:.78rem}
+#panel[data-kind="hills"]{width:min(780px,calc(100% - 24px));margin:auto}
+#panel[data-kind="hills"] .hills-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+#panel[data-kind="hills"] .hills-tabs{display:flex;flex-wrap:wrap;gap:4px}
+#panel[data-kind="hills"] .hills-tabs button{margin:0;min-height:30px;padding:4px 9px;font-size:.77rem;border-radius:8px;background:#183640;border:1px solid #ffffff26}
+#panel[data-kind="hills"] .hills-tabs button[aria-pressed="true"]{background:#255b61;border-color:#78dfd0;color:#eefefb}
+#panel[data-kind="hills"] #create-hill{margin:0;min-height:30px;padding:4px 10px;font-size:.77rem}
+#panel[data-kind="hills"] .hill-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:none;overflow:visible}
+#panel[data-kind="hills"] .hill-list button{min-height:34px;padding:5px 8px;font-size:.77rem;line-height:1.2}
+@media(max-width:740px){
+  #panel[data-kind="records"] .record-list,#panel[data-kind="hills"] .hill-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #panel[data-kind="controls"] .controls-guide-grid{grid-template-columns:1fr}
+}
+@media(orientation:portrait){
+  #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"]){
+    inset:auto 0 max(8px,env(safe-area-inset-bottom));margin:0 auto;width:min(520px,calc(100% - 16px));max-height:56dvh;padding:11px 13px
+  }
+  #panel:is([data-kind="camera"],[data-kind="athlete"],[data-kind="conditions"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
+    overflow:auto
+  }
+}
+@media(max-height:540px){
+  #panel:is([data-kind="athlete"],[data-kind="conditions"],[data-kind="camera"],[data-kind="controls"],[data-kind="records"],[data-kind="hills"]) #panel-body{
+    overflow:auto
+  }
+}
 </style>
 <!-- PODMUCH_CAREER_STYLE -->
 </head>
@@ -11384,21 +11491,20 @@ function controlsPanel() {
       <input id="mouse-sensitivity" type="range" min="40" max="200" value="${controls.sensitivity}">
       <label><input id="mouse-invert" type="checkbox" ${controls.invert?'checked':''}> Odwróć oś pionową</label></div></section>
     </div>
-    <p class="setting-note desktop-guide">Na rozbiegu trzymaj wskaźnik w zielonej strefie. Śnieg ją zwęża. Po 10 sekundach na belce skoczek ruszy sam.</p>
-    <p class="setting-note desktop-guide">1–${cameraNames.length} lub C zmieniają ujęcie, a rolka oddala i przybliża obraz. A i D, środkowy przycisk myszy lub Alt przy przeciąganiu obracają kamerę.</p>
     <div class="mobile-guide">
       <h3>Przyciski na ekranie</h3>
-      <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie i zachować prędkość. W śniegu strefa jest węższa. Na końcu progu dotknij „Wybij”.</li>
-      <li>W locie obserwuj sylwetkę skoczka. Koryguj ją krótkimi dotknięciami „Pochyl” lub „Unieś”.</li>
-      <li>Obserwuj narty i zeskok. Tuż przed kontaktem dotknij „Telemark” lub „Obunóż”.</li></ol>
+      <ol><li>Dotknij „Start”. Na rozbiegu przytrzymuj „Lewo” lub „Prawo”, by utrzymać znacznik w zielonej strefie. Na końcu progu dotknij „Wybij”.</li>
+      <li>W locie koryguj sylwetkę krótkimi dotknięciami „Pochyl” lub „Unieś”.</li>
+      <li>Tuż przed kontaktem ze śniegiem dotknij „Telemark” lub „Obunóż”.</li></ol>
     </div>
-    <div class="settings-row"><label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label></div>
+    <div class="controls-footer-bar">
+      <label><input id="flight-sound" type="checkbox" ${controls.sound?'checked':''}> Dźwięk gry</label>
+      <span class="setting-note desktop-guide">Kamery: 1–${cameraNames.length} / C · rolka przybliża · A/D lub Alt+mysz obraca · po 10 s na belce skoczek rusza sam.</span>
+    </div>
     <details class="control-guide"><summary>Autorzy modeli 3D i animacji</summary>
-      <p class="setting-note">Kibice na trybunach · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan" target="_blank" rel="noopener">Cesium Man</a> © 2017 Cesium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Uproszczona siatka, zmienione proporcje, zimowe stroje i animacje dopingu.</p>
-      <p class="setting-note">But Janne Ahonena udostępniło TAHTO (urheilumuseo). Wersja w grze ma uproszczoną siatkę, mniejszą teksturę i dopasowanie do obu stóp. <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.pl" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
-      <p class="setting-note">Model twarzy „Face” stworzył 2on. W grze dopasowano proporcje, szyję i tekstury do animowanego skoczka. <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
-      <p class="setting-note">Chód po skoku wykorzystuje rytm kroku z „Standard Walk” od Mixamo, dopasowany do butów i szkieletu skoczka. <a href="https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html" target="_blank" rel="noopener">Adobe Mixamo</a></p>
-      <p class="setting-note">Panoramy wykorzystują rzeźbę terenu i teksturę z modelu „Great Mountain” autorstwa Gesy. Zmieniono skalę, obrót i wysokość pasm oraz dopasowano przejście do terenu skoczni. <a href="https://sketchfab.com/3d-models/great-mountain-dd826f1f05c544ccb671949ebca59721" target="_blank" rel="noopener">Oryginał</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.pl" target="_blank" rel="noopener">CC BY 4.0</a></p>
+      <p class="setting-note">Kibice na trybunach · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan" target="_blank" rel="noopener">Cesium Man</a> © 2017 Cesium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
+      <p class="setting-note">But Janne Ahonena · TAHTO (urheilumuseo) · <a href="https://sketchfab.com/3d-models/janne-ahonens-smart-ski-jumping-shoe-b06b2537958941019d5abc3a9e766d3a" target="_blank" rel="noopener">Oryginał</a> (CC BY-NC 4.0).</p>
+      <p class="setting-note">Twarz „Face” · 2on · <a href="https://sketchfab.com/3d-models/face-ffde29cb64584cf1a939ac2b58d0a931" target="_blank" rel="noopener">Oryginał</a> (CC BY 4.0). Chód: Adobe Mixamo. Panoramy: „Great Mountain” · Gesy (CC BY 4.0).</p>
     </details>`,'controls');
   for(const [id,key] of [['mouse-enabled','mouse'],['mouse-invert','invert'],['flight-sound','sound'],['tilt-invert','tiltInvert']]) $(id).addEventListener('change',e=>{
     controls[key]=e.target.checked;remember('podmuch-controls-v1',controls);
@@ -11432,9 +11538,9 @@ $('footer-controls').addEventListener('click',()=>{
 });
 function recordsPanel() {
   showPanel('Rekordy skoczni',`<p id="record-detail"></p><dl class="record-list" id="record-hills"></dl>
-    <p>${cloudSettings?'Zapisy synchronizują się z twoim kontem po połączeniu z internetem.':'Eksport pozwala przenieść lokalne zapisy do gry online.'}</p>
-    <button id="export-saves">Eksportuj zapisy</button>
-    ${cloudSettings?'<label for="import-saves">Importuj zapisy</label> <input id="import-saves" type="file" accept=".json,application/json"><p id="import-status" role="status"></p>':''}`);
+    <div class="records-actions"><p>${cloudSettings?'Zapisy synchronizują się z kontem online.':'Eksport pozwala przenieść lokalne zapisy.'}</p>
+    <button id="export-saves" type="button">Eksportuj zapisy</button>
+    ${cloudSettings?'<label for="import-saves">Importuj zapisy</label> <input id="import-saves" type="file" accept=".json,application/json"><p id="import-status" role="status"></p>':''}</div>`,'records');
   $('record-detail').textContent=best?`${activeHill.name} · ${num(best)} m`:'Ukończ skok z udanym lądowaniem, aby zapisać pierwszy rekord.';
   for(const hill of [activeHill,...[...starterHills,...savedHills].filter(item=>item.id!==activeHill.id)]) {
     const row=document.createElement('div'),name=document.createElement('dt'),distance=document.createElement('dd');
@@ -11636,13 +11742,14 @@ function useHillAsync(hill) {
   },20));
 }
 function hillPanel() {
-  showPanel('Wybierz skocznię',`<div class="settings-row"><label for="hill-category">Typ skoczni</label>
-    <select id="hill-category"><option value="all">Wszystkie</option><option value="normal">Normalne i mniejsze</option>
-    <option value="large">Duże</option><option value="flying">Mamucie</option><option value="custom">Własne</option></select></div>
-    <div id="hill-list" class="hill-list" aria-label="Lista skoczni"></div>
-    <button id="create-hill" type="button">Utwórz skocznię</button>`,'hills');
+  const categories=[['all','Wszystkie'],['normal','Normalne'],['large','Duże'],['flying','Mamucie'],['custom','Własne']];
+  let category='all';
+  showPanel('Wybierz skocznię',`<div class="hills-toolbar">
+    <div class="hills-tabs" role="group" aria-label="Typ skoczni">${categories.map(([key,label],i)=>
+      `<button type="button" data-hill-cat="${key}" aria-pressed="${i===0}">${label}</button>`).join('')}</div>
+    <button id="create-hill" type="button">+ Utwórz skocznię</button></div>
+    <div id="hill-list" class="hill-list" aria-label="Lista skoczni"></div>`,'hills');
   function paint() {
-    const category=$('hill-category').value||'all';
     const list=$('hill-list');
     list.textContent='';
     const matching=category==='custom'?savedHills:[...starterHills,...savedHills].filter(hill=>
@@ -11666,7 +11773,12 @@ function hillPanel() {
     }
     if(!matching.length) list.textContent='Brak skoczni w tej kategorii.';
   }
-  $('hill-category').addEventListener('change',paint);
+  const catButtons=[...document.querySelectorAll('#panel [data-hill-cat]')];
+  for(const btn of catButtons) btn.addEventListener('click',()=>{
+    category=btn.dataset.hillCat;
+    for(const b of catButtons) b.setAttribute('aria-pressed',String(b===btn));
+    paint();
+  });
   $('create-hill').addEventListener('click',()=>{hillEditor();$('new-hill-name').focus();});
   paint();
 }
@@ -11681,7 +11793,7 @@ function hillEditor() {
         <option value="slope">Na stoku</option><option value="tower">Wieża betonowa</option></select></div>
       <button type="submit" class="primary">Wygeneruj i zapisz</button><p class="editor-error" id="hill-error" role="status"></p>
     </form><button id="hill-catalog" type="button">Wróć do katalogu</button>`,'hills');
-  $('hill-catalog').addEventListener('click',()=>{hillPanel();$('hill-category').focus();});
+  $('hill-catalog').addEventListener('click',()=>{hillPanel();document.querySelector('#panel [data-hill-cat]')?.focus();});
   $('new-hill').addEventListener('submit',event=>{
     event.preventDefault();
     const hill={id:'custom-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),
@@ -11718,14 +11830,16 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
       `<button id="athlete-tab-${key}" type="button" aria-controls="athlete-view-${key}" aria-pressed="${i===0}">${label}</button>`).join('')}</nav>
     <form id="athlete-form" novalidate>
     <section id="athlete-view-profile">
-      ${profile?'':`<div class="settings-row"><label for="athlete-roster">Zapisany profil</label><select id="athlete-roster"></select></div>`}
-      <div class="settings-row"><label for="athlete-name">Nazwa zawodnika</label><input id="athlete-name" maxlength="28" required></div>
-      <div class="settings-row"><label for="athlete-model">Model 3D</label><select id="athlete-model">
-        <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option></select></div>
-      <div class="settings-row"><label for="face-id">Rysy twarzy</label><select id="face-id">${Array.from({length:16},(_,i)=>`<option value="${i}">Profil ${String(i+1).padStart(2,'0')}</option>`).join('')}</select></div>
-      <div class="settings-row"><label for="beard">Zarost</label><select id="beard"><option value="">Według profilu</option><option value="0">Bez zarostu</option><option value=".5">Lekki</option><option value="1">Krótki</option><option value="1.4">Gęsty</option></select></div>
-      <div class="settings-row"><label for="athlete-country">Kraj zawodnika</label><select id="athlete-country" ${careerProfile?'disabled':''}>
-        ${Object.entries(countries).map(([code,country])=>`<option value="${code}">${country}</option>`).join('')}</select></div>
+      <div class="panel-grid-2">
+        ${profile?'':`<div class="settings-row"><label for="athlete-roster">Zapisany profil</label><select id="athlete-roster"></select></div>`}
+        <div class="settings-row${profile?' span-2':''}"><label for="athlete-name">Nazwa zawodnika</label><input id="athlete-name" maxlength="28" required></div>
+        <div class="settings-row"><label for="athlete-model">Model 3D</label><select id="athlete-model">
+          <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option></select></div>
+        <div class="settings-row"><label for="athlete-country">Kraj zawodnika</label><select id="athlete-country" ${careerProfile?'disabled':''}>
+          ${Object.entries(countries).map(([code,country])=>`<option value="${code}">${country}</option>`).join('')}</select></div>
+        <div class="settings-row"><label for="face-id">Rysy twarzy</label><select id="face-id">${Array.from({length:16},(_,i)=>`<option value="${i}">Profil ${String(i+1).padStart(2,'0')}</option>`).join('')}</select></div>
+        <div class="settings-row"><label for="beard">Zarost</label><select id="beard"><option value="">Według profilu</option><option value="0">Bez zarostu</option><option value=".5">Lekki</option><option value="1">Krótki</option><option value="1.4">Gęsty</option></select></div>
+      </div>
     </section>
     <section id="athlete-view-equipment" hidden>
       <div class="athlete-palette">${athleteColors.map(([id,label])=>`<label for="color-${id}">${label}<input id="color-${id}" type="color"></label>`).join('')}</div>
@@ -11738,13 +11852,13 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     ${['inrun','flight'].map(phase=>`<section id="athlete-view-${phase}" hidden>
       <div class="athlete-presets" aria-label="Gotowe ustawienia">${athletePosePresets[phase].map(([label],i)=>
         `<button id="athlete-preset-${phase}-${i}" type="button" aria-pressed="false">${label}</button>`).join('')}</div>
-      ${athletePoseControls[phase].map(([id,label,min,max,unit])=>range('athlete-pose-'+id,label,min,max,unit)).join('')}
+      <div class="athlete-ranges-grid">${athletePoseControls[phase].map(([id,label,min,max,unit])=>range('athlete-pose-'+id,label,min,max,unit)).join('')}</div>
       <p class="setting-note">Ustawienia zmieniają wygląd sylwetki. Wynik skoku zależy od sterowania i warunków.</p>
     </section>`).join('')}
-    ${isPreview?`<details class="athlete-preview-tools" id="athlete-preview-tools"><summary>Kamera podglądu</summary>
+    ${isPreview?`<div class="athlete-preview-bar" id="athlete-preview-tools">
       ${range('athlete-orbit','Obrót',0,359,'°')}${range('athlete-zoom','Zbliżenie',70,130,'%')}
-      <button type="button" id="athlete-face-preview" aria-pressed="false" ${gpu?.usesRig?'':'hidden'}>Zbliżenie twarzy</button>
-    </details>`:''}
+      <button type="button" id="athlete-face-preview" aria-pressed="false" ${gpu?.usesRig?'':'hidden'}>Twarz</button>
+    </div>`:''}
     <p id="outfit-error" class="editor-error" role="status"></p></form>`,'athlete');
   $('athlete-save').textContent=local?'Zapisz skoczka':careerProfile?'Zapisz w karierze':'Zapisz i wybierz';
   function selectSection(key) {
@@ -11812,7 +11926,6 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     }));
   }
   if(isPreview) {
-    $('athlete-preview-tools').addEventListener('toggle',()=>{cameraReset=true;});
     for(const [field,id,unit] of [['angle','athlete-orbit','°'],['zoom','athlete-zoom','%']]) {
       const fieldInput=$(id);
       const update=()=>{
@@ -11934,18 +12047,23 @@ function syncCameraSliders() {
 }
 function settingsPanel(refresh=false) {
   const selector=(id,label,list,selected=cameraSettings[id])=>`<div class="settings-row"><label for="${id}">${label}</label><select id="${id}">${list.map((name,i)=>`<option value="${i}" ${i===selected?'selected':''}>${name}</option>`).join('')}</select></div>`;
+  const qualities=['Wydajność','Automatyczny','Ultra','Ultra (PC)'];
   const body=(s.state==='waiting'?'<p class="setting-note">Odliczanie wróci po zamknięciu ustawień.</p>':'')+
     '<div class="settings-buttons camera-sections"><button id="camera-view-tab" type="button" aria-pressed="true" aria-controls="camera-view-options">Ujęcie</button><button id="camera-graphics-tab" type="button" aria-pressed="false" aria-controls="camera-graphics-options">Grafika</button></div><section id="camera-view-options">'+
-    '<p class="setting-note">Na podglądzie: <strong>mysz</strong> — lewy przycisk przesuwa kadr, Shift+przeciąganie lub rolka obraca kamerę, kółko przybliża. <strong>Telefon</strong> — 1 palec obraca, 2 palce przybliżają i przesuwają.</p>'+
-    selector('view','Ujęcie',cameraNames)+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}">${label} <output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+`<div class="settings-buttons"><button type="button" id="camera-favorite-save">Zapisz jako ulubioną</button>
-    <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button></div>
-    <p class="setting-note" id="camera-favorite-status" role="status"></p>
-    <button type="button" id="camera-preset-defaults">Wyzeruj to ujęcie</button></section><section id="camera-graphics-options" hidden>`+selector('quality','Jakość obrazu',['Wydajność','Automatyczny','Ultra','Ultra (PC)'],cameraSettings.quality)+
+    selector('view','Ujęcie',cameraNames)+
+    '<div class="camera-sliders-grid">'+cameraSliders.map(([id,label,min,max,unit])=>`<div class="settings-row"><label for="${id}"><span>${label}</span><output id="${id}-value" for="${id}">${cameraSliderValue(id,unit)}</output></label><input id="${id}" type="range" min="${min}" max="${max}" step="any" value="${cameraSettings[id]}"></div>`).join('')+
+    '<p class="setting-note" style="margin:0;align-self:center"><strong>Podgląd:</strong> mysz przesuwa/przybliża, Shift obraca · dotyk 1–2 palce.</p></div>'+
+    `<div class="camera-actions"><button type="button" id="camera-favorite-save">Zapisz ulubioną</button>
+    <button type="button" id="camera-favorite-clear" hidden>Usuń ulubioną</button>
+    <button type="button" id="camera-preset-defaults">Wyzeruj ujęcie</button></div>
+    <p class="setting-note" id="camera-favorite-status" role="status"></p></section><section id="camera-graphics-options" hidden>`+
+    `<div class="choice-section"><span class="choice-label">Jakość obrazu</span><div class="choice-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="Jakość obrazu">${qualities.map((name,i)=>
+      `<button type="button" data-quality="${i}" aria-pressed="${i===cameraSettings.quality}">${name}</button>`).join('')}</div></div>`+
     (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
       '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
-    `<p class="setting-note">Automatyczny dopasowuje rozdzielczość sceny i efekty do obciążenia. Wydajność ogranicza koszt cieni na słabszym sprzęcie. Ultra włącza dodatkowe cieniowanie i wygładzanie w ruchu. Ultra (PC) to profil dla komputerów: cienie 4096×4096, anizotropia 16×, gęstszy las i tłum w oddali.</p>
-    <div class="settings-buttons"><button type="button" id="camera-defaults">Przywróć wszystkie domyślne</button>
-    ${gpu?'<button type="button" id="scene-compatibility">Przywróć obraz w trybie zgodności</button>':''}</div></section>`;
+    `<p class="setting-note">Automatyczny dopasowuje skalę do FPS. Ultra (PC): cienie 4096×4096, anizotropia 16×, podwójna kaskada CSM i gęstszy las.</p>
+    <div class="camera-actions"><button type="button" id="camera-defaults">Przywróć domyślne</button>
+    ${gpu?'<button type="button" id="scene-compatibility">Tryb zgodności</button>':''}</div></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
   $('scene-compatibility')?.addEventListener('click',()=>{
@@ -11996,10 +12114,12 @@ function settingsPanel(refresh=false) {
       applyGraphics();
     });
   }
-  $('quality').addEventListener('change',e=>{
-    const profile=Number(e.target.value);
+  const qualityButtons=[...document.querySelectorAll('#panel [data-quality]')];
+  for(const btn of qualityButtons) btn.addEventListener('click',()=>{
+    const profile=Number(btn.dataset.quality);
     cameraSettings.adaptive=profile===1;
     cameraSettings.quality=profile;
+    for(const b of qualityButtons) b.setAttribute('aria-pressed',String(b===btn));
     applyGraphics();
   });
   for(const [id,,,,unit] of cameraSliders) $(id).addEventListener('input',e=>{
@@ -12028,14 +12148,16 @@ for(const id of ['camera','menu-camera']) $(id).addEventListener('click',()=>{
   settingsPanel();
 });
 function conditionsPanel(){
-  const options=(key,label,names)=>`<div class="settings-row"><label for="condition-${key}">${label}</label><select id="condition-${key}">${Object.entries(names).map(([id,text])=>
-    `<option value="${id}" ${conditionMode[key]===id?'selected':''}>${text}</option>`).join('')}</select></div>`;
+  const choices=(key,label,names)=>`<div class="choice-section"><span class="choice-label">${label}</span><div class="choice-grid" role="group" aria-label="${label}">${Object.entries(names).map(([id,text])=>
+    `<button type="button" data-cond-key="${key}" data-cond-val="${id}" aria-pressed="${conditionMode[key]===id}">${text}</button>`).join('')}</div></div>`;
   showPanel('Pogoda i pora dnia',
-    options('day','Pora dnia',{mixed:'Mieszana',...dayNames})+
-    options('weather','Pogoda',{mixed:'Mieszana',...weatherNames})+
-    '<p class="setting-note">W zawodach pogoda mieszana zmienia się w trakcie konkursu. Śnieg stopniowo spowalnia tory. Wybrane ustawienia zapisują się lokalnie.</p>','conditions');
-  for(const key of ['day','weather']) $(`condition-${key}`).addEventListener('change',event=>{
-    conditionMode[key]=event.target.value;
+    choices('day','Pora dnia',{mixed:'Mieszana',...dayNames})+
+    choices('weather','Pogoda',{mixed:'Mieszana',...weatherNames})+
+    '<p class="setting-note">W zawodach pogoda mieszana zmienia się między seriami. Śnieg stopniowo spowalnia tory.</p>','conditions');
+  for(const btn of document.querySelectorAll('#panel [data-cond-key]')) btn.addEventListener('click',()=>{
+    const key=btn.dataset.condKey,val=btn.dataset.condVal;
+    conditionMode[key]=val;
+    for(const b of document.querySelectorAll(`#panel [data-cond-key="${key}"]`)) b.setAttribute('aria-pressed',String(b===btn));
     if(competition)setMeetWeather();else pickCondition(key);
     remember('podmuch-conditions',conditionMode);
     updateConditions();cameraReset=true;
