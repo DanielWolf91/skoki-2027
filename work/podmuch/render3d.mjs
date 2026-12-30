@@ -1144,7 +1144,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   const fill=new DirectionalLight(0x9ebde5,.35);
   fill.position.set(3,3,5);
   scene.add(fill);
-  const portraitLight=new PointLight(0xfff2e7,9,4.8);
+  const portraitLight=new PointLight(0xfff2e7,0,4.8);
+  scene.add(portraitLight);
   const anisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
   const tiles=window.SkokiBoot?streamTiles('surface',surfaceAsset,renderer,anisotropy,refresh):makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
   const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
@@ -1428,8 +1429,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor,hill.hillId,hill.view===2);
     if(actor.outfitPreview) {
       portraitLight.position.set(actor.x+1.48,actor.y+2.18,actor.z-.73);
-      if(!portraitLight.parent) scene.add(portraitLight);
-    } else if(portraitLight.parent) scene.remove(portraitLight);
+      portraitLight.intensity=9;
+    } else portraitLight.intensity=0;
     const snow=snowSurface(selection);
     const damp=selection.weather==='fog'?.8:snow.fresh*.62;
     venueWeather.value.set(damp,snow.fresh);
@@ -1477,22 +1478,29 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const panorama=hill.view===2,close=hill.view===0||hill.view===3||hill.view===4;
     const exitWalk=actor.exitAge!==undefined&&!actor.hidden;
     const pcUltra=currentQuality===3;
-    const dualCascade=pcUltra&&!panorama&&renderer.shadowMap.enabled;
+    const farCascadeEnabled=pcUltra&&renderer.shadowMap.enabled;
+    const dualCascade=farCascadeEnabled&&!panorama;
     // On Ultra (PC) dual-cascade CSM: key covers tight near ski/boot detail (~1.5 cm/texel),
     // farKey simultaneously covers the full stadium, tower, stands, and trees.
+    // Keep farKey.visible/castShadow constant while Ultra (PC) is active so leaving/entering
+    // the main menu panorama never triggers WebGL shader recompilation.
     const extent=panorama?(pcUltra?120:136)*hill.scale:dualCascade?(exitWalk||close?16:24):exitWalk?(currentQuality===2?24:32):close?(currentQuality===2?26:36):(currentQuality===2?44:54);
     if(hill.view===6) key.target.position.fromArray(aim);
     else if(exitWalk) key.target.position.set(actor.x,actor.y,actor.z);
     else key.target.position.set(panorama?36*hill.scale:actor.x+(dualCascade?4:10),panorama?-29*hill.height:actor.y-(dualCascade?2:5),panorama?0:actor.z);
-    farKey.visible=farKey.castShadow=dualCascade;
+    farKey.visible=farKey.castShadow=farCascadeEnabled;
+    const baseKey=key.userData.baseIntensity??key.intensity;
     if(dualCascade) {
-      const total=key.intensity;
-      key.intensity=total*.68;
-      farKey.intensity=total*.32;
+      key.intensity=baseKey*.68;
+      farKey.intensity=baseKey*.32;
       farKey.color.copy(key.color);
       farKey.shadow.intensity=key.shadow.intensity;
       farKey.shadow.radius=key.shadow.radius*1.2;
       farKey.target.position.set(actor.x+24*hill.scale,actor.y-10*hill.height,0);
+    } else {
+      key.intensity=baseKey;
+      farKey.intensity=0;
+      if(farCascadeEnabled) farKey.target.position.set(36*hill.scale,-29*hill.height,0);
     }
     if(renderer.shadowMap.enabled) {
       const now=performance.now();
@@ -1514,7 +1522,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       }
       Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:panorama?.5:18,far:panorama?330:260});
       key.shadow.camera.updateProjectionMatrix();
-      if(dualCascade) {
+      if(farCascadeEnabled) {
         const farExtent=118*hill.scale;
         const farTexel=2*farExtent/farKey.shadow.mapSize.x;
         for(const axis of [shadowRight,shadowUp]) {

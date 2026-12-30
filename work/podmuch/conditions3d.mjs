@@ -44,7 +44,7 @@ function glowTexture() {
 
 export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment) {
   const cameraPoint=new Vector3(),sun=new Vector3(),weatherTint=new Color(),fogHue=new Color();
-  let selected='',current=times.day,currentWeather=weather.clear;
+  let selected='',lastClearMenu=null,current=times.day,currentWeather=weather.clear;
   const lens=glowTexture();
   const beamGeometry=new ConeGeometry(1,1,28,1,false);
   const up=new Vector3(0,1,0),axis=new Vector3();
@@ -125,10 +125,12 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
   scene.fog=new FogExp2(0xa7c6db,.00113);
   function apply(selection,key,hemi,fill,time,settings,view,actor,hillId,clearMenu=false) {
     for(const {beam} of banks)beam.material.uniforms.clock.value=time;
-    const id=selection.day+'-'+selection.weather+'-'+hillId+'-'+(clearMenu?'m':'g');
-    if(id===selected&&!current.night)return;
-    const changed=id!==selected;
-    selected=id;
+    const baseId=selection.day+'-'+selection.weather+'-'+hillId;
+    const changed=baseId!==selected;
+    const menuChanged=clearMenu!==lastClearMenu;
+    if(!changed&&!menuChanged&&!current.night)return;
+    selected=baseId;
+    lastClearMenu=clearMenu;
     current=times[selection.day]||times.day;
     currentWeather=weather[selection.weather]||weather.clear;
     if(current.night) {
@@ -156,7 +158,16 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
         }
       }
     }
-    if(!changed)return;
+    if(!changed) {
+      if(menuChanged) {
+        const {haze}=currentWeather;
+        fogHue.set(current.fog);
+        weatherTint.set(current.night?0x354761:0xc2d0db);
+        scene.fog.color.copy(fogHue).lerp(weatherTint,clearMenu?Math.min(haze,.35):haze);
+        scene.fog.density=clearMenu?Math.min(currentWeather.fog,.00145):currentWeather.fog;
+      }
+      return;
+    }
     // Stable local bearing for each venue, including custom hills and replays.
     let seed=0;
     for(const letter of String(hillId))seed=(Math.imul(seed,31)+letter.charCodeAt(0))>>>0;
@@ -175,6 +186,7 @@ export function makeConditions(scene,lamps,renderer,sky,reflectedSky,environment
     if(!current.night)renderer.toneMappingExposure=current.exposure;
     key.color.set(current.direct);
     key.intensity=current.key*currentWeather.key;
+    key.userData.baseIntensity=key.intensity;
     const ultraShadow=key.shadow.mapSize.x>=4096;
     key.shadow.intensity=mix(ultraShadow?.95:.92,.48,cover);
     key.shadow.normalBias=current.night?(ultraShadow?.026:.034):(ultraShadow?.016:.022);

@@ -3928,7 +3928,7 @@ function skiContact(actor) {
   return {age,impact,skid,fall,release:takeoffContact(actor).power};
 }
 let flightAudio=null,recordNoticeTimer=null,recordMusic=null;
-const recordNoticeSeconds=4,recordClipSeconds=20,recordFadeStart=16;
+const recordNoticeSeconds=4,recordClipSeconds=20,recordFadeStart=16,recordMusicEnabled=false;
 function stopRecordMusic() {
   if(recordMusic) {
     recordMusic.stop();
@@ -3950,7 +3950,7 @@ function showRecordNotice(actor) {
     recordNoticeTimer=null;
     if(!frameFrozen) $('record-notice').hidden=true;
   },recordNoticeSeconds*1000);
-  if(!controls.sound||!flightAudio?.recordBuffer) return;
+  if(!recordMusicEnabled||!controls.sound||!flightAudio?.recordBuffer) return;
   const {context,recordBuffer}=flightAudio;
   recordBuffer.then(buffer=>{
     if(!buffer||s!==actor||recordNoticeTimer===null||frameFrozen||!controls.sound||document.hidden||context.state!=='running') return;
@@ -5854,27 +5854,6 @@ function drawLeadLine(actor,into,recordDistance=best) {
     }
   }
   into.push(...leadFaces);
-}
-function drawLandingRing(actor,into) {
-  if(actor.outStart===undefined||actor.landing==='Upadek'||!Number.isFinite(actor.touchdownX)) return;
-  const age=actor.tick-actor.outStart;
-  if(age<0||age>.85) return;
-  const u=age/.85,ease=1-(1-u)*(1-u);
-  const rInner=.48+ease*3.85,thick=.24*(1-u*.88),rOuter=rInner+thick;
-  if(thick<.018) return;
-  const cx=actor.touchdownX,cz=actor.touchdownZ??0;
-  const color=(actor.crowdRecord||actor.hsCelebration)?'#ffd966':'#6ee3ff';
-  const segs=18;
-  for(let i=0;i<segs;i++) {
-    const a0=i/segs*Math.PI*2,a1=(i+1)/segs*Math.PI*2;
-    const c0=Math.cos(a0),s0=Math.sin(a0),c1=Math.cos(a1),s1=Math.sin(a1);
-    const x0=cx+c0*rInner,z0=cz+s0*rInner,x1=cx+c1*rInner,z1=cz+s1*rInner;
-    const x2=cx+c1*rOuter,z2=cz+s1*rOuter,x3=cx+c0*rOuter,z3=cz+s0*rOuter;
-    face([
-      [x0,terrain(x0)+.096,z0],[x1,terrain(x1)+.096,z1],
-      [x2,terrain(x2)+.096,z2],[x3,terrain(x3)+.096,z3]
-    ],color,into,4);
-  }
 }
 function updateRecordLine() {
   leadDistance=null;
@@ -9391,14 +9370,6 @@ function render(elapsed,blend=1,visualTime=0) {
   if(afterJump&&!openingFilm&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   const recordDistance=displayRecordDistance();
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces,recordDistance);
-  let landingRingFaces=emptyOverlay;
-  if(!ceremony&&actor.outStart!==undefined&&actor.landing!=='Upadek') {
-    const ringAge=actor.tick-actor.outStart;
-    if(ringAge>=0&&ringAge<=.85) {
-      landingRingFaces=[];
-      drawLandingRing(actor,landingRingFaces);
-    }
-  }
   const awardFlags=ceremony?{...resultsVenue(),time:ceremony.still?0:ceremony.time,
     codes:ceremony.medallists.slice(0,3).map(row=>row.country)}:null;
   const gate=actor.gate??defaultGate,benchX=startGateX(gate);
@@ -9411,7 +9382,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const showSeat=actor.state!=='inrun'||eye[0]>=benchX-.16;
   const startParts=startNearby?[startBench,startDeck,showBackdrop?startBackdrop:emptyOverlay,
     showSeat?startSeat:emptyOverlay]:[];
-  const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,landingRingFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
+  const overlays=[displayRecordFaces(recordDistance),visibleLeadFaces,startNearby?startDecals:emptyOverlay,showBackdrop?startTitle:emptyOverlay,
     !replay||actor.state==='result'?eventScreenFaces:emptyOverlay,!replay?afterJump?.footprints||emptyOverlay:emptyOverlay];
   if(!rig) for(const faces of [...overlays,...startParts]) model.push(...faces);
   const contact=skiContact(actor),shadow=jumperShadow(actor);
