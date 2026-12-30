@@ -761,7 +761,7 @@ function init(wind,windSide=0,variableWind=wind===undefined,keepConditions=false
   }
   const gate=selectedGate(),startX=startGateX(gate);
   s={state:'ready',gate,x:startX,y:ramp(startX),z:0,yaw:0,v:0,vx:0,vy:0,vz:0,wind,windSide,baseWind:wind,baseWindSide:windSide,variableWind,pitch:8,timing:0,tick:0,landingTime:null,flightError:0,
-    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,camReset:true};
+    landingStyle:'telemark',mousePitch:0,inrunLean:0,inrunSway:0,inrunMouse:0,edgeLoss:0,edgeExposure:0,trimLoss:0,trimBias:0,trimDuration:0,maxClearance:0,skiAsym:0,asymError:0,camReset:true};
   recording=replay=null;
   afterJump=null;
   clearRecordNotice();
@@ -846,13 +846,22 @@ function windField(wind,side,age,x,y,z) {
 function zonedWind(wind,side,age,x,y,z) {
   const local=windField(wind,side,age,x,y,z);
   const u=Math.max(0,x/hillScale);
+  const heightAbove=Math.max(0,y-terrain(x));
+  const lipZone=1-smooth(6,26,u);
   const middle=smooth(2,38,u)*(1-smooth(78,123,u));
+  const knollThermal=smooth(16,48,u)*(1-smooth(66,104,u))*smooth(1.2,6.5,heightAbove);
   const landing=smooth(75,116,u)*(1-smooth(127,171,u));
+  const bowlShelter=smooth(90,130,u)*(1-smooth(0,4.8,heightAbove));
   const pulse=.76*Math.sin(.093*u+age*1.04)+.31*Math.sin(.184*u+age*1.87);
   const gust=(.32+.68*middle+.16*landing)*pulse;
   const strength=Math.min(1,Math.hypot(wind,side)/1.05);
   local.gust=gust*strength;
-  local.wind+=.72*local.gust;
+  // Knoll updraft lifts headwinds/thermals; the lower bowl shelters headwind and slightly presses tailwinds.
+  const thermalLift=knollThermal*(.22*strength+.16*Math.max(0,local.wind))*(.65+.35*Math.sin(age*.78+u*.05));
+  const bowlDamp=bowlShelter*(local.wind>0?-.28*local.wind:-.10*Math.abs(local.wind));
+  const lipCalm=lipZone*-.12*local.wind;
+  local.wind+=.72*local.gust+thermalLift+bowlDamp+lipCalm;
+  local.windSide*=(1-.18*bowlShelter);
   return local;
 }
 function variableWindAt(wind,side,age) {
@@ -1388,24 +1397,37 @@ function simulate(stepSize) {
     const postureLift=1+skiWeight*mix(-.059,.024-.058*trimError*trimError,trimWeight)+suit*mix(.004,.016,descent);
     const postureDrag=1+trimWeight*(.12*clamp(lean,-1,1)+.035*trimError*trimError)+suit*.058;
     const preparing=landingPreparation(s);
-    // Retune lift for the calibrated gate speed so scaled hills keep a usable landing zone.
+    // Asymmetric ski deflection from uneven/late takeoff and crosswind gusts; clean balance dampens it back.
+    const lateTakeoffKick=age<.28&&s.takeoffLead!==undefined&&s.takeoffLead<-.025?
+      Math.sign(s.windSide||s.appliedLateral||1)*clamp((-s.takeoffLead-.025)*7,0,.45):0;
+    const crossTorque=clamp(((s.windSide||0)-s.vz*.55)*(1+.45*Math.abs(gust))*.28+s.appliedLateral*.42+lateTakeoffKick,-1.1,1.1);
+    const recoverRate=mix(1.4,3.1,1-smooth(.18,.95,Math.abs(error)))*(1-preparing*.4);
+    const asymTarget=clamp(crossTorque*.65,-1,1)*(1-preparing*.75);
+    s.skiAsym=clamp(mix(s.skiAsym||0,asymTarget,-Math.expm1(-dt*recoverRate)),-1,1);
+    s.asymError=(s.asymError||0)+Math.abs(s.skiAsym)*postureWeight*(1-preparing)*dt;
+    const asymLift=1-.046*s.skiAsym*s.skiAsym*skiWeight;
+    // Air cushion near the steep slope fades on the flatter landing zone beyond HS;
+    // opening the body cleanly right before touchdown brakes vertical closing speed.
     const airAbove=Math.max(0,s.y-terrain(s.x));
-    const groundEffect=1+.020*smooth(.45,.95,age)*(1-preparing)*
-      Math.exp(-airAbove/(1.35*Math.sqrt(hillScale)));
+    const overHS=Math.max(0,distanceAtX(s.x)/activeHill.hs-.96);
+    const cushionFade=1-smooth(0,.10,overHS);
+    const groundEffect=1+.026*smooth(.45,.95,age)*(1-preparing)*cushionFade*
+      Math.exp(-airAbove/(1.55*Math.sqrt(hillScale)));
+    const flare=preparing*smooth(.05,.38,(s.pitch-idealFlightPitch)/14)*smooth(.04,.52,s.landCountdown??Infinity);
     const density=airDensityFactor(conditions);
-    const sideDrag=1+.018*Math.min(2.5,Math.abs(s.windSide))*skiWeight;
+    const sideDrag=1+(.018*Math.min(2.5,Math.abs(s.windSide))+.028*Math.abs(s.skiAsym))*skiWeight;
     const liftCorrection=.44*9.81*(1-flightSpeedScale**2)*(s.vx*s.vx+s.vy*s.vy)/(inrunSpeed*.966)**2;
     const lift=((.00555+.0019*(1-Math.exp(-age*.53/Math.sqrt(hillScale))))/hillScale*airspeed**2+
-      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*mix(1,.58,preparing)*groundEffect*density;
-    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36,preparing)*density*sideDrag;
+      liftCorrection)*(.32+.68*setting)*mix(1,skis.lift,skiWeight)*postureLift*asymLift*mix(1,.58+.22*flare,preparing)*groundEffect*density;
+    const drag=.00125/hillScale*airspeed**2*(1+Math.min(2,postureLoss))*mix(1,skis.drag,skiWeight)*postureDrag*mix(1,1.36+.26*flare,preparing)*density*sideDrag;
     s.vx+=(-drag*ax-lift*ay)/airspeed*dt;
-    s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed)*dt;
-    s.vz+=lateralAcceleration(s.windSide,s.vz,age)*dt;
+    s.vy+=(-9.81+(lift*ax-drag*ay)/airspeed+flare*1.45*smooth(2,9,-s.vy))*dt;
+    s.vz+=(lateralAcceleration(s.windSide,s.vz,age)+s.skiAsym*.19*skiWeight)*dt;
     const previousX=s.x,previousZ=s.z,previousGap=s.y-terrain(s.x);
     s.x+=s.vx*dt;
     s.y+=s.vy*dt;
     s.z+=s.vz*dt;
-    s.yaw=Math.atan2(s.vz,s.vx)*.73;
+    s.yaw=Math.atan2(s.vz,s.vx)*.73+s.skiAsym*.055*skiWeight;
     s.v=Math.hypot(s.vx,s.vy,s.vz);
     const clearance=s.y-terrain(s.x);
     s.maxClearance=Math.max(s.maxClearance,clearance);
@@ -1480,9 +1502,10 @@ function simulate(stepSize) {
 }
 function judgeJump(actor) {
   const stability=actor.flightError/Math.max(actor.flightLength,.01);
+  const asymPenalty=clamp((actor.asymError||0)/Math.max(actor.flightLength,.01)*.95,0,1.25);
   const landingDeduction=actor.landing==='Upadek'?10.5:actor.landing==='Telemark'?
     mix(2.35,.55,actor.landingQuality??1):actor.landing==='Podparcie'?5.5:2.55;
-  const base=20-landingDeduction-stability*2.9-clamp((normalLandingSpeed(actor)-5)*.16,0,1.8);
+  const base=20-landingDeduction-stability*2.9-asymPenalty-clamp((normalLandingSpeed(actor)-5)*.16,0,1.8);
   const offsets=[.35,.05,-.55,-.15,.65];
   const marks=judgePanel.map((code,i)=>({code,score:Math.round(2*clamp(base+offsets[i],0,20))/2,excluded:false}));
   return trimmedJudgeMarks(marks);
@@ -7570,15 +7593,21 @@ function airPose(actor,technique) {
   const cross=active*clamp(((actor.windSide||0)-(actor.vz||0)*.62)/1.8,-1,1);
   const trim=active*clamp((actor.pitch-balance.center)/balance.half,-1,1);
   const correction=active*clamp((arms-fold)*7,-1,1);
+  const calm=smooth(balance.half*.85,.8,Math.abs(actor.pitch-balance.center))*(1-smooth(.4,1.5,Math.abs(actor.windSide||0)+Math.abs(gust)));
+  const entryWork=smooth(.18,.38,age)*(1-smooth(.65,1.05,age));
+  const armFlutter=motion*clamp((1-calm)*.85+entryWork*.55+Math.abs(correction)*.6,0,1.2);
+  const asym=actor.skiAsym||0;
   pose.hip[2]-=.027*cross;
   pose.hip[1]+=.011*trim;
-  pose.shoulder[2]+=.012*cross;
+  pose.shoulder[2]+=.012*cross+.010*asym*motion;
   pose.head[2]+=.006*cross;
   pose.hand[1]+=.018*trim-.023*correction;
   pose.elbow[1]+=.011*trim-.013*correction;
   pose.armCounter=cross;
-  return {...pose,stride:landingPose.stride,roll:pose.roll+radians((actor.windSide||0)*.65)*motion,
-    angle:mix(skiAngle,slopeAngle,approach),motion,gust,age,wobble};
+  pose.armFlutter=armFlutter;
+  pose.torsoTurn=(cross*.09+asym*.11)*motion;
+  return {...pose,stride:landingPose.stride,roll:pose.roll+radians((actor.windSide||0)*.65+asym*2.4)*motion,
+    angle:mix(skiAngle,slopeAngle,approach),motion,gust,age,wobble:mix(wobble*.35,wobble,1-calm*.7),skiAsym:asym};
 }
 function jumperPose(actor,technique=actor.appearance?.technique) {
   if(actor.stageDeck)return {...blendPose(poses.upright,poses.absorb,.077+.036*Math.sin(actor.tick*2.7)),
@@ -7634,14 +7663,26 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
     posture.shoulder[1]-=.104*load;
     posture.head[1]-=.092*load;
     posture.hip[0]+=Math.abs(posture.stride)*(telemark?.24*smooth(0,.30,age)+.32*load:.23*load);
-    if(actor.state==='outrun'&&age<landingCelebrationEnd&&celebratesLanding(actor)) {
-      const start=support?.92:.72;
-      const raise=smooth(start,start+.50,age)*(1-smooth(1.70,landingCelebrationEnd,age));
-      posture.smile=raise;
-      const [x,y]=posture.shoulder;
-      const raisedElbow=[x-.09,y+.19,.42],raisedHand=[x+.06,y+.46,.47];
-      posture.elbow=posture.elbow.map((value,i)=>mix(value,raisedElbow[i],raise));
-      posture.hand=posture.hand.map((value,i)=>mix(value,raisedHand[i],raise));
+    if(actor.state==='outrun'&&age<landingCelebrationEnd+.5) {
+      if(celebratesLanding(actor)) {
+        const start=support?.92:.70;
+        const raise=smooth(start,start+.46,age)*(1-smooth(1.85,landingCelebrationEnd+.25,age));
+        const pump=raise*Math.sin(Math.max(0,age-start)*9.5)*.045;
+        posture.smile=raise;
+        posture.headTurn=.22*raise*Math.sin(Math.max(0,age-start)*3.1);
+        const [x,y]=posture.shoulder;
+        const raisedElbow=[x-.08,y+.21+pump,.43],raisedHand=[x+.08,y+.48+pump*1.4,.48];
+        posture.elbow=posture.elbow.map((value,i)=>mix(value,raisedElbow[i],raise));
+        posture.hand=posture.hand.map((value,i)=>mix(value,raisedHand[i],raise));
+      } else if(!fall&&!support&&telemark&&Number.isFinite(actor.distance)&&actor.distance>=activeHill.k) {
+        const fist=smooth(.78,1.18,age)*(1-smooth(1.80,2.45,age));
+        posture.smile=fist*.65;
+        posture.fistPump=fist;
+      } else if(!fall&&(support||(Number.isFinite(actor.distance)&&actor.distance<activeHill.k*.86))) {
+        const frust=smooth(.82,1.22,age)*(1-smooth(2.10,2.85,age));
+        posture.headTurn=.30*frust*Math.sin((age-.82)*8.4);
+        posture.frustration=frust;
+      }
     }
     // A lateral save follows the direction of drift and fades before braking.
     const side=actor.touchdownVZ??actor.vz??0;
@@ -7663,12 +7704,24 @@ function jumperPose(actor,technique=actor.appearance?.technique) {
   const tuck=blendPose(gate,inrunTuck(technique),smooth(.18,.64,age));
   const lipAge=-secondsToLip(actor);
   const pose=takeoffPose(actor,tuck,lipAge);
-  // Load in the inrun curve scales with speed squared and curvature.
-  if(actor.state==='inrun'&&lipAge<-.13&&actor.v>3) {
-    const turn=Math.atan(slope(ramp,actor.x+1.6))-Math.atan(slope(ramp,actor.x-1.6));
-    const bend=clamp(actor.v**2*turn/32,0,1.3)*(1-smooth(-.52,-.13,lipAge));
-    for(const key of ['hip','shoulder','elbow','hand','head'])pose[key][1]-=bend*(key==='head'?.019:.028);
-    pose.knee[0]+=.021*bend;
+  // Load in the inrun curve scales with speed squared and curvature: knees & hips absorb
+  // centrifugal G-load while the neck stabilizes gaze straight onto the takeoff lip.
+  if(actor.state==='inrun'&&lipAge<-.08&&actor.v>3) {
+    const turn=Math.atan(slope(ramp,actor.x+1.8))-Math.atan(slope(ramp,actor.x-1.8));
+    const bend=clamp(actor.v**2*turn/25,0,1.45)*(1-smooth(-.46,-.08,lipAge));
+    const preCoil=smooth(-.55,-.20,lipAge)*(1-smooth(-.20,-.08,lipAge))*.32;
+    const loadG=bend+preCoil;
+    pose.hip[1]-=loadG*.042;
+    pose.hip[0]-=loadG*.014;
+    pose.knee[0]+=.036*loadG;
+    pose.knee[1]-=.022*loadG;
+    for(const key of ['shoulder','elbow','hand']) pose[key][1]-=loadG*.034;
+    // Neck counter-lifts slightly to keep eyes locked onto the approaching takeoff table.
+    const distToLip=Math.max(1.5,-actor.x);
+    const gazeLift=clamp(Math.atan2(ramp(0)-actor.y,distToLip)-Math.atan(slope(ramp,actor.x)),0,.34);
+    pose.head[1]-=loadG*.014;
+    pose.head[1]+=gazeLift*.085+smooth(-.85,-.15,lipAge)*.024;
+    pose.head[0]+=gazeLift*.045;
   }
   if(actor.state==='waiting'||actor.state==='inrun'&&age<.28) {
     const t=actor.waited||0;
@@ -8150,9 +8203,24 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
       const sway=pose.bank;
       return [point[0]-twist,point[1]-side*.031*sway,point[2]*side+sway*(point===pose.hand?.045:.085)];
     }
-    if(pose.armCounter) {
-      const amount=pose.armCounter*(point===pose.hand?1:.52);
-      return [point[0]-twist+.018*side*amount,point[1]+.052*side*amount,point[2]*side-.042*amount];
+    if(pose.armCounter||pose.armFlutter) {
+      const isHand=point===pose.hand;
+      const amount=(pose.armCounter||0)*(isHand?1:.52);
+      const fl=pose.armFlutter||0,t=pose.age||0;
+      const catchY=fl*(isHand?.028:.011)*Math.sin(t*7.6+side*1.35);
+      const catchZ=fl*(isHand?.022:.008)*Math.cos(t*6.1-side*.9);
+      return [point[0]-twist+.018*side*amount,point[1]+.052*side*amount+catchY,point[2]*side-.042*amount+side*catchZ];
+    }
+    if(side>0&&pose.fistPump) {
+      const f=pose.fistPump,hand=point===pose.hand;
+      const [sx,sy]=pose.shoulder;
+      const goal=hand?[sx+.26,sy+.04+.035*Math.sin((actor.tick||0)*11),.28]:[sx+.08,sy-.14,.33];
+      return [mix(point[0]-twist,goal[0],f),mix(point[1],goal[1],f),mix(point[2]*side,goal[2],f)];
+    }
+    if(side>0&&pose.frustration) {
+      const f=pose.frustration,hand=point===pose.hand;
+      const swing=Math.sin(((actor.tick||0)-(actor.outStart||0)-.82)*9.2);
+      return [point[0]-twist+f*(hand?.12:.05)*swing,point[1]+f*(hand?.06:.02),point[2]*side+f*(hand?.11:.04)];
     }
     if(pose.recovery) {
       const reach=pose.recovery*side;
@@ -8200,14 +8268,15 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
   for(const side of [-1,1]) {
     hideEquipment=!!actor.ceremony||actor.stageDeck;
     const offset=side*pose.stride, stance=actor.ceremony?.142:skiStance(pose);
-    const {motion=0,gust=0,age=0,wobble=1}=pose;
+    const {motion=0,gust=0,age=0,wobble=1,skiAsym=0}=pose;
     const correction=(.64*Math.sin(age*3.8+side*.8)+.25*Math.sin(age*5.2-side*.46))*wobble;
     const balance=Math.sin(age*2.95-side*1.09)*wobble;
     const crosswind=actor.windSide||0;
     const exposed=Math.max(0,side*crosswind);
-    const yaw=side*pose.spread+radians(motion*(correction*.78+side*gust*.52+crosswind*.28));
-    const pitch=radians(motion*(balance*.62+gust*.38+exposed*.37*Math.sin(age*3.2+side*.8)));
-    const edge=radians(motion*(side*5.6+correction*.93))+(pose.edge||0)*(pose.balanceSide||side);
+    const asymLead=Math.max(0,side*skiAsym);
+    const yaw=side*pose.spread+radians(motion*(correction*.78+side*gust*.52+crosswind*.28+skiAsym*(2.4+2.6*asymLead)));
+    const pitch=radians(motion*(balance*.62+gust*.38+exposed*.37*Math.sin(age*3.2+side*.8)+side*skiAsym*2.5));
+    const edge=radians(motion*(side*5.6+correction*.93+skiAsym*3.2))+(pose.edge||0)*(pose.balanceSide||side);
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),ce=Math.cos(edge),se=Math.sin(edge);
     const detached=looseFallSki(actor,side);
     const carried=!detached&&exitArms&&carriedSki(actor,exitArms,side);
