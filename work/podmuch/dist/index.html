@@ -4454,21 +4454,21 @@ function boardReplay(actor) {
   const takeoffLength=Math.min(.63,length*.34);
   const landingLength=Math.min(.81,length*.34);
   const takeoffTime=takeoffLength/.72,landingTime=landingLength/.68;
-  const profileTime=length-takeoffLength-landingLength;
-  const playTime=takeoffTime+profileTime+landingTime;
+  const flightFollowTime=length-takeoffLength-landingLength;
+  const playTime=takeoffTime+flightFollowTime+landingTime;
   function sample(elapsed,aspect=16/9) {
     const offset=Math.max(0,elapsed)%(playTime+.55);
     let time,shot,nextCut;
     if(offset<takeoffTime) {
       time=start+offset*.72;
       shot='Próg';
-      nextCut=takeoffTime;
-    } else if(offset<takeoffTime+profileTime) {
+      nextCut=takeoffTime+flightFollowTime;
+    } else if(offset<takeoffTime+flightFollowTime) {
       time=start+takeoffLength+offset-takeoffTime;
-      shot='Profil';
-      nextCut=takeoffTime+profileTime;
+      shot='Próg';
+      nextCut=takeoffTime+flightFollowTime;
     } else {
-      time=offset>=playTime?end:end-landingLength+(offset-takeoffTime-profileTime)*.68;
+      time=offset>=playTime?end:end-landingLength+(offset-takeoffTime-flightFollowTime)*.68;
       shot='Lądowanie';
       nextCut=offset<playTime?playTime:playTime+.55;
     }
@@ -4508,8 +4508,7 @@ function directedShot(t,lip,out,end) {
     if(t>lip*.61&&t<lip*.61+1.25&&lip>5.6)return 'Wieża';
     return 'Najazd';
   }
-  if(t<lip+.63)return 'Próg';
-  if(t<out-.81)return 'Profil';
+  if(t<out-.81)return 'Próg';
   if(t<out+1.12)return 'Lądowanie';
   if(t>out+2.18&&end-out>3.64&&t<out+3.54)return 'Reakcja';
   return 'Wybieg';
@@ -4531,7 +4530,7 @@ function tvRate(time) {
   const takeoff=smooth(-.45,-.17,lip)*(1-smooth(.25,.55,lip));
   const landing=smooth(-.51,-.24,land)*(1-smooth(.32,.89,land));
   const standard=1-Math.max(.65*takeoff,.62*landing);
-  if(tvShot(time)==='Próg')return standard;
+  if(tvShot(time)==='Próg'&&lip<.63)return standard;
   return Math.min(standard,1-.76*tvFocusWeight(time));
 }
 const takeoffTimelinePosition=offset=>100*clamp(.5+offset/.32,0,1);
@@ -5080,7 +5079,7 @@ function replayHighlight(jump,worstAt,worstError) {
     // When the preparation started too early, show the actual opening of the stride.
     const early=jump.landingReason==='early'&&Number.isFinite(jump.landingTime);
     if(early&&jump.landingTime<contact-.97&&jump.landingTime>lip+.68)
-      return {shot:'Profil',at:jump.landingTime+.12,label:jumpHint(jump)};
+      return {shot:'Próg',at:jump.landingTime+.12,label:jumpHint(jump)};
     return {...landing,at:early?Math.max(contact-.85,jump.landingTime+.12):contact,
       label:jump.landingReason?jumpHint(jump):'Kontakt ze śniegiem'};
   }
@@ -5089,7 +5088,7 @@ function replayHighlight(jump,worstAt,worstError) {
       label:jump.takeoffPower===.5?'Odbicie z jednej nogi':jump.takeoffLead<0?'Spóźnione odbicie':
         jump.takeoffLead>perfectTakeoffWindow?'Za wczesne odbicie':'Brak wybicia'};
   }
-  if(worstAt!=null&&worstError>=1.5)return {shot:'Profil',at:worstAt,label:'Utrata balansu'};
+  if(worstAt!=null&&worstError>=1.5)return {shot:'Próg',at:worstAt,label:'Utrata balansu'};
   return landing;
 }
 function updateReplayMarkers() {
@@ -10031,7 +10030,8 @@ function tvCamera(actor,shot,aspect=width/height) {
     const baseFov=mix(.58,.44,airBlend);
     return {plannedEye,plannedAim,focal:clamp(aspect*baseFov*speedFov,.30,.66)};
   }
-  if(shot==='Próg'||shot==='Lądowanie')return recordReplayView(actor,shot==='Lądowanie',aspect);
+  if(shot==='Próg')return takeoffReplayView(actor,actor.flightStart??s.flightStart,aspect);
+  if(shot==='Lądowanie')return recordReplayView(actor,true,aspect);
   const {x,y,z}=actor;
   const towerX=baseStart*.5*hillScale;
   if(shot==='Trener'||shot==='Reakcja') {
@@ -10065,14 +10065,26 @@ function recordReplayView(actor,landing,aspect=width/height) {
 function takeoffReplayView(actor,lipTime,aspect=width/height) {
   const {x,y,z}=actor;
   const lipY=ramp(0);
-  const side=9.2;
-  const eyeX=.2;
-  const eyeY=Math.max(lipY+2.05,snowfield(eyeX,-side)+1.2);
-  // Fixed broadcast tripod at the takeoff lip: zero zoom pumping, calm monotonic pan.
-  const aimX=x*.78;
-  const aimY=mix(lipY+.62,y+.68,.62);
-  const focal=clamp(aspect*1.08,.52,1.05);
-  return {plannedEye:[eyeX,eyeY,-side],plannedAim:[aimX,aimY,z*.5],focal};
+  // Start rock-steady on the broadcast lip tripod during takeoff analysis, then smoothly
+  // glide along the side broadcast rail following the jumper down the hill with no harsh cut.
+  const follow=smooth(8*hillScale,42*hillScale,x);
+  const deep=smooth(24*hillScale,95*hillScale,x);
+  const baseEyeX=.2;
+  const baseSide=9.2;
+  const followEyeX=Math.max(baseEyeX,x-15.5*hillScale);
+  const followSide=clamp(11.6+Math.max(0,x/hillScale)*.052,11.6,18.5)*hillWidth;
+  const eyeX=mix(baseEyeX,followEyeX,follow);
+  const eyeZ=mix(-baseSide,z-followSide,follow);
+  const baseEyeY=Math.max(lipY+2.05,snowfield(baseEyeX,-baseSide)+1.2);
+  const followEyeY=Math.max(y+4.4,terrain(Math.max(0,eyeX))+4.0,snowfield(eyeX,eyeZ)+1.8);
+  const eyeY=Math.max(mix(baseEyeY,followEyeY,follow),snowfield(eyeX,eyeZ)+1.35);
+  const baseAimX=x*.78;
+  const baseAimY=mix(lipY+.62,y+.68,.62);
+  const aimX=mix(baseAimX,x+2.2*hillScale,follow);
+  const aimY=mix(baseAimY,y+.35,follow);
+  const aimZ=mix(z*.5,z,follow);
+  const focal=clamp(aspect*mix(1.08,1.18,deep),.52,1.14);
+  return {plannedEye:[eyeX,eyeY,eyeZ],plannedAim:[aimX,aimY,aimZ],focal};
 }
 function gateOpeningShot(actor,goal) {
   const t=smooth(.78,2.05,actor.waited??0);
@@ -10637,7 +10649,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const gateShot=publicStart&&gpu?.usesRig&&!onlineJump&&actor.state==='waiting'&&actor.waited<2.05&&
     currentGateCamera&&!$('panel').open&&!reducedArcMotion?.matches;
   if(gateShot)s.gateIntroShown=true;
-  const takeoffShot=replay?.directed&&shot==='Próg';
+  const takeoffShot=(replay?.directed||tvCPU)&&shot==='Próg';
   const cameraGoal=cut?cut:openingFilm?introView():takeoffShot?takeoffReplayView(actor,s.flightStart):
     tvCPU||replay?.directed||replay?.fps?tvCamera(actor,shot):recordReplay?recordReplayView(actor,replay.landingShot):
     viewGoal(actor,preview||(cpuShow&&fixedView(view)?{...framing,view:1}:framing));
