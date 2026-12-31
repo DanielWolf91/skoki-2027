@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.2'.startsWith('__')?'1.8.1':'1.8.2';
+const gameVersion='1.8.3'.startsWith('__')?'1.8.3':'1.8.3';
 const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
 function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
 function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}
@@ -10604,6 +10604,7 @@ function moveCameraDrag(e) {
   if(cameraDrag.inReplay) {
     replayOrbit.yaw-=dx*.0082;
     replayOrbit.pitch=clamp(replayOrbit.pitch+dy*.0056,-.55,.95);
+    cameraReset=true;
   } else if(cameraDrag.pan) {
     const {freeWidth,freeHeight}=cameraPreviewArea();
     cameraSettings.frameX=clamp(cameraSettings.frameX+100*dx/freeWidth,-frameLimit,frameLimit);
@@ -10653,6 +10654,7 @@ function zoomCameraWithWheel(e,fromPreview=false) {
   const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
   if(replay&&!replay.fps&&!fromPreview) {
     replayOrbit.zoom=clamp(replayOrbit.zoom*Math.exp(clamp(pixels,-180,180)*.0019),.40,3.0);
+    cameraReset=true;
     return;
   }
   const next=clamp(cameraSettings.zoom*Math.exp(-clamp(pixels,-180,180)*.0018),minZoom,maxZoom);
