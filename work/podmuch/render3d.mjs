@@ -866,8 +866,8 @@ function stadiumShadowMeshes(sectors,material) {
 // Test the actual projection of each pass (including temporal jitter and the
 // stadium feed). Static shadow casters are managed by the light camera.
 function stadiumCulling(scene) {
-  const view=new Frustum(),projection=new Matrix4(),hidden=[];
-  let chunks=[],sectors=[];
+  const view=new Frustum(),projection=new Matrix4(),lastProj=new Float32Array(16),hidden=[];
+  let chunks=[],sectors=[],hasLastProj=false;
   function restore(){
     for(const chunk of hidden)chunk.visible=true;
     hidden.length=0;
@@ -875,8 +875,17 @@ function stadiumCulling(scene) {
   scene.onBeforeRender=(renderer,scene,camera)=>{
     if(hidden.length)restore(); // Recover if the previous pass was interrupted.
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const pe=projection.elements;
+    let same=hasLastProj;
+    if(same) {
+      for(let i=0;i<16;i++) if(Math.abs(pe[i]-lastProj[i])>1e-7){same=false;break;}
+    }
     view.setFromProjectionMatrix(projection,camera.coordinateSystem,camera.reversedDepth);
-    for(const select of sectors)select(view);
+    if(!same) {
+      lastProj.set(pe);
+      hasLastProj=true;
+      for(const select of sectors)select(view);
+    }
     for(const {chunk,bounds} of chunks){
       if(!chunk.visible||view.intersectsBox(bounds))continue;
       chunk.visible=false;
@@ -886,6 +895,7 @@ function stadiumCulling(scene) {
   scene.onAfterRender=restore;
   return (next,forest,supporters)=>{
     restore();
+    hasLastProj=false;
     chunks=next;
     sectors=forest.groups.map(mesh=>instanceSector(mesh,forest.shapes,.02));
     // Include waving arms and bouncing in the local bounds of both fan models.
@@ -909,8 +919,8 @@ function worldGroups(faces) {
       }
     }
     const detail=face.detail||0;
-    const sector=Math.floor(x/52)+':'+Math.floor(z/62);
-    const key=nearby||detail?`${type}:${sector}:${detail}`:`${type}:distance:${Math.floor(x/230)}:${Math.floor(z/230)}`;
+    const sector=Math.floor(x/36)+':'+Math.floor(z/44);
+    const key=nearby||detail?`${type}:${sector}:${detail}`:`${type}:distance:${Math.floor(x/140)}:${Math.floor(z/140)}`;
     if(!groups.has(key)) groups.set(key,{type,nearby,detail,sector,list:[],count:0});
     const group=groups.get(key);
     group.list.push(face);
@@ -1160,6 +1170,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   farKey.shadow.radius=1.45;
   farKey.shadow.intensity=.92;
   farKey.shadow.mapSize.set(2048,2048);
+  farKey.shadow.autoUpdate=false;
+  farKey.shadow.needsUpdate=true;
   scene.add(farKey,farKey.target);
   const fill=new DirectionalLight(0x9ebde5,.35);
   fill.position.set(3,3,5);
@@ -1170,6 +1182,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   const accentLight=new PointLight(0x38f29c,0,16,1.55);
   scene.add(accentLight);
   const nightAltSun=new Vector3(),farShadowRight=new Vector3(),farShadowUp=new Vector3();
+  const effectiveSettings={},particleOpts={},postFrame={};
+  const playerShadowObj={x:0,y:0,z:0,yaw:0},playerShadowList=[playerShadowObj],emptyShadowList=[];
   const anisotropy=Math.max(1,renderer.capabilities.getMaxAnisotropy());
   const tiles=window.SkokiBoot?streamTiles('surface',surfaceAsset,renderer,anisotropy,refresh):makeSurfaceTiles(new Uint8Array(fromBase64(surfaceAsset)),anisotropy,quality);
   const venueTiles=window.SkokiBoot?streamTiles('venue',venueAsset,renderer,anisotropy,refresh):makeVenueTiles(new Uint8Array(fromBase64(venueAsset)),anisotropy,quality);
@@ -1236,6 +1250,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     lighting.setWorld(nextFaces,nextLamps);
     budget.reset();
     renderer.shadowMap.needsUpdate=true;
+    farKey.shadow.needsUpdate=true;
     for(const {chunk} of world) {scene.remove(chunk);if(chunk.isInstancedMesh)chunk.dispose();chunk.geometry.dispose();}
     world=[];
     detailChunks=[];
@@ -1367,8 +1382,9 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   let previousStartParts=[];
   const measureGpu=new URLSearchParams(window.location.search).get('perf')==='1';
   let shaderReady=Promise.resolve();
-  let previousOverlays=[],lastShadow=-Infinity,shadowDay,shadowView,warmProfile;
+  let previousOverlays=[],lastShadow=-Infinity,lastFarShadow=-Infinity,shadowDay,shadowView,shadowNightDual=false,warmProfile;
   let renderWidth=0,renderHeight=0,renderRatio=1,currentQuality=-1,measuringGpu=false;
+  const shadowAxes=[shadowRight,shadowUp],farShadowAxes=[farShadowRight,farShadowUp];
   function resize(width,height,ratio) {
     if(width===renderWidth&&height===renderHeight&&ratio===renderRatio) return;
     renderWidth=width;renderHeight=height;renderRatio=ratio;
@@ -1448,7 +1464,9 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     // Decrease non-essential detail first, preserving the player model and physics.
     const pressure=settings.adaptive?budget.level:0;
     if(pressure){
-      settings={...settings,renderScale:Math.min(settings.renderScale,pressure===1?.83:.69)};
+      Object.assign(effectiveSettings,settings);
+      effectiveSettings.renderScale=Math.min(settings.renderScale,pressure===1?.83:.69);
+      settings=effectiveSettings;
     }
     skyConditions.apply(selection,key,hemisphere,fill,time,settings,view,actor,hill.hillId,hill.view===2);
     if(actor.outfitPreview) {
@@ -1515,6 +1533,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       renderer.shadowMap.enabled=currentQuality>0;
       renderer.shadowMap.autoUpdate=false;
       renderer.shadowMap.needsUpdate=true;
+      farKey.shadow.needsUpdate=true;
       const maxTex=renderer.capabilities.maxTextureSize||2048;
       const size=Math.min(maxTex,currentQuality===3?4096:currentQuality===2?2048:1024);
       key.shadow.bias=currentQuality===3?-.00006:-.00009;
@@ -1532,7 +1551,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     const farCascadeEnabled=pcUltra&&renderer.shadowMap.enabled;
     const dualCascade=farCascadeEnabled&&!panorama;
     // On Ultra (PC) dual-cascade CSM: key covers tight near ski/boot detail (~1.5 cm/texel),
-    // farKey simultaneously covers the full stadium, tower, stands, and trees.
+    // farKey statically covers the full stadium, tower, stands, and trees (rendered once per hill/day).
     // Keep farKey.visible/castShadow constant while Ultra (PC) is active so leaving/entering
     // the main menu panorama never triggers WebGL shader recompilation.
     const extent=panorama?(pcUltra?120:136)*hill.scale:dualCascade?(exitWalk||close?16:24):exitWalk?(currentQuality===2?24:32):close?(currentQuality===2?26:36):(currentQuality===2?44:54);
@@ -1554,7 +1573,8 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       else farKey.color.copy(key.color);
       farKey.shadow.intensity=key.shadow.intensity*(nightDual?.82:1);
       farKey.shadow.radius=key.shadow.radius*(nightDual?1.45:1.2);
-      farKey.target.position.set(actor.x+(nightDual?2:24*hill.scale),actor.y-(nightDual?1:10*hill.height),nightDual?actor.z:0);
+      if(nightDual) farKey.target.position.set(actor.x+2,actor.y-1,actor.z);
+      else farKey.target.position.set(36*hill.scale,-29*hill.height,0);
     } else {
       key.intensity=baseKey;
       farKey.intensity=0;
@@ -1564,8 +1584,9 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       const now=performance.now();
       const moving=actor.state==='flight'||actor.state==='inrun'||actor.state==='outrun'||actor.ceremony||exitWalk;
       const stressed=settings.adaptive&&settings.renderScale<.91;
-      const interval=moving?(currentQuality>=2?15:stressed||panorama?48:32):actor.outfitPreview?66:140;
-      if(now-lastShadow>=interval||shadowDay!==selection.day||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
+      const interval=moving?(currentQuality===3?16:currentQuality===2?22:stressed||panorama?52:34):actor.outfitPreview?66:150;
+      const dayChanged=shadowDay!==selection.day;
+      if(now-lastShadow>=interval||dayChanged||shadowView!==hill.view) renderer.shadowMap.needsUpdate=true;
       if(renderer.shadowMap.needsUpdate) {
         lastShadow=now;
         shadowDay=selection.day;
@@ -1574,28 +1595,41 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       shadowRight.crossVectors(worldUp,skyConditions.sun).normalize();
       shadowUp.crossVectors(skyConditions.sun,shadowRight);
       const texel=2*extent/key.shadow.mapSize.x;
-      for(const axis of [shadowRight,shadowUp]) {
-        const position=key.target.position.dot(axis);
+      for(let i=0;i<2;i++) {
+        const axis=shadowAxes[i],position=key.target.position.dot(axis);
         key.target.position.addScaledVector(axis,Math.round(position/texel)*texel-position);
       }
-      Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:panorama?.5:18,far:panorama?330:260});
-      key.shadow.camera.updateProjectionMatrix();
+      const kCam=key.shadow.camera;
+      kCam.left=-extent;kCam.right=extent;kCam.top=extent;kCam.bottom=-extent;
+      kCam.near=panorama?.5:18;kCam.far=panorama?330:260;
+      kCam.updateProjectionMatrix();
       if(farCascadeEnabled) {
-        // At night, aim farKey from the opposite floodlight bank for authentic crossed World Cup double shadows.
-        const farDir=nightDual
-          ?nightAltSun.set(-skyConditions.sun.x*.48,Math.max(.62,skyConditions.sun.y+.36),-skyConditions.sun.z*.95).normalize()
-          :skyConditions.sun;
-        const farExtent=nightDual?(exitWalk||close?28:46):118*hill.scale;
-        const farTexel=2*farExtent/farKey.shadow.mapSize.x;
-        farShadowRight.crossVectors(worldUp,farDir).normalize();
-        farShadowUp.crossVectors(farDir,farShadowRight);
-        for(const axis of [farShadowRight,farShadowUp]) {
-          const position=farKey.target.position.dot(axis);
-          farKey.target.position.addScaledVector(axis,Math.round(position/farTexel)*farTexel-position);
+        const farInterval=nightDual?(moving?45:180):Infinity;
+        if(dayChanged||shadowNightDual!==nightDual||(nightDual&&now-lastFarShadow>=farInterval)) {
+          farKey.shadow.needsUpdate=true;
+          renderer.shadowMap.needsUpdate=true;
         }
-        Object.assign(farKey.shadow.camera,{left:-farExtent,right:farExtent,top:farExtent,bottom:-farExtent,near:.5,far:340});
-        farKey.shadow.camera.updateProjectionMatrix();
-        farKey.position.copy(farKey.target.position).addScaledVector(farDir,145);
+        if(farKey.shadow.needsUpdate) {
+          lastFarShadow=now;
+          shadowNightDual=nightDual;
+          // At night, aim farKey from the opposite floodlight bank for authentic crossed World Cup double shadows.
+          const farDir=nightDual
+            ?nightAltSun.set(-skyConditions.sun.x*.48,Math.max(.62,skyConditions.sun.y+.36),-skyConditions.sun.z*.95).normalize()
+            :skyConditions.sun;
+          const farExtent=nightDual?(exitWalk||close?28:46):118*hill.scale;
+          const farTexel=2*farExtent/farKey.shadow.mapSize.x;
+          farShadowRight.crossVectors(worldUp,farDir).normalize();
+          farShadowUp.crossVectors(farDir,farShadowRight);
+          for(let i=0;i<2;i++) {
+            const axis=farShadowAxes[i],position=farKey.target.position.dot(axis);
+            farKey.target.position.addScaledVector(axis,Math.round(position/farTexel)*farTexel-position);
+          }
+          const fCam=farKey.shadow.camera;
+          fCam.left=-farExtent;fCam.right=farExtent;fCam.top=farExtent;fCam.bottom=-farExtent;
+          fCam.near=.5;fCam.far=340;
+          fCam.updateProjectionMatrix();
+          farKey.position.copy(farKey.target.position).addScaledVector(farDir,145);
+        }
       }
     }
     key.position.copy(key.target.position).addScaledVector(skyConditions.sun,124);
@@ -1634,18 +1668,27 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
       }
       previousStartParts=startParts;
       renderer.shadowMap.needsUpdate=true;
+      farKey.shadow.needsUpdate=true;
     }
     if(hill.overlays.some((faces,i)=>faces[0]!==previousOverlays[i]?.first||faces.length!==previousOverlays[i]?.length)) {
       overlayBuffer.write(hill.overlays.flat());
       previousOverlays=hill.overlays.map(faces=>({first:faces[0],length:faces.length}));
       overlay.visible=overlayBuffer.geometry.drawRange.count>0;
     }
-    particles.update(view,actor,{...settings,weather:selection.weather,snowfall:selection.snowfall,snow},time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts,hill.cheer??0);
+    Object.assign(particleOpts,settings);
+    particleOpts.weather=selection.weather;
+    particleOpts.snowfall=selection.snowfall;
+    particleOpts.snow=snow;
+    particles.update(view,actor,particleOpts,time,renderRatio,skyConditions.darkness,hill.contact,rig?.skiContacts,hill.cheer??0);
     crowd.update(actor,time,hill.cheer??0,camera,currentQuality,settings.renderScale);
     forest.update(camera,currentQuality);
     crew.update(actor,camera,currentQuality,settings.still);
     const zone=hill.finishZone;
-    const playerShadow=exitWalk?[{x:actor.x,y:actor.y,z:actor.z,yaw:actor.yaw??0}]:[];
+    let playerShadow=emptyShadowList;
+    if(exitWalk) {
+      playerShadowObj.x=actor.x;playerShadowObj.y=actor.y;playerShadowObj.z=actor.z;playerShadowObj.yaw=actor.yaw??0;
+      playerShadow=playerShadowList;
+    }
     staff.update(zone?.staff??[],zone?.time??0,settings.still,camera,zone?.skiers,playerShadow);
     facilities.update(zone?.venue,zone?.rows,zone?.time??0,settings.still,zone?.level);
     flags.update(hill.awardFlags);
@@ -1699,9 +1742,9 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
         const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
-        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,{
-          actor,still:settings.still,viewId:hill.view,day:selection.day,weather:selection.weather,sun:skyConditions.sun,time
-        });
+        postFrame.actor=actor;postFrame.still=settings.still;postFrame.viewId=hill.view;
+        postFrame.day=selection.day;postFrame.weather=selection.weather;postFrame.sun=skyConditions.sun;postFrame.time=time;
+        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,postFrame);
         return;
       } catch(error) {
         console.warn('Efekty transmisji zostały wyłączone:',error);

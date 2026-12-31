@@ -10,10 +10,10 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 // Integrate cosine-weighted visibility between the two depth horizons of
 // each slice (Jimenez et al., Practical Realtime Strategies for Accurate
 // Indirect Occlusion). Radius and falloff are expressed in game metres.
-const gtao={
-  name:'SkiGTAO',
+const halfResSSR={
+  name:'SkiHalfResSSR',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},ssrNight:{value:0},reversedDepth:{value:false}},
+    size:{value:new Vector2()},ssrNight:{value:0},reversedDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -25,7 +25,93 @@ const gtao={
     uniform sampler2D tDiffuse,tDepth;
     uniform mat4 inverseProjection,projection;
     uniform vec2 size;
+    uniform float ssrNight;
+    uniform bool reversedDepth;
+    vec3 surface(vec2 uv) {
+      float z=texture2D(tDepth,uv).r;
+      vec4 p=inverseProjection*vec4(uv*2.-1.,reversedDepth?z:z*2.-1.,1.);
+      return p.xyz/p.w;
+    }
+    vec3 slopeAt(vec3 p,vec2 offset) {
+      vec3 a=p-surface(coords-offset);
+      vec3 b=surface(coords+offset)-p;
+      return abs(a.z)<abs(b.z)?a:b;
+    }
+    void main() {
+      vec3 p=surface(coords);
+      if(-p.z>=90.) { gl_FragColor=vec4(0.0); return; }
+      vec3 dx=slopeAt(p,vec2(1./size.x,0.));
+      vec3 dy=slopeAt(p,vec2(0.,1./size.y));
+      vec3 area=cross(dx,dy);
+      if(dot(area,area)<=1e-15) { gl_FragColor=vec4(0.0); return; }
+      vec3 n=normalize(area);
+      vec3 color=texture2D(tDiffuse,coords).rgb;
+      float brightness=max(color.r,max(color.g,color.b));
+      vec3 viewDir=normalize(p);
+      float ndv=max(0.,dot(-viewDir,n));
+      float fresnel=pow(1.-ndv,2.8);
+      float glossHint=smoothstep(.12,.52,fresnel)*(1.-smoothstep(1.9,3.4,brightness));
+      float ssrMask=glossHint*(1.-smoothstep(32.,90.,-p.z));
+      if(ssrMask<=.02) { gl_FragColor=vec4(0.0); return; }
+      vec3 refl=reflect(viewDir,n);
+      if(refl.z>=.18) { gl_FragColor=vec4(0.0); return; }
+      float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      float hit=0.0;
+      vec2 hitUv=coords;
+      float prevT=0.0,currT=0.0;
+      for(int k=1;k<=12;k++) {
+        float fk=float(k)+dither*.75;
+        currT=.22*fk+.045*fk*fk;
+        vec3 ray=p+n*.04+refl*currT;
+        vec4 clip=projection*vec4(ray,1.0);
+        if(clip.w<=0.0) break;
+        vec2 ruv=clip.xy/clip.w*.5+.5;
+        if(any(greaterThan(abs(ruv-.5),vec2(.495)))) break;
+        vec3 scenePos=surface(ruv);
+        float diff=scenePos.z-ray.z;
+        if(diff>.015&&diff<.65+currT*.35) {
+          float lo=prevT,hi=currT;
+          vec2 bestUv=ruv;
+          for(int b=0;b<3;b++) {
+            float mid=(lo+hi)*.5;
+            vec3 mRay=p+n*.04+refl*mid;
+            vec4 mClip=projection*vec4(mRay,1.0);
+            vec2 mUv=mClip.xy/mClip.w*.5+.5;
+            float mDiff=surface(mUv).z-mRay.z;
+            if(mDiff>.01) {hi=mid;bestUv=mUv;} else lo=mid;
+          }
+          hit=1.0;
+          hitUv=bestUv;
+          break;
+        }
+        prevT=currT;
+      }
+      if(hit<=.5) { gl_FragColor=vec4(0.0); return; }
+      vec2 edgeFade=smoothstep(vec2(0.),vec2(.09),min(hitUv,1.-hitUv));
+      vec3 reflCol=texture2D(tDiffuse,hitUv).rgb;
+      float nightPop=1.+ssrNight*.35*smoothstep(.55,1.6,max(reflCol.r,max(reflCol.g,reflCol.b)));
+      float fade=clamp(edgeFade.x*edgeFade.y*ssrMask*.32*nightPop,0.,.42);
+      gl_FragColor=vec4(reflCol,fade);
+    }`
+};
+
+const gtao={
+  name:'SkiGTAO',
+  uniforms:{tDiffuse:{value:null},tDepth:{value:null},tSSR:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
+    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},gtaoSlices:{value:3},ssrNight:{value:0},reversedDepth:{value:false}},
+  vertexShader:`
+    varying vec2 coords;
+    void main() {
+      coords=uv;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }`,
+  fragmentShader:`
+    varying vec2 coords;
+    uniform sampler2D tDiffuse,tDepth,tSSR;
+    uniform mat4 inverseProjection,projection;
+    uniform vec2 size;
     uniform float focalPixels,ssrNight;
+    uniform int gtaoSlices;
     uniform vec3 sunScreen,sunView;
     uniform bool packDepth,pcUltra,reversedDepth;
     const float halfPi=1.570796327;
@@ -72,8 +158,10 @@ const gtao={
       // Interleave slice orientations so individual taps do not leave rings.
       float rotation=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
       float visible=0.,open=0.;
+      float sliceStep=3.14159265/float(gtaoSlices);
       for(int i=0;i<3;i++){
-        float angle=(float(i)+rotation)*1.04719755;
+        if(i>=gtaoSlices) break;
+        float angle=(float(i)+rotation)*sliceStep;
         vec2 dir=vec2(cos(angle),sin(angle));
         vec3 axis=normalize(cross(eyeDir,vec3(dir,0.)));
         vec3 tangent=cross(axis,eyeDir);
@@ -91,7 +179,7 @@ const gtao={
     // and spectators crisply onto surfaces without floating.
     float contactShadow(vec3 p,vec3 n,float jitter) {
       float ndl=dot(n,sunView);
-      if(ndl<.06||-p.z>46.) return 0.0;
+      if(ndl<.06||-p.z>42.) return 0.0;
       float occ=0.0;
       for(int k=1;k<=4;k++) {
         float dist=(float(k)-.35+.55*jitter)*.115;
@@ -106,7 +194,7 @@ const gtao={
           occ=max(occ,(1.-smoothstep(.09,.22,diff))*(1.-float(k-1)*.18));
         }
       }
-      return occ*smoothstep(.06,.24,ndl)*(1.-smoothstep(22.,46.,-p.z));
+      return occ*smoothstep(.06,.24,ndl)*(1.-smoothstep(22.,42.,-p.z));
     }
     void main() {
       vec3 p=surface(coords);
@@ -139,55 +227,9 @@ const gtao={
             }
             vec3 bounceTint=mix(vec3(.88,.95,1.08),vec3(.82,.88,1.02),ssrNight);
             color+=bounce*bounceTint*occ*diffuse*.058;
-            // 12-step jittered SSR with 3-step binary search refinement for smooth ice, glass & visor reflections.
-            vec3 viewDir=normalize(p);
-            float ndv=max(0.,dot(-viewDir,n));
-            float fresnel=pow(1.-ndv,2.8);
-            float glossHint=smoothstep(.12,.52,fresnel)*(1.-smoothstep(1.9,3.4,brightness));
-            float ssrMask=glossHint*(1.-smoothstep(32.,90.,-p.z));
-            if(ssrMask>.02) {
-              vec3 refl=reflect(viewDir,n);
-              if(refl.z<.18) {
-                float hit=0.0;
-                vec2 hitUv=coords;
-                float prevT=0.0,currT=0.0;
-                for(int k=1;k<=12;k++) {
-                  float fk=float(k)+dither*.75;
-                  currT=.22*fk+.045*fk*fk;
-                  vec3 ray=p+n*.04+refl*currT;
-                  vec4 clip=projection*vec4(ray,1.0);
-                  if(clip.w<=0.0) break;
-                  vec2 ruv=clip.xy/clip.w*.5+.5;
-                  if(any(greaterThan(abs(ruv-.5),vec2(.495)))) break;
-                  vec3 scenePos=surface(ruv);
-                  float diff=scenePos.z-ray.z;
-                  if(diff>.015&&diff<.65+currT*.35) {
-                    // 3-iteration binary refinement eliminates stair-stepped reflections.
-                    float lo=prevT,hi=currT;
-                    vec2 bestUv=ruv;
-                    for(int b=0;b<3;b++) {
-                      float mid=(lo+hi)*.5;
-                      vec3 mRay=p+n*.04+refl*mid;
-                      vec4 mClip=projection*vec4(mRay,1.0);
-                      vec2 mUv=mClip.xy/mClip.w*.5+.5;
-                      float mDiff=surface(mUv).z-mRay.z;
-                      if(mDiff>.01) {hi=mid;bestUv=mUv;} else lo=mid;
-                    }
-                    hit=1.0;
-                    hitUv=bestUv;
-                    break;
-                  }
-                  prevT=currT;
-                }
-                if(hit>.5) {
-                  vec2 edgeFade=smoothstep(vec2(0.),vec2(.09),min(hitUv,1.-hitUv));
-                  vec3 reflCol=texture2D(tDiffuse,hitUv).rgb;
-                  float nightPop=1.+ssrNight*.35*smoothstep(.55,1.6,max(reflCol.r,max(reflCol.g,reflCol.b)));
-                  float fade=clamp(edgeFade.x*edgeFade.y*ssrMask*.32*nightPop,0.,.42);
-                  color=mix(color,reflCol,fade);
-                }
-              }
-            }
+            // Composite precomputed half-resolution SSR with hardware bilinear filtering (75% fewer raymarch fragments).
+            vec4 ssr=texture2D(tSSR,coords);
+            if(ssr.a>.004) color=mix(color,ssr.rgb,clamp(ssr.a,0.,.42));
           }
         }
       }
@@ -232,11 +274,37 @@ class GTAOPass extends ShaderPass {
     super(gtao);
     this.material.depthTest=false;
     this.material.depthWrite=false;
+    this.ssrTarget=new WebGLRenderTarget(32,32,{type:HalfFloatType,depthBuffer:false});
+    this.ssrPass=new ShaderPass(halfResSSR);
+    this.ssrPass.material.depthTest=false;
+    this.ssrPass.material.depthWrite=false;
+    this.ssrPass.renderToScreen=false;
+    this.uniforms.tSSR.value=this.ssrTarget.texture;
   }
-  setSize(width,height) { this.uniforms.size.value.set(width,height); }
+  setSize(width,height) {
+    this.uniforms.size.value.set(width,height);
+    const hw=Math.max(32,Math.round(width*.5)),hh=Math.max(32,Math.round(height*.5));
+    this.ssrTarget.setSize(hw,hh);
+    this.ssrPass.uniforms.size.value.set(hw,hh);
+  }
   render(renderer,writeBuffer,readBuffer) {
     this.uniforms.tDepth.value=readBuffer.depthTexture;
+    if(this.uniforms.pcUltra.value) {
+      const su=this.ssrPass.uniforms;
+      su.tDiffuse.value=readBuffer.texture;
+      su.tDepth.value=readBuffer.depthTexture;
+      su.inverseProjection.value.copy(this.uniforms.inverseProjection.value);
+      su.projection.value.copy(this.uniforms.projection.value);
+      su.ssrNight.value=this.uniforms.ssrNight.value;
+      su.reversedDepth.value=this.uniforms.reversedDepth.value;
+      this.ssrPass.render(renderer,this.ssrTarget,null);
+    }
     super.render(renderer,writeBuffer,readBuffer);
+  }
+  dispose() {
+    this.ssrTarget.dispose();
+    this.ssrPass.dispose();
+    super.dispose();
   }
 }
 
@@ -478,6 +546,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.projection.value.copy(camera.projectionMatrix);
       contact.uniforms.pcUltra.value=quality===3;
+      contact.uniforms.gtaoSlices.value=quality===3?3:2;
       contact.uniforms.ssrNight.value=night?1:0;
       contact.uniforms.reversedDepth.value=Boolean(renderer.capabilities.reversedDepthBuffer);
       contact.uniforms.focalPixels.value=view.focal*h/height;

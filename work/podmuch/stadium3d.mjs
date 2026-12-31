@@ -245,10 +245,30 @@ function spruceShape(tiers,count) {
   return geo;
 }
 
+// Lightweight 3-tier crossed spruce impostor (~18 triangles vs 252/640) for distant ridges & background forest.
+function spruceImpostor() {
+  const data=[],uv=[],indices=[];
+  const tiers=[[0.05,0.44,0.23],[0.34,0.74,0.175],[0.62,1.02,0.115]];
+  for(const [y0,y1,r] of tiers) {
+    for(let p=0;p<3;p++) {
+      const ang=p*(Math.PI/3),c=Math.cos(ang),s=Math.sin(ang);
+      const off=data.length/3;
+      data.push(-r*c,y0,-r*s, r*c,y0,r*s, -r*.22*c,y1,-r*.22*s, r*.22*c,y1,r*.22*s);
+      uv.push(0.05,0, 0.95,0, 0.38,1, 0.62,1);
+      indices.push(off,off+1,off+2, off+2,off+1,off+3);
+    }
+  }
+  const geo=new BufferGeometry();
+  geo.setAttribute('position',new Float32BufferAttribute(data,3));
+  geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
+
 export function makeForest(scene) {
   const map=spruceBranch();
   const mat=new MeshStandardMaterial({map,side:DoubleSide,alphaTest:.39,roughness:.92});
-  const shapes=[spruceShape(16,10),spruceShape(9,7)];
+  const shapes=[spruceShape(16,10),spruceShape(9,7),spruceImpostor()];
   const groups=[];
   function clear(){
     for(const group of groups){scene.remove(group);group.dispose();}
@@ -262,13 +282,14 @@ export function makeForest(scene) {
       for(const {spruce,list} of faces) {
         if(!spruce)continue;
         const [x,y,z]=list[0],height=(list[2][1]-y)/.48;
-        const id=Math.floor(x/48)+':'+Math.floor(z/42);
+        const id=Math.floor(x/42)+':'+Math.floor(z/38);
         if(!sectors.has(id))sectors.set(id,[]);
         sectors.get(id).push({x,y,z,height});
       }
       const matrix=new Matrix4(),scale=new Vector3();
       for(const trees of sectors.values()) {
         const group=new InstancedMesh(shapes[1],mat,trees.length);
+        group.matrixAutoUpdate=false;
         trees.forEach(({x,y,z,height},index)=>{
           const w=height*(1.0+.15*Math.sin(x*11));
           matrix.makeRotationY(x+z).scale(scale.set(w,height,w)).setPosition(x+.06,y,z+.07);
@@ -280,9 +301,12 @@ export function makeForest(scene) {
       }
     },
     update(camera,quality){
+      const nearReach=[0,32,68,125][quality]??68;
+      const midReach=[36,78,138,210][quality]??138;
       for(const group of groups) {
         const b=group.boundingSphere;
-        group.geometry=shapes[Number(camera.position.distanceTo(b.center)>b.radius+([0,35,75,140][quality]??75))];
+        const dist=camera.position.distanceTo(b.center)-b.radius;
+        group.geometry=dist<=nearReach?shapes[0]:dist<=midReach?shapes[1]:shapes[2];
       }
     },
     dispose(){clear();map.dispose();mat.dispose();for(const geo of shapes)geo.dispose();}

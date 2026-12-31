@@ -2042,7 +2042,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.15':'__GAME_VERSION__';
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.16':'__GAME_VERSION__';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -6768,11 +6768,11 @@ function tree(x,z,scale) {
   const colors=palettes[Math.floor(random()*palettes.length)];
   box(x-.06,y,z-.07,.12,scale*.48,.14,['#635648','#645548','#4e4641'],mesh,finishes.bark);
   const phase=random()*Math.PI,sparse=random()<.32,spread=.77+random()*.30;
-  const close=Math.abs(z)<41;
+  const close=Math.abs(z)<34,tiers=Math.abs(z)<52?5:3;
   const lean=.025*scale*Math.sin(x*.69+z*.31);
-  for(let tier=0;tier<5;tier++) {
-    const bottom=y+(tier*.134+.17+(random()-.5)*.052)*scale;
-    const tip=bottom+scale*(.34-tier*.033),radius=scale*(.215-tier*.042)*spread;
+  for(let tier=0;tier<tiers;tier++) {
+    const bottom=y+(tier*(.67/tiers)+.17+(random()-.5)*.052)*scale;
+    const tip=bottom+scale*(.34-tier*.033),radius=scale*(.215-tier*(.168/tiers))*spread;
     const base=Array.from({length:10},(_,i)=>{
       const angle=i*Math.PI*2/10+phase+tier*.7,r=radius*(i%2?.53+random()*.32:.86+random()*.27)*(close?.78:1);
       return point(x+r*Math.cos(angle),bottom+(random()-.5)*scale*.095,z+r*Math.sin(angle));
@@ -9042,10 +9042,10 @@ function buildHillGeometry(hill,staged) {
   const baseFaces=staged?.faces??venueFaces(hill,venueInrun(hill));
   buildResort(hill,baseFaces);
   if(hillScale!==1||hillHeight!==1){
-    const prepared=staged?.processed??0;
+    const prepared=staged?.processed??0,skipLegacy=Boolean(gpu?.usesRig);
     for(let i=0;i<baseFaces.length;i++){
       const f=baseFaces[i];
-      if(i<prepared&&!f.motion&&!f.supporter)continue;
+      if((i<prepared&&!f.motion&&!f.supporter)||(skipLegacy&&(f.legacyTree||f.fallbackFan)))continue;
       const points=i<prepared?f:{...f,list:f.list.map(warp),
         normals:f.normals?.map(n=>normalize([n[0]/hillScale,n[1]/hillHeight,n[2]/hillWidth]))};
       if(f.motion)points.motion=transformMotion(f.motion);
@@ -11606,15 +11606,27 @@ function render(elapsed,blend=1,visualTime=0) {
   if(gpu) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
-    const screen={clip:boardReplay(actor),build:boardSkier,x:boardX*hillScale-.12,y:(boardY+2.72)*hillHeight+3.26*hillWidth,width:11.6*hillWidth,
-      name:appearance.name||activeHill.name,result:actor.state==='result'&&Number.isFinite(actor.points)?
-        num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
-        num(actor.distance)+' m':activeHill.name};
-    const sceneCheck=[actor.state,activeHill.id,width,height,conditions.day,conditions.weather,cameraSettings.quality].join('/');
+    const screen=gpuFrameScreen;
+    screen.clip=boardReplay(actor);screen.build=boardSkier;screen.x=boardX*hillScale-.12;
+    screen.y=(boardY+2.72)*hillHeight+3.26*hillWidth;screen.width=11.6*hillWidth;
+    screen.name=appearance.name||activeHill.name;
+    screen.result=actor.state==='result'&&Number.isFinite(actor.points)?
+      num(actor.distance)+' m   '+num(actor.points)+' pkt':actor.state==='outrun'?
+      num(actor.distance)+' m':activeHill.name;
+    const sceneCheck=actor.state+'/'+activeHill.id+'/'+width+'/'+height+'/'+conditions.day+'/'+conditions.weather+'/'+cameraSettings.quality;
     const checkScene=lastSceneCheck!==sceneCheck;
+    Object.assign(gpuFrameSettings,cameraSettings);
+    gpuFrameSettings.still=!!reducedArcMotion?.matches;
+    gpuFrameSettings.renderScale=cameraSettings.adaptive?renderScale.factor:1;
+    const hillFrame=gpuFrameHill;
+    hillFrame.hillId=activeHill.id;hillFrame.view=view;hillFrame.screen=screen;hillFrame.awardFlags=awardFlags;
+    hillFrame.finishZone=finishZone;hillFrame.fireworks=fireworks;hillFrame.checkScene=checkScene;hillFrame.snowRuns=snowRuns;
+    hillFrame.excludeRun=replay?recording?.tracks:null;hillFrame.scale=hillScale;hillFrame.height=hillHeight;
+    hillFrame.athlete=appearance;hillFrame.podium=podium;hillFrame.overlays=overlays;hillFrame.startParts=startParts;
+    hillFrame.cheer=crowdReaction(actor);hillFrame.contact=contact;hillFrame.shadow=shadow;
     try {
       if(gpu.isContextLost?.())throw Error('Utracony kontekst WebGL');
-      gpu.frame(viewFrame,model,actor,rig,{...cameraSettings,still:!!reducedArcMotion?.matches,renderScale:cameraSettings.adaptive?renderScale.factor:1},weather,visualTime,{hillId:activeHill.id,view,screen,awardFlags,finishZone,fireworks,checkScene,snowRuns,excludeRun:replay?recording?.tracks:null,scale:hillScale,height:hillHeight,athlete:appearance,podium,overlays,startParts,cheer:crowdReaction(actor),contact,shadow});
+      gpu.frame(viewFrame,model,actor,rig,gpuFrameSettings,weather,visualTime,hillFrame);
       lastSceneCheck=sceneCheck;
       return;
     } catch(error) {
@@ -11720,12 +11732,15 @@ function adaptiveRenderScale() {
     }
   };
 }
+const gpuFrameSettings={},gpuFrameHill={},gpuFrameScreen={};
 const renderScale=adaptiveRenderScale();
+const isCoarsePointer=()=>Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 function resizeScene() {
-  const high=cameraSettings.quality>=2,low=cameraSettings.quality===0;
-  const pixelCap=cameraSettings.quality===3?8294400:high?4608000:2073600;
+  const high=cameraSettings.quality>=2,low=cameraSettings.quality===0,coarse=isCoarsePointer();
+  const pixelCap=cameraSettings.quality===3?8294400:high?(coarse?2400000:4608000):(coarse?1350000:2073600);
   const budgetRatio=Math.sqrt(pixelCap/Math.max(1,width*height));
-  const normalRatio=low?Math.min(.76,budgetRatio):Math.min(devicePixelRatio||1,high?2:1.35,budgetRatio);
+  const maxDpr=coarse?(high?1.65:1.25):(high?2:1.35);
+  const normalRatio=low?Math.min(.76,budgetRatio):Math.min(devicePixelRatio||1,maxDpr,budgetRatio);
   ratio=cameraSettings.adaptive&&gpu?.usesRig?clamp(normalRatio*renderScale.factor,Math.min(.58,normalRatio),normalRatio):normalRatio;
   if(gpu) {
     if(gpu.resize) gpu.resize(width,height,ratio);
