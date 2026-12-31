@@ -2042,7 +2042,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.7.20':'__GAME_VERSION__';
+const gameVersion='__GAME_VERSION__'.startsWith('__')?'1.8.0':'__GAME_VERSION__';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -8786,6 +8786,180 @@ function stadiumDisplay() {
   }
   box(x-.14,base+h+.14,-w/2-.21,.93,.12,w+.42,terrace,worldFaces);
 }
+function slopeDetails(hill) {
+  const galv=['#9daab4','#83919c','#667480'];
+  const dark=['#35404b','#28313a','#1e262e'];
+  const wood=['#8e6f4f','#765b40','#5c4631'];
+  const rock=['#555c63','#444a50','#363b40'];
+  const whiteBox=['#e5ebf0','#cdd6de','#b4c0ca'];
+  const orangeNet=['#e46224','#cf5118','#b84412'];
+  const judgeRef=(architecture[hill.id]?.[4]??89)*hillScale;
+  const maxSlopeX=154*hillScale;
+  const startSlopeX=Math.max(18*hillScale,takeoffClearance*hillScale+6*hillScale);
+  const wAt=x=>landingWidth(x);
+
+  // 1) Continuous galvanized steel maintenance stairs with double handrails along both sides of the slope.
+  const stairStep=2.15*hillScale,stairW=.92*hillWidth;
+  for(const side of [-1,1]) {
+    const zIn=x=>side*(wAt(x)+2.05*hillWidth);
+    const zOut=x=>zIn(x)+side*stairW;
+    const zMid=x=>(zIn(x)+zOut(x))*.5;
+    for(let x=startSlopeX;x<maxSlopeX;x+=stairStep) {
+      const b=Math.min(maxSlopeX,x+stairStep);
+      const y0=terrain(x)+.12,y1=terrain(b)+.12;
+      const zm=zMid(x),z0=Math.min(zIn(x),zOut(x));
+      // Galvanized grating tread + darker stringer frame
+      box(x,y0-.08,z0,b-x,.09,stairW,galv,worldFaces,finishes.coated);
+      if(Math.floor((x-startSlopeX)/stairStep)%3===0) {
+        const floor=Math.min(y0-.18,snowfield(x,zm));
+        box(x+.04,floor,zm-.06,.11,y0-floor,.12,dark,worldFaces,finishes.coated);
+      }
+      // Outer handrail & posts
+      const r0=zOut(x),r1=zOut(b);
+      beam([x,y0+.46,r0],[b,y1+.46,r1],.022,galv,worldFaces,finishes.coated);
+      beam([x,y0+.88,r0],[b,y1+.88,r1],.026,galv,worldFaces,finishes.coated);
+      if(Math.floor((x-startSlopeX)/stairStep)%2===0) {
+        box(x-.025,y0,r0-.025,.05,.90,.05,galv,worldFaces,finishes.coated);
+      }
+    }
+  }
+
+  // 2) 6 pairs of slender wind measurement anemometer masts with electronics boxes and spinning-style cups.
+  for(const frac of [.34,.52,.68,.84,1.0,1.14]) {
+    const d=hill.k*frac,x=xAtDistance(d);
+    if(x<startSlopeX+2||x>maxSlopeX-3) continue;
+    for(const side of [-1,1]) {
+      const z=side*(wAt(x)+3.35*hillWidth);
+      const base=snowfield(x,z)-.18,poleH=5.4*Math.min(1.15,Math.max(.82,hillHeight));
+      box(x-.14,base-.08,z-.14,.28,.24,.28,towerConcrete,worldFaces);
+      box(x-.045,base,z-.045,.09,poleH,.09,galv,worldFaces,finishes.coated);
+      // White telemetry electronics box
+      box(x-.12,base+poleH*.42,z-.12,.24,.34,.24,whiteBox,worldFaces,finishes.coated);
+      // Top crossarm + cup anemometer heads
+      const top=base+poleH;
+      box(x-.03,top-.04,z-.38,.06,.06,.76,dark,worldFaces,finishes.coated);
+      for(const dz of [-.34,.34]) {
+        box(x-.05,top+.02,z+dz-.05,.10,.12,.10,dark,worldFaces,finishes.coated);
+        box(x-.08,top+.14,z+dz-.08,.16,.05,.16,whiteBox,worldFaces,finishes.coated);
+      }
+    }
+  }
+
+  // 3) Translucent-looking orange ski safety B-netting sections with blue/red poles on the steeper embankments.
+  const netSegments=[[hill.k*.38,hill.k*.66],[hill.k*.76,hill.k*1.02],[hill.k*1.08,hill.hs*1.06]];
+  for(const [d0,d1] of netSegments) {
+    const x0=Math.max(startSlopeX+1,xAtDistance(d0)),x1=Math.min(maxSlopeX-4,xAtDistance(d1));
+    if(x1<=x0+3) continue;
+    const steps=Math.max(2,Math.round((x1-x0)/(3.2*hillScale)));
+    for(const side of [-1,1]) {
+      for(let i=0;i<steps;i++) {
+        const a=mix(x0,x1,i/steps),b=mix(x0,x1,(i+1)/steps);
+        const midX=(a+b)*.5;
+        // Skip right across the judge pavilion supports on +z.
+        if(side>0&&Math.abs(midX-judgeRef)<8*hillScale) continue;
+        const za=side*(wAt(a)+5.85*hillWidth),zb=side*(wAt(b)+5.85*hillWidth);
+        const ya=snowfield(a,za),yb=snowfield(b,zb),nh=1.18;
+        // Pole color alternates blue / red like real World Cup safety fences
+        box(a-.03,ya-.12,za-.03,.06,nh+.24,.06,i%2?red:['#2c68b4','#1f5291','#183f70'],worldFaces,finishes.coated);
+        // Horizontal netting bands create a crisp airy mesh silhouette without alpha sorting cost.
+        for(const h of [.16,.44,.72,1.00]) {
+          face([[a,ya+h,za],[b,yb+h,zb],[b,yb+h+.12,zb],[a,ya+h+.12,za]],orangeNet[(i+Math.round(h*10))%3],worldFaces,0,null,finishes.fabric);
+        }
+        if(i===steps-1) box(b-.03,yb-.12,zb-.03,.06,nh+.24,.06,red,worldFaces,finishes.coated);
+      }
+    }
+  }
+
+  // 4) Small wooden distance-measurer platforms with railings every 10 m around K-15..HS+5 on -z side.
+  const firstJudge=Math.ceil((hill.k-15)/10)*10,lastJudge=Math.min(hill.hs+5,hill.k+35);
+  for(let d=firstJudge;d<=lastJudge;d+=10) {
+    const x=xAtDistance(d);
+    if(x<startSlopeX+2||x>maxSlopeX-3) continue;
+    const z=-(wAt(x)+3.65*hillWidth),y=terrain(x)+.35,base=snowfield(x,z)-.28;
+    box(x-.72,base,z-.62,1.44,y-base,1.24,wood,worldFaces,finishes.oak);
+    box(x-.78,y-.08,z-.68,1.56,.09,1.36,wood,worldFaces,finishes.oak);
+    // Low timber safety railing around the observer platform
+    for(const px of [x-.68,x+.64]) for(const pz of [z-.58,z+.54]) {
+      box(px,y,pz,.06,.88,.06,wood,worldFaces,finishes.oak);
+    }
+    box(x-.70,y+.82,z-.60,1.40,.06,.06,wood,worldFaces,finishes.oak);
+    box(x-.70,y+.82,z+.54,1.40,.06,.06,wood,worldFaces,finishes.oak);
+    box(x-.70,y+.82,z-.60,.06,.06,1.20,wood,worldFaces,finishes.oak);
+  }
+
+  // 5) Elevated TV camera platform + broadcast tripod camera near K-8 on -z embankment.
+  const camX=xAtDistance(Math.max(hill.k*.65,hill.k-8));
+  if(camX>startSlopeX+4&&camX<maxSlopeX-6) {
+    const camZ=-(wAt(camX)+7.6*hillWidth),camBase=snowfield(camX,camZ)-.35,deckY=camBase+3.2;
+    for(const dx of [-1.25,1.25]) for(const dz of [-1.25,1.25]) {
+      box(camX+dx-.06,camBase-.2,camZ+dz-.06,.12,deckY-camBase+.2,.12,galv,worldFaces,finishes.coated);
+    }
+    box(camX-1.4,deckY-.12,camZ-1.4,2.8,.16,2.8,galv,worldFaces,finishes.coated);
+    for(const h of [.52,.98]) {
+      box(camX-1.4,deckY+h,camZ-1.4,2.8,.05,.05,galv,worldFaces,finishes.coated);
+      box(camX-1.4,deckY+h,camZ+1.35,2.8,.05,.05,galv,worldFaces,finishes.coated);
+      box(camX-1.4,deckY+h,camZ-1.4,.05,.05,2.8,galv,worldFaces,finishes.coated);
+      box(camX+1.35,deckY+h,camZ-1.4,.05,.05,2.8,galv,worldFaces,finishes.coated);
+    }
+    // Tripod + broadcast camera body facing the landing slope
+    box(camX-.12,deckY+.04,camZ-.12,.24,1.15,.24,dark,worldFaces,finishes.coated);
+    box(camX-.30,deckY+1.18,camZ-.20,.60,.36,.40,dark,worldFaces,finishes.coated);
+    box(camX-.14,deckY+1.24,camZ+.20,.28,.22,.34,dark,worldFaces,finishes.coated);
+  }
+
+  // Compact blue/white technical & rescue tent tucked neatly near the finish exit gate.
+  const tentX=(baseExitX-10)*hillScale;
+  if(tentX>runoutEnd-28*hillScale) {
+    const tentZ=wAt(tentX)+4.1*hillWidth,tentY=snowfield(tentX,tentZ)-.15;
+    for(const dx of [-1.8,1.8]) for(const dz of [-1.5,1.5]) {
+      box(tentX+dx-.05,tentY,tentZ+dz-.05,.10,2.25,.10,galv,worldFaces,finishes.coated);
+    }
+    box(tentX-1.85,tentY+.05,tentZ-1.55,3.7,2.15,3.1,['#edf2f7','#dce4ec','#c8d4e0'],worldFaces,finishes.fabric);
+    // Sloped blue canopy roof
+    const e=tentY+2.2,peak=tentY+3.05;
+    face([[tentX-2.0,e,tentZ-1.7],[tentX+2.0,e,tentZ-1.7],[tentX+2.0,peak,tentZ],[tentX-2.0,peak,tentZ]],'#1e5599',worldFaces,0,null,finishes.fabric);
+    face([[tentX-2.0,peak,tentZ],[tentX+2.0,peak,tentZ],[tentX+2.0,e,tentZ+1.7],[tentX-2.0,e,tentZ+1.7]],'#1a4a85',worldFaces,0,null,finishes.fabric);
+  }
+
+  // 6) Snow-dusted dark alpine boulders & low pushed snowdrifts along both embankments.
+  for(let i=0;i<18;i++) {
+    const side=i%2?-1:1;
+    const x=mix(startSlopeX+2,maxSlopeX-5,(i+.5)/18);
+    if(side>0&&Math.abs(x-judgeRef)<9*hillScale) continue;
+    const z=side*(wAt(x)+(4.6+(i*3.7%5.8))*hillWidth);
+    const y=snowfield(x,z)-.25,rx=.65+(i*1.3%1.1),ry=.42+(i*.9%.75),rz=.58+(i*1.7%.9);
+    box(x-rx,y,z-rz,rx*2,ry,rz*2,rock,worldFaces);
+    // Snow cap resting on top of the boulder
+    box(x-rx*.86,y+ry,z-rz*.86,rx*1.72,.14,rz*1.72,['#e8f0f6','#d4e1ec','#c2d3e1'],worldFaces,1);
+  }
+
+  // 7) Row of 6 tall slender flagpoles with waving national flags along the -z embankment ridge.
+  const flagPalettes=[
+    ['#f2f5f8','#d1263c'], // POL
+    ['#d92638','#f2f5f8'], // AUT
+    ['#1e3d73','#d1263c'], // NOR
+    ['#202329','#f5c636'], // GER
+    ['#2458b3','#d92638'], // SLO
+    ['#d92638','#f2f5f8']  // SUI
+  ];
+  for(let i=0;i<flagPalettes.length;i++) {
+    const d=mix(hill.k-6,hill.hs+10,i/(flagPalettes.length-1));
+    const fx=xAtDistance(d);
+    if(fx<startSlopeX+3||fx>maxSlopeX-3) continue;
+    const fz=-(wAt(fx)+8.8*hillWidth),fy=snowfield(fx,fz)-.20,fh=7.8;
+    box(fx-.055,fy,fz-.055,.11,fh+.2,.11,galv,worldFaces,finishes.coated);
+    // Waving banner attached to the shared wind motion shader
+    const fStart=worldFaces.length,fw=2.2,fht=1.28,span=[1,0];
+    const fv=(u,h)=>[fx+span[0]*u*fw,fy+fh-h*fht-u*.08,fz+span[1]*u*fw];
+    for(let s=0;s<6;s++) {
+      const a=s/6,b=(s+1)/6;
+      face([fv(a,0),fv(b,0),fv(b,.5),fv(a,.5)],flagPalettes[i][0],worldFaces,0,null,finishes.fabric);
+      face([fv(a,.5),fv(b,.5),fv(b,1),fv(a,1)],flagPalettes[i][1],worldFaces,0,null,finishes.fabric);
+    }
+    const motion={phase:i*1.37,direction:[0,1],fan:null,flag:{pole:[fx,fy,fz],span,width:fw}};
+    for(let k=fStart;k<worldFaces.length;k++) worldFaces[k].motion=motion;
+  }
+}
 function buildVenueLandmarks(id) {
   if(id==='innsbruck') {bergiselLandmarks();return;}
   if(id==='willingen') {willingenLandmarks();return;}
@@ -9062,6 +9236,7 @@ function buildHillGeometry(hill,staged) {
   judgePavilion(hill);
   broadcastCrew();
   stadiumDisplay();
+  slopeDetails(hill);
   const twigs=['#1e3e28','#274d31','#2f5a39','#386642','#23462d'];
   // Upright 3D miniature spruce sprigs stuck vertically into the snow (like real FIS slope markers).
   const twig=(x,z,h=.32,w=.16,i=0)=>{
