@@ -9291,44 +9291,53 @@ function buildHillGeometry(hill,staged) {
   broadcastCrew();
   stadiumDisplay();
   slopeDetails(hill);
-  const twigs=['#1e3e28','#274d31','#2f5a39','#386642','#23462d'];
-  // Upright 3D miniature spruce sprigs stuck vertically into the snow (like real FIS slope markers).
-  const twig=(x,z,h=.32,w=.16,i=0)=>{
-    const y=terrain(x)+.02,c=twigs[Math.abs(i)%twigs.length];
+  const twigs=['#162e1d','#1e3b25','#264a2e','#2f5838','#1a3420'];
+  // Realistic low-profile FIS spruce sprigs pressed into the snow along the distance lines
+  // (subtle dark-emerald horizontal dashes matching the attached real Zakopane slope photo).
+  const twig=(x,z,len=.52,w=.095,i=0)=>{
+    const y=terrain(x)+.042;
+    const c=twigs[Math.abs(i)%twigs.length];
     const c2=twigs[(Math.abs(i)+2)%twigs.length];
-    const seed=Math.sin(x*13.7+z*29.3),lean=seed*.045;
-    const hw=w*.5,tipY=y+h*(.86+Math.abs(seed)*.28);
-    // Two crossed angled needle fans so the sprig reads in 3D from both side TV and behind-skier views.
-    face([[x-hw,y+.02,z],[x+hw,y+.02,z],[x+lean+hw*.25,tipY,z+lean*.5],[x+lean-hw*.25,tipY,z+lean*.5]],c,worldFaces,0,null,finishes.fir);
-    face([[x,y+.02,z-hw],[x,y+.02,z+hw],[x+lean*.5,tipY,z+lean+hw*.25],[x+lean*.5,tipY,z+lean-hw*.25]],c2,worldFaces,0,null,finishes.fir);
+    const seed=Math.sin(x*13.7+z*29.3);
+    const hl=len*.5,hw=w*.5;
+    // Soft dark contact groove under the sprig so the line reads crisply on bright snow.
+    face([[x-hw*1.05,y-.012,z-hl*.96],[x+hw*1.05,y-.012,z-hl*.96],[x+hw*1.05,y-.012,z+hl*.96],[x-hw*1.05,y-.012,z+hl*.96]],'#97a6b3',worldFaces);
+    // Low flattened fanned needle body along the cross-slope axis (z) + gentle angled side tufts.
+    const yTip=y+.058+.028*Math.abs(seed);
+    const skew=seed*.038;
+    face([[x-hw*.75,y+.005,z-hl],[x+hw*.75,y+.005,z-hl*.88],[x+hw+skew,yTip,z+hl*.15],[x-hw+skew,yTip*.999,z+hl*.15]],c,worldFaces,0,null,finishes.fir);
+    face([[x-hw*.95,y+.008,z-hl*.12],[x+hw*.95,y+.008,z-hl*.12],[x+hw*.72-skew,yTip+.018,z+hl],[x-hw*.72-skew,yTip+.018,z+hl*.92]],c2,worldFaces,0,null,finishes.fir);
+    // Fine low crest needle ridge (gives subtle 3D catch-light from side TV & behind-skier views).
+    face([[x,y+.012,z-hl*.68],[x+hw*.28,yTip+.052,z-hl*.12],[x-hw*.22,yTip+.058,z+hl*.18],[x,y+.012,z+hl*.68]],twigs[(Math.abs(i)+1)%twigs.length],worldFaces,0,null,finishes.fir);
   };
-  // Painted FIS snow edge bands (blue -> red K approach -> blue K..HS+6) + red transverse K-line + blue outrun fall-line.
+  // Painted FIS snow edge bands (blue approaching K-point -> red K..HS+6) matching the photo.
   const pStart=Math.max(hill.k*.68,hill.k-30),hsEnd=Math.min(distanceAt.at(-1)-2,hill.hs+8);
   const kApproach=Math.max(pStart,hill.k-5);
-  const bandSegments=[[pStart,kApproach,'#2768b8'],[kApproach,hill.k,'#d13636'],[hill.k,hsEnd,'#2768b8']];
+  const bandSegments=[[pStart,kApproach,'#1e5299'],[kApproach,hill.k,'#c82a30'],[hill.k,hsEnd,'#c82a30']];
   for(const [d0,d1,color] of bandSegments) {
     if(d1<=d0) continue;
     const steps=Math.max(1,Math.ceil((d1-d0)/4));
     for(let i=0;i<steps;i++) {
       const a=xAtDistance(mix(d0,d1,i/steps)),b=xAtDistance(mix(d0,d1,(i+1)/steps));
       const ya=terrain(a)+.058,yb=terrain(b)+.058;
-      const wa=landingWidth(a),wb=landingWidth(b),bw=.82*hillWidth;
+      const wa=landingWidth(a),wb=landingWidth(b),bw=.76*hillWidth;
       for(const sign of [-1,1]) {
         face([[a,ya,sign*wa],[b,yb,sign*wb],[b,yb,sign*(wb-bw)],[a,ya,sign*(wa-bw)]],color,worldFaces);
       }
     }
   }
-  // Red painted transverse K-point line across the snow + blue transverse fall-line in the outrun.
-  const snowCrossLine=(dist,halfW,color)=>{
+  // Red painted transverse K-line across the snow + segmented red HS-line (edges + center bar).
+  const snowCrossLine=(dist,halfW,color,z0Frac=-1,z1Frac=1)=>{
     const x=xAtDistance(dist),a=x-halfW,b=x+halfW,ya=terrain(a)+.060,yb=terrain(b)+.060;
     const wa=landingWidth(a)-.35*hillWidth,wb=landingWidth(b)-.35*hillWidth;
-    face([[a,ya,-wa],[b,yb,-wb],[b,yb,wb],[a,ya,wa]],color,worldFaces);
+    face([[a,ya,wa*z0Frac],[b,yb,wb*z0Frac],[b,yb,wb*z1Frac],[a,ya,wa*z1Frac]],color,worldFaces);
   };
-  snowCrossLine(hill.k,.21,'#d43a3a');
-  const fallLineDist=Math.min(distanceAt.at(-1)-8,hill.hs+14);
-  if(fallLineDist>hill.hs+4) snowCrossLine(fallLineDist,.16,'#2b74c7');
+  snowCrossLine(hill.k,.20,'#d02c32',-1,1);
+  snowCrossLine(hill.hs,.18,'#d02c32',-1,-.62);
+  snowCrossLine(hill.hs,.18,'#d02c32',-.20,.20);
+  snowCrossLine(hill.hs,.18,'#d02c32',.62,1);
 
-  // Lighter FIS spruce-twig layout: full rows at K/HS and 10 m marks, short edge markers at odd 5 m marks.
+  // Authentic dashed FIS spruce-sprig layout: full dashed row at K/10 m marks, short side/center dashes at 5 m marks.
   const step5=5,firstMark=Math.ceil(hill.k*.52/step5)*step5,lastMark=Math.min(distanceAt.at(-1)-4,hill.hs+15);
   const marks=new Set([hill.k,hill.hs]);
   for(let d=firstMark;d<=lastMark;d+=step5) {
@@ -9336,26 +9345,30 @@ function buildHillGeometry(hill,staged) {
   }
   for(const d of marks) {
     const x=xAtDistance(d),w=landingWidth(x),major=d===hill.k||d===hill.hs,ten=d%10===0;
-    const span=w-.95*hillWidth;
+    const span=w-.88*hillWidth;
     if(major||ten) {
-      const spacing=major?1.55:2.55;
-      const count=Math.max(4,Math.round(span*2/spacing));
+      const spacing=major?.92:1.18;
+      const count=Math.max(8,Math.round(span*2/spacing));
       for(let i=0;i<=count;i++) {
         const z=mix(-span,span,i/count);
-        twig(x,z,major?.34:.26,major?.17:.13,i+Math.round(d)*3);
+        twig(x,z,major?.62:.48,major?.11:.09,i+Math.round(d)*3);
       }
     } else {
-      const inner=w*.70;
+      const inner=w*.62;
       for(const sign of [-1,1]) {
-        const count=Math.max(1,Math.round((span-inner)/1.45));
+        const count=Math.max(2,Math.round((span-inner)/.92));
         for(let i=0;i<=count;i++) {
-          twig(x,sign*mix(inner,span,i/count),.26,.13,i+Math.round(d)*3+sign);
+          twig(x,sign*mix(inner,span,i/count),.46,.085,i+Math.round(d)*3+sign);
         }
+      }
+      // Subtle center dash at 5 m marks just like the reference slope.
+      for(let i=-2;i<=2;i++) {
+        twig(x,i*.86,.44,.082,i+Math.round(d)*5);
       }
     }
   }
 
-  // Board-mounted FIS markings (fit cleanly onto the 0.64m padded landing boards):
+  // Board-mounted FIS markings (fit cleanly inside the 0.64 m padded landing boards, slightly enlarged for readability):
   // 1) Top colored FIS zone strips (green -> red K-point -> blue -> yellow HS) + K-xxx / HS-xxx labels.
   const woodEndX=161*hillScale;
   const boardZ=(x,side,inset=.106)=>side*(landingWidth(x)-inset*hillWidth);
@@ -9377,7 +9390,7 @@ function buildHillGeometry(hill,staged) {
     for(let i=0;i<steps;i++) {
       const xa=xAtDistance(mix(d0,d1,i/steps)),xb=xAtDistance(mix(d0,d1,(i+1)/steps));
       if(xb>woodEndX) continue;
-      for(const sign of [-1,1]) boardQuad(xa,xb,.51,.64,sign,color,.106);
+      for(const sign of [-1,1]) boardQuad(xa,xb,.50,.64,sign,color,.106);
     }
   }
   for(const [dist,label,ink] of [[hill.k,`K-${Math.round(hill.k)}`,'#f6fafc'],[hill.hs,`HS-${Math.round(hill.hs)}`,'#b41d1d']]) {
@@ -9386,7 +9399,7 @@ function buildHillGeometry(hill,staged) {
     const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5);
     for(const sign of [-1,1]) {
       const dir=sign<0?1:-1;
-      letters(label,[x,terrain(x)+.615*hillHeight,boardZ(x,sign,.122)],[dir,sign*wSlope*dir],.017*hillHeight,ink,worldFaces,lean*dir);
+      letters(label,[x,terrain(x)+.625*hillHeight,boardZ(x,sign,.122)],[dir,sign*wSlope*dir],.024*hillHeight,ink,worldFaces,lean*dir);
     }
   }
   // 2) Crisp 1-meter white vertical ticks along the board.
@@ -9395,21 +9408,21 @@ function buildHillGeometry(hill,staged) {
     if(marks.has(d)) continue;
     const x=xAtDistance(d);
     if(x<takeoffClearance*hillScale+1||x>woodEndX-.5) continue;
-    const hw=.040*hillScale;
-    for(const sign of [-1,1]) boardQuad(x-hw,x+hw,.16,.46,sign,'#eef4f8',.108);
+    const hw=.048*hillScale;
+    for(const sign of [-1,1]) boardQuad(x-hw,x+hw,.12,.48,sign,'#eef4f8',.108);
   }
-  // 3) 5-meter white plates ("100M", "105M", ...) with vertical accent bar (red at K, blue at HS, white elsewhere).
+  // 3) Slightly larger 5-meter white plates ("100", "105", ...) fitting cleanly inside the board.
   for(const d of marks) {
     const x=xAtDistance(d);
     if(x<takeoffClearance*hillScale+1||x>woodEndX-1) continue;
     const stripeCol=d===hill.k?'#d63333':d===hill.hs?'#256bc4':'#eef4f8';
-    const sw=.070*hillScale,pw=.62*hillScale;
-    const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5),label=`${Math.round(d)}M`;
+    const sw=.080*hillScale,pw=.74*hillScale;
+    const lean=slope(terrain,x),wSlope=landingWidth(x+.5)-landingWidth(x-.5),label=`${Math.round(d)}`;
     for(const sign of [-1,1]) {
-      boardQuad(x-sw,x+sw,.04,.51,sign,stripeCol,.108);
-      boardQuad(x-pw,x+pw,.14,.48,sign,'#f2f6fa',.116);
+      boardQuad(x-sw,x+sw,.03,.53,sign,stripeCol,.108);
+      boardQuad(x-pw,x+pw,.10,.50,sign,'#f4f7fb',.116);
       const dir=sign<0?1:-1;
-      letters(label,[x,terrain(x)+.405*hillHeight,boardZ(x,sign,.130)],[dir,sign*wSlope*dir],.030*hillHeight,'#161c24',worldFaces,lean*dir);
+      letters(label,[x,terrain(x)+.435*hillHeight,boardZ(x,sign,.130)],[dir,sign*wSlope*dir],.042*hillHeight,'#111820',worldFaces,lean*dir);
     }
   }
   const name=hill.id==='zakopane'?'ZAKOPANE':hill.name.slice(0,22);
