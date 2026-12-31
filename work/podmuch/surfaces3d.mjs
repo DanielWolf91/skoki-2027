@@ -1,4 +1,4 @@
-import {CanvasTexture,DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping,Vector2} from 'three';
+import {CanvasTexture,DataArrayTexture,DoubleSide,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,RepeatWrapping,Vector2,Vector3} from 'three';
 
 export const surfaceLayers={powder:0,packed:1,ice:2,concrete:3,wood:4,steel:5,fabric:6,bark:7,rock:8,wornSnow:9,oak:10};
 
@@ -543,16 +543,17 @@ export function makeSceneryMaterial(detail) {
 }
 
 export function makeMountainMaterial(detail,map,shadows) {
-  const material=new MeshStandardMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,envMapIntensity:.15});
+  const material=new MeshStandardMaterial({map,vertexColors:true,side:DoubleSide,roughness:1,envMapIntensity:.18});
   material.customProgramCacheKey=()=>'podmuch-distant-mountains';
   material.onBeforeCompile=shader=>{
     shader.uniforms.surfaceTiles=detail;
     shader.uniforms.mtnCloud=shadows?.cloud??{value:new Vector2(0,0)};
     shader.uniforms.mtnScene=shadows?.scene??{value:new Vector2(1,0)};
+    shader.uniforms.mtnSun=shadows?.sun??{value:new Vector3(0,1,0)};
     shader.vertexShader='varying vec3 mountainPoint,mountainNormal;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nmountainPoint=position;mountainNormal=normal;'
     );
-    shader.fragmentShader=tileUniform+'varying vec3 mountainPoint,mountainNormal;\nuniform vec2 mtnCloud,mtnScene;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=tileUniform+reliefFunction+'varying vec3 mountainPoint,mountainNormal;\nuniform vec2 mtnCloud,mtnScene;\nuniform vec3 mtnSun;\n'+shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',`#include <normal_fragment_begin>
         vec3 p=mountainPoint;
         float modelCoverage=0.0;
@@ -582,13 +583,23 @@ export function makeMountainMaterial(detail,map,shadows) {
         float dust=.055*sin(p.x*.147+p.z*.101)*cos(p.z*.16-p.y*.052);
         vec3 exposed=diffuseColor.rgb*vec3(.34,.41,.50)*(1.0+.18*strata+(rock.a-.50)*1.55);
         diffuseColor.rgb=mix(diffuseColor.rgb*(1.0+.18*ridge+dust),exposed,stone*(.94-.42*modelCoverage));
-        roughnessFactor=mix(roughnessFactor,clamp(.74+(rock.b-.50)*.52,.58,.96),stone);
+        roughnessFactor=mix(roughnessFactor,clamp(.72+(rock.b-.50)*.52,.54,.96),stone);
+        float mtnFade=1.0-smoothstep(420.0,1050.0,length(vViewPosition));
+        float mtnRelief=((rock.a-.50)*1.35+strata*.22+ridge*.32)*mix(.16,1.0,stone)*mtnFade;
         #ifdef USE_MAP
           vec3 reliefColor=texture2D(map,vMapUv).rgb;
           diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(.38,.44,.54),vec3(1.12),reliefColor),modelCoverage*.94);
         #endif
-        float alpinePeak=smoothstep(42.0,158.0,p.y)*(1.0-stone*.48);
+        float alpinePeak=smoothstep(38.0,156.0,p.y)*(1.0-stone*.48);
         diffuseColor.rgb*=1.0+alpinePeak*.16;
+        // Golden-rose alpenglow on high snow summits facing low dawn/sunset sun + crisp blue sky fill in shade.
+        if(mtnScene.y<.5) {
+          vec3 wNorm=normalize(mountainNormal);
+          float sunFace=clamp(dot(wNorm,normalize(mtnSun)),0.0,1.0);
+          float lowSunGlow=(1.0-smoothstep(.08,.36,mtnSun.y))*smoothstep(-.04,.06,mtnSun.y);
+          diffuseColor.rgb+=vec3(1.0,.62,.44)*alpinePeak*lowSunGlow*(.10+.22*sunFace);
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.95,1.08),(1.0-sunFace)*.16*(1.0-stone*.5));
+        }
         if(mtnScene.y<.5&&mtnCloud.y>.05) {
           vec2 mcp=p.xz*.007+vec2(mtnCloud.x*.022,mtnCloud.x*.010);
           float mc=smoothstep(.15,.85,(sin(mcp.x+sin(mcp.y*1.2)*.6)*cos(mcp.y))*.5+.5)*mtnCloud.y;
@@ -597,7 +608,8 @@ export function makeMountainMaterial(detail,map,shadows) {
         float mtnHaze=(1.-smoothstep(-60.,48.,p.y))*(1.-mtnScene.y);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.88,.94,1.06),mtnHaze*.24);
       `
-    ).replace('#include <map_fragment>','');
+    ).replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,mtnRelief);')
+      .replace('#include <map_fragment>','');
   };
   return material;
 }

@@ -315,9 +315,14 @@ function finishMaterial(material,outfit) {
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=heightNormal(-vViewPosition,normal,podmuchRelief);')
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=podmuchRoughness;')
       .replace('#include <aomap_fragment>',kind==='cloth'?`#include <aomap_fragment>
-        float fabricRim=pow(1.0-max(0.0,dot(normalize(vViewPosition),normal)),2.8);
-        vec3 sheenTint=mix(diffuseColor.rgb,vec3(.92,.96,1.0),0.55);
-        totalEmissiveRadiance+=sheenTint*fabricRim*(.065+.045*podmuchFlex.z);`:'#include <aomap_fragment>');
+        float ndv=max(0.0,dot(normalize(vViewPosition),normal));
+        float velvetSheen=pow(1.0-ndv,2.4);
+        float crispContour=pow(1.0-ndv,5.2);
+        vec3 sheenTint=mix(diffuseColor.rgb,vec3(.93,.97,1.0),0.58+.18*podmuchDust.x);
+        totalEmissiveRadiance+=sheenTint*(velvetSheen*(.068+.048*podmuchFlex.z)+crispContour*(.085+.055*podmuchDust.x));`:
+        (kind==='glove'||kind==='boots')?`#include <aomap_fragment>
+        float gearRim=pow(1.0-max(0.0,dot(normalize(vViewPosition),normal)),3.8);
+        totalEmissiveRadiance+=mix(diffuseColor.rgb,vec3(.88,.94,1.0),.62)*gearRim*.052;`:'#include <aomap_fragment>');
     if(kind==='lens')shader.fragmentShader=shader.fragmentShader.replace(
       '#include <opaque_fragment>',lensHorizon+'\n#include <opaque_fragment>'
     );
@@ -963,7 +968,7 @@ function writer(count,dynamic=false,scenery=false,withUV=false) {
             uv[n*2]=texcoords?.[j][0]??0;
             uv[n*2+1]=texcoords?.[j][1]??0;
           }
-          if(surfaceKind) surfaceKind[n]=dynamic&&!scenery?Math.max(0,face.material-5):face.finish??0;
+          if(surfaceKind) surfaceKind[n]=dynamic&&!scenery?(face.material===4?6:Math.max(0,face.material-5)):face.finish??0;
           n++;
         }
       }
@@ -989,12 +994,13 @@ function equipmentMaterial(skiMap,tiles) {
     shader.uniforms.traceSnow=tiles;
     if(skiMap) shader.uniforms.skiPrint={value:skiMap};
     shader.vertexShader='attribute float surfaceKind;\nvarying float kitKind;\nvarying vec2 skiUV;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=surfaceKind>4.5?position.xz*vec2(.65,1.3):uv;'
+      '#include <begin_vertex>','#include <begin_vertex>\nkitKind=surfaceKind;skiUV=(surfaceKind>4.5&&surfaceKind<5.5)?position.xz*vec2(.65,1.3):uv;'
     );
     shader.fragmentShader='uniform highp sampler2DArray traceSnow;\n'+(skiMap?'uniform sampler2D skiPrint;\n':'')+'varying float kitKind;\nvarying vec2 skiUV;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        bool trace=kitKind>4.5;
-        bool careerPaint=kitKind>3.5&&!trace;
+        bool laser=kitKind>5.5;
+        bool trace=kitKind>4.5&&!laser;
+        bool careerPaint=kitKind>3.5&&!trace&&!laser;
         vec2 skiDx=dFdx(skiUV),skiDy=dFdy(skiUV);
         if(trace) {
           vec4 grain=textureGrad(traceSnow,vec3(skiUV,${surfaceLayers.wornSnow}.0),skiDx,skiDy);
@@ -1020,11 +1026,15 @@ function equipmentMaterial(skiMap,tiles) {
         roughnessFactor=mix(roughnessFactor,.34,lacquer);
         roughnessFactor=mix(roughnessFactor,.38,bindingMask);
         roughnessFactor=mix(roughnessFactor,.205,metalEdge);
+        if(laser) roughnessFactor=.16;
       `)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=mix(metalnessFactor,.16,lacquer);
         metalnessFactor=mix(metalnessFactor,.36,bindingMask);
         metalnessFactor=mix(metalnessFactor,.83,metalEdge);
+      `)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        if(laser) totalEmissiveRadiance+=diffuseColor.rgb*1.48;
       `)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         material.clearcoat*=lacquer;
@@ -1476,6 +1486,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     } else {
       portraitLight.intensity=0;
       const nightOn=skyConditions.darkness>.5;
+      const pulse=hill.laserPulse;
       if((actor.state==='waiting'||(actor.state==='inrun'&&actor.tick<.85))&&!actor.hidden) {
         // Start gate traffic signal illuminates the jumper's helmet, suit, and skis on the bar.
         const fade=actor.state==='waiting'?1:Math.max(0,1-actor.tick/.85);
@@ -1484,6 +1495,12 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         accentLight.position.set(actor.x+1.55,actor.y+1.45,actor.z-1.15);
         accentLight.distance=7.5;
         accentLight.intensity=(nightOn?7.5:3.8)*fade;
+      } else if(pulse?.strength>.01&&!actor.hidden) {
+        // Broadcast laser line crossing flash on snow and skis (record emerald / leader cyan).
+        accentLight.color.setHex(pulse.record?0x42ffa1:0x5ce0ff);
+        accentLight.position.set(pulse.x,pulse.y+1.25,actor.z??0);
+        accentLight.distance=16;
+        accentLight.intensity=(nightOn?18.5:9.8)*pulse.strength;
       } else if(nightOn&&(actor.state==='outrun'||actor.ceremony||actor.exitAge!==undefined)&&!actor.hidden) {
         // Warm flickering stadium torch & celebration glow in the night finish bowl.
         const flicker=.86+.14*Math.sin(time*9.2)+.08*Math.sin(time*17.5);
@@ -1749,6 +1766,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
           athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
         postFrame.actor=actor;postFrame.still=settings.still;postFrame.viewId=hill.view;
         postFrame.day=selection.day;postFrame.weather=selection.weather;postFrame.sun=skyConditions.sun;postFrame.time=time;
+        postFrame.replayDirected=Boolean(hill.replayDirected);
         postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,postFrame);
         return;
       } catch(error) {

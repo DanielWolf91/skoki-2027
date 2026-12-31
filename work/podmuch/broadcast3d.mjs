@@ -98,7 +98,7 @@ const halfResSSR={
 const gtao={
   name:'SkiGTAO',
   uniforms:{tDiffuse:{value:null},tDepth:{value:null},tSSR:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},cameraWorld:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},fogHue:{value:new Vector3(.66,.78,.94)},size:{value:new Vector2()},focalPixels:{value:0},fogDensity:{value:0},packDepth:{value:false},pcUltra:{value:false},gtaoSlices:{value:3},ssrNight:{value:0},reversedDepth:{value:false}},
+    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},fogHue:{value:new Vector3(.66,.78,.94)},size:{value:new Vector2()},focalPixels:{value:0},fogDensity:{value:0},dofFocus:{value:0},packDepth:{value:false},pcUltra:{value:false},gtaoSlices:{value:3},ssrNight:{value:0},reversedDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -110,7 +110,7 @@ const gtao={
     uniform sampler2D tDiffuse,tDepth,tSSR;
     uniform mat4 inverseProjection,projection,cameraWorld;
     uniform vec2 size;
-    uniform float focalPixels,ssrNight,fogDensity;
+    uniform float focalPixels,ssrNight,fogDensity,dofFocus;
     uniform int gtaoSlices;
     uniform vec3 sunScreen,sunView,fogHue;
     uniform bool packDepth,pcUltra,reversedDepth;
@@ -199,6 +199,32 @@ const gtao={
     void main() {
       vec3 p=surface(coords);
       vec3 color=texture2D(tDiffuse,coords).rgb;
+      // Subtle telephoto optical DoF on far background exclusively during directed TV replays.
+      if(dofFocus>1.0&&-p.z>dofFocus*1.45) {
+        float coc=clamp((-p.z-dofFocus*1.45)/max(14.0,dofFocus*2.4),0.0,1.0);
+        if(coc>.02) {
+          vec2 dofStep=(coc*(pcUltra?4.2:2.8))/size;
+          vec3 acc=color;
+          float wSum=1.0;
+          for(int i=0;i<6;i++) {
+            float fi=float(i);
+            float ang=fi*2.3999632+.35;
+            float ring=.48+.52*(fi/5.0);
+            vec2 tuv=coords+vec2(cos(ang),sin(ang))*dofStep*ring;
+            if(any(greaterThan(abs(tuv-.5),vec2(.498)))) continue;
+            float tz=-surface(tuv).z;
+            float bgMask=smoothstep(dofFocus*1.20,dofFocus*1.55,tz);
+            if(bgMask>.01) {
+              vec3 tc=texture2D(tDiffuse,tuv).rgb;
+              float lum=dot(tc,vec3(.2126,.7152,.0722));
+              float specW=bgMask*(1.0+.22*smoothstep(.85,2.2,lum));
+              acc+=tc*specW;
+              wSum+=specW;
+            }
+          }
+          color=mix(color,acc/wSum,smoothstep(.02,.85,coc)*.76);
+        }
+      }
       if(-p.z<94.) {
         vec3 dx=slopeAt(p,vec2(1./size.x,0.));
         vec3 dy=slopeAt(p,vec2(0.,1./size.y));
@@ -529,6 +555,7 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
   const scenePass=new RenderPass(scene,camera);
   const temporal=new TemporalPass();
   const passes=[scenePass,contact,bloom,temporal,antialias,grade,output];
+  const dofTarget=new Vector3();
   // Keep the bloom pyramid valid before the first resize, including on 1×1 canvases.
   composer.setPixelRatio(1);
   composer.setSize(32,32);
@@ -597,6 +624,10 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.ssrNight.value=night?1:0;
       contact.uniforms.reversedDepth.value=Boolean(renderer.capabilities.reversedDepthBuffer);
       contact.uniforms.focalPixels.value=view.focal*h/height;
+      if(frame.replayDirected&&!frame.still&&frame.actor&&!frame.actor.hidden) {
+        const focusDepth=-dofTarget.set(frame.actor.x,frame.actor.y+.85,frame.actor.z??0).applyMatrix4(camera.matrixWorldInverse).z;
+        contact.uniforms.dofFocus.value=focusDepth>2.5?focusDepth:0;
+      } else contact.uniforms.dofFocus.value=0;
     }
     grade.enabled=!reducedEffects;
     if(grade.enabled) {

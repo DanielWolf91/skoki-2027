@@ -18,6 +18,10 @@ Na GitHub Pages publikuj razem wygenerowane `index.html`, `sw.js` i katalog `gam
 
 Polecenie `npm run build:pages` tworzy też samodzielny plik `work/podmuch/Podmuch-built.html`, który można otworzyć bez serwera. Do zbudowania wyłącznie wersji jednoplikowej wystarczy `npm run build`.
 
+### Wersja desktopowa na Windows (`.exe`)
+
+Polecenie `npm run build:exe` buduje przenośny, jednoplikowy program `desktop/dist-exe/SKOKI-2027-Windows-x64.exe` dla Windows 10/11 (x64, wymagane Go 1.22+ przy kompilacji). Plik `.exe` zawiera wszystkie zasoby gry, ikonę aplikacji i manifest High-DPI, zapisuje postępy kariery oraz rekordy w `%LOCALAPPDATA%\SKOKI2027\Profile`, domyślnie uruchamia profil graficzny **Ultra (PC)** i obsługuje pełny ekran pod skrótem `Alt+Enter`.
+
 ## Strefa wyników w 3D
 
 <img src="docs/bramka.jpg" alt="Powitanie skoczka przez trenera" width="48%"> <img src="docs/wywiad.jpg" alt="Wywiad po zawodach" width="48%">

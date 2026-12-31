@@ -3,3 +3,7 @@ node_modules/
 .env.*
 /work/podmuch/Podmuch-built.html
 /work/skoki-site/dist/
+/desktop/dist/
+/desktop/dist-exe/
+/desktop/*.syso
+/desktop/*.ico

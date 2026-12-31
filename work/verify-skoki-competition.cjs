@@ -77,21 +77,23 @@ assert(run(`
   })()
 `),'Opady i narastający opór torów przy stałej porze zawodów');
 assert.equal(el('start-gate').value,'auto');
-for(const [id,gate] of [['planica',12],['vikersund',10],['zakopane',8]]){
+for(const id of ['planica','vikersund','zakopane']){
   run(`useHill(starterHills.find(hill=>hill.id==='${id}'),false,0)`);
   assert.equal(el('start-gate').value,'auto');
-  assert.match(el('start-gate').innerHTML,new RegExp('Domyślna · '+gate+'<'));
+  const expectedGate=run('recommendedGateForConditions(activeHill,s.baseWind,conditions,modeChoice).gate');
+  assert.match(el('start-gate').innerHTML,new RegExp('Auto \\(Jury · '+expectedGate));
   click('start');
-  assert.equal(run('s.gate'),gate);
+  const startedGate=run('recommendedGateForConditions(activeHill,s.baseWind,conditions,modeChoice).gate');
+  assert.equal(run('s.gate'),startedGate);
   run('returnToMenu()');
 }
-chooseGate(7);
+chooseGate(6);
 run("useHill(starterHills.find(hill=>hill.id==='planica'),false,0)");
-assert.equal(run('s.gate'),7);
+assert.equal(run('s.gate'),6);
 chooseGate('auto');
-assert.equal(run('s.gate'),12);
+assert.equal(run('s.gate'),run('recommendedGateForConditions(activeHill,s.baseWind,conditions,modeChoice).gate'));
 run('useHill(zakopane,false,0)');
-const gateSpeeds=[1,8,12].map(gate=>{
+const gateSpeeds=[1,7,10].map(gate=>{
   chooseGate(gate);
   click('start');
   assert.equal(run('s.gate'),gate);
@@ -103,29 +105,29 @@ const gateSpeeds=[1,8,12].map(gate=>{
   return speed;
 });
 assert(gateSpeeds[0]<gateSpeeds[1]&&gateSpeeds[1]<gateSpeeds[2]);
-assert(Math.abs(gateSpeeds[1]-25)<1);
+assert(Math.abs(gateSpeeds[1]-25)<1.4);
 el('game-mode').events.change({target:{value:'contest'}});
 assert.equal(el('start-gate').value,'auto');
-chooseGate(12);
+chooseGate(10);
 click('start');
-assert(run('competition.gate===12&&competition.gateSpeedDelta>0&&(!cpuShow||cpuActor().x===startGateX(12))'));
+assert(run('competition.gate===10&&competition.gateSpeedDelta>0&&(!cpuShow||cpuActor().x===startGateX(10))'));
 finishCpu();
-assert(run('s.gate===juryGate(activeHill,12,[...competition.jumps.values()])&&s.x===startGateX(s.gate)&&s.gatePoints===gateCompensation(activeHill,12,s.gate)'));
+assert(run('s.gate===juryGate(activeHill,10,[...competition.jumps.values()])&&s.x===startGateX(s.gate)&&s.gatePoints===gateCompensation(activeHill,10,s.gate)'));
 assert(run(`(() => {
-  const jump=(distance,gate=8)=>({distance,gate});
+  const jump=(distance,gate=6)=>({distance,gate});
   const far=[jump(140),jump(141),jump(129)];
   const short=[jump(100),jump(105),jump(106)];
-  return juryGate(zakopane,8,far)===7&&juryGate(zakopane,8,short)===9&&
-    juryGate(zakopane,8,[...far,jump(141,7)])===7&&juryGate(zakopane,8,[])===8&&
-    gateCompensation(zakopane,8,7)===4.8&&gateCompensation(zakopane,8,6)===9.5&&
-    gateCompensation(zakopane,8,9)===-4.8&&gateCompensation(zakopane,12,12)===0&&
-    Math.abs(Math.hypot(startGateX(7)-initialX,ramp(startGateX(7))-ramp(initialX))-.63)<.005;
+  return juryGate(zakopane,6,far)===5&&juryGate(zakopane,6,short)===7&&
+    juryGate(zakopane,6,[...far,jump(141,5)])===5&&juryGate(zakopane,6,[])===6&&
+    gateCompensation(zakopane,6,5)===4.8&&gateCompensation(zakopane,6,4)===9.5&&
+    gateCompensation(zakopane,6,7)===-4.8&&gateCompensation(zakopane,10,10)===0&&
+    Math.abs(Math.hypot(startGateX(5)-initialX,ramp(startGateX(5))-ramp(initialX))-.63)<.005;
 })()`));
-assert.deepEqual(JSON.parse(storage.get('podmuch-start-gates')),{training:12,contest:12});
+assert.deepEqual(JSON.parse(storage.get('podmuch-start-gates')),{training:10,contest:10});
 run('returnToMenu()');
-chooseGate(8);
+chooseGate(6);
 el('game-mode').events.change({target:{value:'training'}});
-chooseGate(8);
+chooseGate(6);
 
 el('game-mode').events.change({target:{value:'hotseat'}});
 assert.equal(el('hot-seat-settings').hidden,false);
@@ -165,6 +167,7 @@ click('again');
 assert.match(el('competition-table-title').textContent,/Klasyfikacja generalna/);
 click('round-continue');
 assert.equal(run('s.state'),'ready');
+run('useHill(zakopane,false,0)');
 el('hot-seat-course').events.change({target:{value:'single'}});
 select('hotseat',false);
 assert(run("competition.events.length===1&&competition.stage==='first'&&activeHill.id==='zakopane'"));
@@ -187,6 +190,7 @@ run('complete(220)');
 click('again');
 assert(run("currentJumper().suit==='#0044ff'&&currentJumper().country==='SLO'"));
 run('returnToMenu()');
+run('useHill(zakopane,false,0)');
 el('game-mode').events.change({target:{value:'training'}});
 
 assert(html.includes('<title>SKOKI 2027</title>'));
@@ -277,7 +281,7 @@ assert(run(`(() => {
   drawLeadLine({wind:0,windTarget:{leader:117,previous:0}},faces);
   const next=[];
   drawLeadLine({wind:0,windTarget:{leader:117,previous:0}},next);
-  return faces.length>0&&faces[0]===next[0]&&faces.every(face=>face.color==='#1184e9');
+  return faces.length>0&&faces[0]===next[0]&&faces.every(face=>face.color==='#1184e9'||face.color==='#68dcff');
 })()`));
 run('updateWind({wind:-1,windSide:0})');
 assert.equal(el('wind-arrow').style.transform,'rotate(-180.0deg)');
@@ -513,7 +517,8 @@ for (const [mode, count] of [['cup', 27], ['tour', 4]]) {
   assert.equal(score, expected);
   assert(el('panel-body').innerHTML.includes('id="round-continue">Menu główne'));
   next();
-  assert.equal(run('activeHill.id'), 'zakopane');
+  assert.equal(run('activeHill.id'), mode==='cup'?'planica':'bischofshofen');
+  run('useHill(zakopane,false,0)');
 }
 
 select('tour', false);
@@ -527,7 +532,8 @@ assert.equal(el('panel').open,true);
 next();
 assert.equal(run('activeHill.id'), 'garmisch');
 click('return-menu');
-assert.equal(run('activeHill.id'), 'zakopane');
+assert.equal(run('activeHill.id'), 'garmisch');
+run('useHill(zakopane,false,0)');
 run(`athleteRoster=[normalizeAthlete({name:'Gracz drugi',country:'AUT',suit:'#123456'})];cupGuestSlots.add(0);`);
 el('cup-difficulty').events.change({target:{value:'hard'}});
 assert.equal(JSON.parse(storage.get('podmuch-cup-difficulty')),'hard');

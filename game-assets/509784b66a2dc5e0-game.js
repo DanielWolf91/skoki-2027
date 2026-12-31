@@ -433,7 +433,28 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.0'.startsWith('__')?'1.8.0':'1.8.0';
+const gameVersion='1.8.1'.startsWith('__')?'1.8.1':'1.8.1';
+const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
+function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
+function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}
+function toggleFullscreen(){
+  if(typeof document!=='object')return;
+  if(fullscreenActive()){(document.exitFullscreen?.()||document.webkitExitFullscreen?.())?.catch?.(()=>{});}
+  else{const el=document.documentElement;(el.requestFullscreen?.()||el.webkitRequestFullscreen?.())?.catch?.(()=>{});}
+}
+if(isDesktopApp&&typeof document==='object'){
+  const quitBtn=document.getElementById?.('menu-desktop-quit');
+  if(quitBtn){
+    quitBtn.hidden=false;
+    quitBtn.addEventListener('click',()=>{
+      fetch('/api/desktop/quit',{method:'POST',keepalive:true}).catch(()=>{});
+      setTimeout(()=>{try{window.close();}catch{}},90);
+    });
+  }
+  const pingDesktop=()=>fetch('/api/desktop/heartbeat',{method:'POST',keepalive:true}).catch(()=>{});
+  pingDesktop();
+  setInterval(pingDesktop,3000);
+}
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -4781,7 +4802,7 @@ const cameraPoseLimits=[['zoom',minZoom,maxZoom],['height',-6,12],['angle',-180,
 const cameraFrameLimits=[['frameX',-frameLimit,frameLimit],['frameY',-frameLimit,frameLimit]];
 const cameraPresetLimits=[...cameraPoseLimits,...cameraFrameLimits];
 const cameraPresetFields=cameraPresetLimits.map(([key])=>key);
-const cameraDefaults={view:3,zoom:111.42,height:9.41,angle:12.94,frameX:-22.39,frameY:0,quality:1,adaptive:true};
+const cameraDefaults={view:3,zoom:111.42,height:9.41,angle:12.94,frameX:-22.39,frameY:0,quality:isDesktopApp?3:1,adaptive:!isDesktopApp};
 const neutralCameraPreset={zoom:100,height:0,angle:0,frameX:0,frameY:0};
 let cameraSettings={...cameraDefaults};
 try {
@@ -6257,7 +6278,38 @@ function drawHillLine(x,color,into,dash=null,material=0,halfWidth=.23,lift=.091)
     face([[a,yA,left],[b,yB,left],[b,yB,right],[a,yA,right]],color,into,material);
   }
 }
+const laserPulseState={x:0,y:0,strength:0,record:false};
+function drawLaserCrossing(actor,into,recordDistance=best) {
+  laserPulseState.strength=0;
+  if(actor.outfitPreview||(actor.state!=='flight'&&actor.state!=='outrun')) return;
+  const maxDist=distanceAt.at(-1),span=16.95*hillScale;
+  let bestStrength=0,bestX=0,bestRecord=false;
+  const check=(dist,isRecord)=>{
+    if(!Number.isFinite(dist)||dist<=0||dist>maxDist) return;
+    const lx=xAtDistance(dist),dx=actor.x-lx;
+    if(dx<-.45||dx>16.5*hillScale) return;
+    const t=clamp((dx+.45)/span,0,1);
+    const s=Math.sin(Math.min(1,t*4.5)*Math.PI*.5)*Math.pow(1-t,1.5);
+    if(s>bestStrength||(isRecord&&s>.04&&s>=bestStrength*.85)) {
+      bestStrength=s;bestX=lx;bestRecord=isRecord;
+    }
+  };
+  if(actor.windTarget?.leader!==undefined) check(targetDistance(actor),false);
+  check(recordDistance,true);
+  if(bestStrength<=.03) return;
+  const w=landingWidth(bestX),y=terrain(bestX);
+  laserPulseState.x=bestX;laserPulseState.y=y;laserPulseState.strength=bestStrength;laserPulseState.record=bestRecord;
+  const glowColor=bestRecord?'#9effca':'#aceeff';
+  const halfW=.10+.44*(1-bestStrength)*bestStrength*2.2;
+  drawHillLine(bestX,glowColor,into,null,4,halfW,.105);
+  const beaconH=.88+.55*bestStrength;
+  for(const side of [-1,1]) {
+    const z=side*(w+.18);
+    face([[bestX-.14,y+.08,z],[bestX+.14,y+.08,z],[bestX+.08,y+beaconH,z],[bestX-.08,y+beaconH,z]],glowColor,into,4);
+  }
+}
 function drawLeadLine(actor,into,recordDistance=best) {
+  drawLaserCrossing(actor,into,recordDistance);
   if(actor.windTarget?.leader===undefined) return;
   const distance=targetDistance(actor);
   if(!Number.isFinite(distance)||distance>distanceAt.at(-1)) return;
@@ -6300,6 +6352,7 @@ function buildRecordLine(distance,into) {
   if(distance<=0||distance>distanceAt.at(-1)) return;
   const x=xAtDistance(distance),w=landingWidth(x);
   drawHillLine(x,'#13a85b',into,0);
+  drawHillLine(x,'#54ff9f',into,0,4,.076,.099);
   const sign=['#4ba674','#17724a','#125c40'];
   for(const side of [-1,1]) {
     const z=side*(w+.44),y=terrain(x);
@@ -10152,6 +10205,7 @@ function render(elapsed,blend=1,visualTime=0) {
   drawLift(visualTime,model);
   if(!ceremony&&!openingFilm)drawWindStreamers(actor,model);
   visibleLeadFaces.length=0;
+  laserPulseState.strength=0;
   if(afterJump&&!openingFilm&&!replay&&!ceremony&&!cpuShow) updateFootprints(actor,afterJump);
   const recordDistance=displayRecordDistance();
   if(!ceremony) drawLeadLine(actor,visibleLeadFaces,recordDistance);
@@ -10190,6 +10244,7 @@ function render(elapsed,blend=1,visualTime=0) {
     hillFrame.excludeRun=replay?recording?.tracks:null;hillFrame.scale=hillScale;hillFrame.height=hillHeight;
     hillFrame.athlete=appearance;hillFrame.podium=podium;hillFrame.overlays=overlays;hillFrame.startParts=startParts;
     hillFrame.cheer=crowdReaction(actor);hillFrame.contact=contact;hillFrame.shadow=shadow;
+    hillFrame.laserPulse=laserPulseState;hillFrame.replayDirected=Boolean((replay?.directed&&!replay?.fps)||tvCPU);
     try {
       if(gpu.isContextLost?.())throw Error('Utracony kontekst WebGL');
       gpu.frame(viewFrame,model,actor,rig,gpuFrameSettings,weather,visualTime,hillFrame);
@@ -10442,6 +10497,11 @@ function clearHeldControls() {
 $('meet-intro').addEventListener('click',endOpening);
 window.addEventListener('keydown',e=>{
   if(videoJob)return;
+  if(e.altKey&&e.code==='Enter'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&fullscreenSupported()) {
+    e.preventDefault();
+    toggleFullscreen();
+    return;
+  }
   if(openingFilm){
     e.preventDefault();
     if(!e.repeat&&['Space','Escape','Enter'].includes(e.code))endOpening();
@@ -11762,10 +11822,13 @@ function settingsPanel(refresh=false) {
     (gpu?.metrics&&window.navigator?.gpu?selector('webgpu','Rekonstrukcja obrazu',['Standardowa','WebGPU (eksperymentalna)'],Number(!!cameraSettings.webgpu))+
       '<p class="setting-note" id="gpu-status" role="status"></p>':'')+
     `<p class="setting-note">Automatyczny dopasowuje skalę do FPS. Ultra (PC): cienie 4096×4096, anizotropia 16×, podwójna kaskada CSM i gęstszy las.</p>
-    <div class="camera-actions"><button type="button" id="camera-defaults">Przywróć domyślne</button>
+    <div class="camera-actions">${fullscreenSupported()?`<button type="button" id="camera-fullscreen" aria-pressed="${fullscreenActive()}">Pełny ekran</button>`:''}<button type="button" id="camera-defaults">Przywróć domyślne</button>
     ${gpu?'<button type="button" id="scene-compatibility">Tryb zgodności</button>':''}</div></section>`;
   if(refresh) $('panel-body').innerHTML=body;
   else {showPanel('Kamera i grafika',body,'camera');cameraReset=true;}
+  $('camera-fullscreen')?.addEventListener('click',()=>{
+    toggleFullscreen();
+  });
   $('scene-compatibility')?.addEventListener('click',()=>{
     dropRenderer();
     $('panel').close();
@@ -11899,6 +11962,7 @@ $('panel').addEventListener('close',()=>{
   if($('panel').dataset.kind!=='round-results') opener?.focus?.({preventScroll:true});
 });
 window.addEventListener('resize',resize);
+if(typeof document==='object')for(const ev of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener?.(ev,()=>{const b=document.getElementById?.('camera-fullscreen');if(b)b.setAttribute('aria-pressed',String(fullscreenActive()));});
 window.visualViewport?.addEventListener('resize',resizeViewport);
 if(stage&&window.ResizeObserver) new window.ResizeObserver(resizeViewport).observe(stage);
 if(stage&&window.ResizeObserver) new window.ResizeObserver(()=>{
