@@ -297,7 +297,7 @@ class GTAOPass extends ShaderPass {
       su.projection.value.copy(this.uniforms.projection.value);
       su.ssrNight.value=this.uniforms.ssrNight.value;
       su.reversedDepth.value=this.uniforms.reversedDepth.value;
-      this.ssrPass.render(renderer,this.ssrTarget,null);
+      this.ssrPass.render(renderer,this.ssrTarget,readBuffer);
     }
     super.render(renderer,writeBuffer,readBuffer);
   }
