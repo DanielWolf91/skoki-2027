@@ -208,8 +208,29 @@ export function makeSnowMaterial(style,detail,shadows) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.87,.925,.975),dust);
       `:''}
       diffuseColor.rgb*=1.0+${f(variation)}*(grain.a-.50)+.033*drift+.023*wind-.033*grooves;
+      // Macro fBm-style irregular patches: mix cooler packed/icy snow with warmer matte snow.
+      float mp1=sin(ground.x*.087+sin(ground.y*.13)*.9)*cos(ground.y*.115-sin(ground.x*.064)*.8);
+      float mp2=sin(ground.x*.23-ground.y*.19+.7)*cos(ground.x*.17+ground.y*.26);
+      float macroPatch=smoothstep(-.72,.72,mp1*.65+mp2*.35);
+      diffuseColor.rgb*=mix(vec3(.935,.962,1.015),vec3(1.018,1.012,.994),macroPatch);
       ${style==='groomed'?`
+      // Realistic trampled/slightly dirty snow near landing edges, braking zone & wet slushy spots.
+      float freshClean=1.-.78*clamp(freshCover,0.,1.);
+      float edgeNear=smoothstep(4.2,10.8,abs(ground.y));
+      float dirtNoise=smoothstep(.28,.88,scuff.a*(.65+.35*macroPatch)+.18*sin(ground.x*.41+ground.y*.73));
+      float edgeDirt=edgeNear*dirtNoise*freshClean;
+      float brakingDirt=runout*smoothstep(.22,.82,scuff.a+.20*drift)*freshClean;
+      float dirtAmt=clamp(edgeDirt*.16+brakingDirt*.22,0.,.28);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.78,.76,.72),dirtAmt);
       diffuseColor.rgb*=1.+freshCover*(.035+.13*(powder.a-.5));
+      `:''}
+      ${style==='powder'?`
+      // Sparse dark soil/bark/pine-needle specks peeking through thin snow outside the landing zone.
+      vec2 speckCell=floor(ground*14.0);
+      float speckH=fract(sin(dot(speckCell,vec2(127.1,311.7)))*43758.5453);
+      float thinSpot=smoothstep(.58,.92,mp1*.55+mp2*.45+(.22*(grain.a-.5)));
+      float speckMask=step(.935,speckH)*thinSpot*(1.-.85*snowSurface.y)*smoothstep(95.,14.,length(vViewPosition));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.21,.17),speckMask*.58);
       `:''}
       if(snowLanding.w>0.0) {
         vec2 footprint=(ground-snowLanding.xy)/(vec2(1.75,.69)*snowLanding.z);
@@ -218,15 +239,16 @@ export function makeSnowMaterial(style,detail,shadows) {
       }
       // Drifting procedural cloud shadows during daytime (zero extra draw calls).
       if(snowScene.y<.5&&snowCloud.y>.05) {
-        vec2 cp=ground*.012+vec2(snowCloud.x*.032,snowCloud.x*.014);
+        vec2 cp=ground*.011+vec2(snowCloud.x*.036,snowCloud.x*.015);
         float c1=sin(cp.x+sin(cp.y*1.3)*.7)*cos(cp.y-sin(cp.x*.9)*.6);
         float c2=sin(cp.x*2.1-cp.y*1.4+.8)*.5;
-        float shadowBand=smoothstep(.15,.85,(c1+c2)*.5+.5)*snowCloud.y;
-        diffuseColor.rgb*=mix(vec3(1.0),vec3(.86,.90,.97),shadowBand*.26);
+        float shadowBand=smoothstep(.12,.86,(c1+c2)*.5+.5)*snowCloud.y;
+        diffuseColor.rgb*=mix(vec3(1.0),vec3(.82,.87,.96),shadowBand*.30);
       }
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(grain.b-.50)*${f(rough)}-.043*wind-.031*grooves-.19*track-${f(tracks)}*compact*.12,.16,.97);
-      ${style==='groomed'?'roughnessFactor=clamp(roughnessFactor-.11*(1.-snowSurface.x)+.08*freshCover,.28,.99);':''}
+      ${style==='groomed'?'roughnessFactor=clamp(roughnessFactor-.11*(1.-snowSurface.x)+.08*freshCover+mix(-.08,.10,macroPatch)+dirtAmt*.32,.26,.99);':''}
+      ${style==='powder'?'roughnessFactor=clamp(roughnessFactor+mix(-.07,.09,macroPatch),.28,.99);':''}
       ${style==='ice'?'roughnessFactor=clamp(mix(mix(.44,roughnessFactor*.58,polish)-.055*scratches,.81,dust),.10,.95);':''}
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec2 slopes=tileSlope(grain)*${f(relief)};

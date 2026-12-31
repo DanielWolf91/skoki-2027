@@ -97,8 +97,8 @@ const halfResSSR={
 
 const gtao={
   name:'SkiGTAO',
-  uniforms:{tDiffuse:{value:null},tDepth:{value:null},tSSR:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},
-    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},size:{value:new Vector2()},focalPixels:{value:0},packDepth:{value:false},pcUltra:{value:false},gtaoSlices:{value:3},ssrNight:{value:0},reversedDepth:{value:false}},
+  uniforms:{tDiffuse:{value:null},tDepth:{value:null},tSSR:{value:null},inverseProjection:{value:new Matrix4()},projection:{value:new Matrix4()},cameraWorld:{value:new Matrix4()},
+    sunScreen:{value:new Vector3()},sunView:{value:new Vector3(0,1,0)},fogHue:{value:new Vector3(.66,.78,.94)},size:{value:new Vector2()},focalPixels:{value:0},fogDensity:{value:0},packDepth:{value:false},pcUltra:{value:false},gtaoSlices:{value:3},ssrNight:{value:0},reversedDepth:{value:false}},
   vertexShader:`
     varying vec2 coords;
     void main() {
@@ -108,11 +108,11 @@ const gtao={
   fragmentShader:`
     varying vec2 coords;
     uniform sampler2D tDiffuse,tDepth,tSSR;
-    uniform mat4 inverseProjection,projection;
+    uniform mat4 inverseProjection,projection,cameraWorld;
     uniform vec2 size;
-    uniform float focalPixels,ssrNight;
+    uniform float focalPixels,ssrNight,fogDensity;
     uniform int gtaoSlices;
-    uniform vec3 sunScreen,sunView;
+    uniform vec3 sunScreen,sunView,fogHue;
     uniform bool packDepth,pcUltra,reversedDepth;
     const float halfPi=1.570796327;
 
@@ -233,7 +233,15 @@ const gtao={
           }
         }
       }
-      // Physical sun glare, depth-occluded crepuscular rays, subtle anamorphic streak & telephoto lens ghost.
+      // Subtle layered valley height fog (aerial perspective pooling in the lower valley bowl).
+      if(fogDensity>.001&&-p.z>58.&&isSky(coords)<.5) {
+        vec4 wp=cameraWorld*vec4(p,1.0);
+        float heightFade=1.-smoothstep(-48.,18.,wp.y);
+        float distFade=1.-exp(-max(0.,-p.z-58.)*fogDensity);
+        float vFog=clamp(heightFade*distFade,0.,.42);
+        color=mix(color,fogHue,vFog);
+      }
+      // Physical sun glare, depth-occluded crepuscular rays, anamorphic streak & 3-element optical multi-ghost.
       if(sunScreen.z>0.&&-p.z>8.) {
         vec2 offset=(coords-sunScreen.xy)*size/focalPixels;
         float distanceFromSun=length(offset);
@@ -253,15 +261,20 @@ const gtao={
           color+=glareHue*source*sunScreen.z*(haze*.24+flare+anam)
             *(1.-smoothstep(.16,.72,distanceFromSun));
         }
-        // Subtle opposite-axis broadcast lens ghost when the unoccluded sun is in frame.
-        if(source>.5&&sunScreen.z>.22) {
-          vec2 ghostPos=vec2(1.)-sunScreen.xy;
-          vec2 gOff=(coords-ghostPos)*size/focalPixels;
-          float gDist=length(gOff);
-          if(gDist<.18) {
-            float ring=smoothstep(.05,.095,gDist)*(1.-smoothstep(.095,.14,gDist));
-            float core=exp(-gDist*gDist*120.);
-            color+=vec3(.72,.88,1.0)*sunScreen.z*(ring*.035+core*.028);
+        // 3 internal optical lens ghosts along the sun -> screen-center axis.
+        if(source>.5&&sunScreen.z>.20) {
+          vec2 axis=vec2(.5)-sunScreen.xy;
+          for(int g=0;g<3;g++) {
+            float gScale=g==0?.62:g==1?1.35:1.92;
+            float gRad=g==0?.055:g==1?.11:.042;
+            vec2 gPos=sunScreen.xy+axis*gScale;
+            float gDist=length((coords-gPos)*size/focalPixels);
+            if(gDist<gRad*1.3) {
+              float ring=smoothstep(gRad*.42,gRad*.82,gDist)*(1.-smoothstep(gRad*.82,gRad*1.25,gDist));
+              float core=exp(-gDist*gDist/(gRad*gRad*.18));
+              vec3 gTint=g==0?vec3(1.0,.84,.62):g==1?vec3(.68,.88,1.0):vec3(.78,.68,1.0);
+              color+=gTint*sunScreen.z*(ring*.028+core*.020);
+            }
           }
         }
       }
@@ -333,10 +346,11 @@ class SelectiveBloom extends ShaderPass {
     this.glow=new UnrealBloomPass(new Vector2(32,32),.58,.35,.33);
     this.emission=new ShaderPass({uniforms:{tDepth:{value:null},tScene:{value:null},
       size:{value:new Vector2()},clipPlanes:{value:new Vector2(camera.near,camera.far)},
-      points:{value:this.projected},tints:{value:sources.map(source=>source.color)}},vertexShader:fullscreenVertex,fragmentShader:`
+      points:{value:this.projected},tints:{value:sources.map(source=>source.color)},dayMode:{value:0}},vertexShader:fullscreenVertex,fragmentShader:`
       varying vec2 coords;
       uniform sampler2D tDepth,tScene;
       uniform vec2 size,clipPlanes;
+      uniform float dayMode;
       uniform vec4 points[${sources.length+1}];
       uniform vec3 tints[${sources.length}];
       float depthAt(vec2 uv) {
@@ -351,23 +365,40 @@ class SelectiveBloom extends ShaderPass {
         vec2 d=(coords-source.xy)*size/max(.1,source.w);
         return exp(-abs(d.x)*.26)*exp(-abs(d.y)*2.8);
       }
+      float starburst(vec4 source) {
+        vec2 d=(coords-source.xy)*size/max(.1,source.w);
+        float r=length(d);
+        if(r>5.5) return 0.0;
+        float ang=atan(d.y,d.x);
+        float rays=pow(max(0.0,cos(ang*3.0)*cos(ang*3.0)),10.0);
+        return rays*exp(-r*.78)*.26;
+      }
       void main() {
         vec3 light=vec3(0.0);
-        float surface=depthAt(coords);
-        for(int i=0;i<${sources.length};i++) {
-          vec4 source=points[i];
-          if(source.w>0.0&&source.z<=surface+.46) {
-            float c=core(source);
-            float anam=streak(source)*.16;
-            light+=tints[i]*(3.5*c+anam*vec3(.78,.90,1.08));
+        if(dayMode>.5) {
+          // High-threshold daytime HDR bloom on crisp sun glints (skis, ice groove, visor).
+          vec3 sceneCol=texture2D(tScene,coords).rgb;
+          float lum=dot(sceneCol,vec3(.2126,.7152,.0722));
+          float knee=smoothstep(1.18,2.15,lum);
+          light+=sceneCol*knee*.52;
+        } else {
+          float surface=depthAt(coords);
+          for(int i=0;i<${sources.length};i++) {
+            vec4 source=points[i];
+            if(source.w>0.0&&source.z<=surface+.46) {
+              float c=core(source);
+              float anam=streak(source)*.16;
+              float star=starburst(source);
+              light+=tints[i]*(3.5*c+(anam+star)*vec3(.82,.92,1.08));
+            }
           }
-        }
-        vec4 lens=points[${sources.length}];
-        float glint=lens.w>0.0&&lens.z<=surface+.12?core(lens):0.0;
-        if(glint>0.0) {
-          vec3 reflection=texture2D(tScene,coords).rgb;
-          float luminance=dot(reflection,vec3(.2126,.7152,.0722));
-          light+=reflection*glint*smoothstep(.51,1.4,luminance)*.75;
+          vec4 lens=points[${sources.length}];
+          float glint=lens.w>0.0&&lens.z<=surface+.12?core(lens):0.0;
+          if(glint>0.0) {
+            vec3 reflection=texture2D(tScene,coords).rgb;
+            float luminance=dot(reflection,vec3(.2126,.7152,.0722));
+            light+=reflection*glint*smoothstep(.51,1.4,luminance)*.75;
+          }
         }
         gl_FragColor=vec4(light,1.0);
       }
@@ -455,8 +486,18 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       void main() {
         vec4 tex=texture2D(tDiffuse,coords);
         vec3 col=max(vec3(0.0),tex.rgb);
+        if(speedGlow>.02) {
+          // Subtle edge-only radial chromatic aberration at high speed (keeps center jumper razor sharp).
+          vec2 off=coords-.5;
+          float edgeMask=smoothstep(.28,.68,length(off));
+          vec2 ca=off*edgeMask*speedGlow*.0032;
+          col.r=max(0.0,texture2D(tDiffuse,coords+ca).r);
+          col.b=max(0.0,texture2D(tDiffuse,coords-ca).b);
+        }
         float luma=dot(col,vec3(.2126,.7152,.0722));
         col*=mix(shadowTint,highTint,smoothstep(.18,.86,luma));
+        // Clean winter TV contrast S-curve (zero grain).
+        col=mix(col,col*col*(3.0-2.0*clamp(col,0.0,1.0)),.08);
         if(speedGlow>.002){
           vec2 off=coords-.5;
           float r=length(off);
@@ -545,6 +586,12 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       contact.uniforms.packDepth.value=temporal.enabled;
       contact.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);
       contact.uniforms.projection.value.copy(camera.projectionMatrix);
+      contact.uniforms.cameraWorld.value.copy(camera.matrixWorld);
+      const dusk=frame.day==='dawn'||frame.day==='sunset';
+      contact.uniforms.fogDensity.value=night?.0014:dusk?.0022:frame.weather==='overcast'?.0020:.0013;
+      if(night) contact.uniforms.fogHue.value.set(.08,.13,.22);
+      else if(dusk) contact.uniforms.fogHue.value.set(.86,.68,.58);
+      else contact.uniforms.fogHue.value.set(.68,.80,.94);
       contact.uniforms.pcUltra.value=quality===3;
       contact.uniforms.gtaoSlices.value=quality===3?3:2;
       contact.uniforms.ssrNight.value=night?1:0;
@@ -578,9 +625,11 @@ export function makeBroadcastEffects(renderer,scene,camera,sources) {
       grade.uniforms.aspect.value=w/Math.max(1,h);
     }
     bloom.visor=visor;
-    bloom.enabled=Boolean(night)&&bloom.hasVisibleSource();
+    const dayBloom=quality>=2&&!reducedEffects&&!night&&frame.weather!=='fog';
+    bloom.emission.uniforms.dayMode.value=dayBloom?1:0;
+    bloom.enabled=(Boolean(night)&&bloom.hasVisibleSource())||dayBloom;
     bloom.sceneTarget=composer.readBuffer;
-    bloom.glow.strength=quality===3?.54:quality===2?.49:.38;
+    bloom.glow.strength=dayBloom?(quality===3?.34:.28):(quality===3?.54:quality===2?.49:.38);
     try {
       composer.render();
     } finally {
