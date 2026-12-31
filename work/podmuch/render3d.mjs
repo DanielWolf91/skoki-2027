@@ -1720,7 +1720,11 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     }
     // The second pass gets its own dynamic ski buffer. Restore the main rig before shadows/post.
     video.update(camera,actor,hill,time,currentQuality,(feed,subject)=>{
-      if(!subject)return renderer.render(scene,feed);
+      sky.position.copy(feed.position);
+      if(!subject) {
+        try { return renderer.render(scene,feed); }
+        finally { sky.position.copy(camera.position); }
+      }
       const replay=hill.screen.build(subject,hill.athlete);
       const visible=athlete.model.visible;
       try {
@@ -1730,6 +1734,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
         athlete.update(replay.rig,hill.athlete);
         renderer.render(scene,feed);
       } finally {
+        sky.position.copy(camera.position);
         kit.geometry=dynamic.geometry;
         athlete.model.visible=visible;
         if(rig?.joints)athlete.update(rig,hill.athlete);

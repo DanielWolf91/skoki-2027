@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, Box3, BufferGeometry, CanvasTexture, Color, CylinderGeometry, TextureLoader, DoubleSide, Float32BufferAttribute, Frustum,
-  InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget
+  AdditiveBlending, Box3, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DepthTexture, TextureLoader, DoubleSide, Float32BufferAttribute, Frustum,
+  HalfFloatType, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PerspectiveCamera, PlaneGeometry, Points, ShaderMaterial, SRGBColorSpace, UnsignedIntType, Vector3, WebGLRenderTarget
 } from 'three';
 
 // Stagger the bursts and sample each particle's path at several ages for tapering trails.
@@ -78,15 +78,21 @@ export function makeFireworks(scene) {
 
 // A dedicated sideline feed. Only render it while the screen faces the main camera.
 export function makeVideoBoard(scene,renderer) {
-  const feed=new PerspectiveCamera(35,16/9,.16,1600);
-  const target=new WebGLRenderTarget(640,360,{minFilter:LinearFilter});
+  const feed=new PerspectiveCamera(35,16/9,.22,1600);
+  const useHalf=Boolean(renderer.extensions?.has?.('EXT_color_buffer_float'));
+  const targetOpts={
+    minFilter:LinearFilter,magFilter:LinearFilter,generateMipmaps:false,
+    depthTexture:new DepthTexture(640,360,UnsignedIntType)
+  };
+  if(useHalf) targetOpts.type=HalfFloatType;
+  const target=new WebGLRenderTarget(640,360,targetOpts);
   const canvas=document.createElement('canvas');
   canvas.width=1024;canvas.height=120;
   const ctx=canvas.getContext('2d');
   const label=new CanvasTexture(canvas);
   label.colorSpace=SRGBColorSpace;
-  const panel=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:target.texture}));
-  const lower=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:label,toneMapped:false}));
+  const panel=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:target.texture,fog:false,toneMapped:useHalf}));
+  const lower=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial({map:label,fog:false,toneMapped:false}));
   panel.rotation.y=lower.rotation.y=-Math.PI/2;
   scene.add(panel,lower);
   let previous='',last=-Infinity,source=null,first=0;
@@ -106,7 +112,7 @@ export function makeVideoBoard(scene,renderer) {
       const {x,y,width,name,result,clip}=hill.screen;
       const height=width*9/16;
       panel.position.set(x,y,0);
-      lower.position.set(x-.04,y-height*.4,0);
+      lower.position.set(x-.05,y-height*.4,0);
       panel.scale.set(width,height,1);
       lower.scale.set(width,height*.212,1);
       offset.copy(panel.position).applyMatrix4(camera.matrixWorldInverse);
@@ -141,7 +147,7 @@ export function makeVideoBoard(scene,renderer) {
           const size=pixels>(target.width===640?420:500)?640:
             pixels>(target.width===320?310:250)?512:320;
           if(size!==target.width&&(time<lastResize||time-lastResize>=.75)){
-            target.setSize(size,size*9/16);
+            target.setSize(size,Math.round(size*9/16));
             lastResize=time;
           }
           if(sample){
@@ -157,10 +163,12 @@ export function makeVideoBoard(scene,renderer) {
             feed.fov=35;
             feed.clearViewOffset();
           }
+          feed.updateMatrixWorld();
           const oldTarget=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
           try {
             renderer.shadowMap.needsUpdate=false;
             renderer.setRenderTarget(target);
+            renderer.clear(true,true,false);
             draw(feed,clip?subject:null);
           } finally {
             renderer.setRenderTarget(oldTarget);

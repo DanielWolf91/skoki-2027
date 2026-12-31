@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.7.18'.startsWith('__')?'1.7.18':'1.7.18';
+const gameVersion='1.7.19'.startsWith('__')?'1.7.19':'1.7.19';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -9998,7 +9998,7 @@ function render(elapsed,blend=1,visualTime=0) {
     const appearance=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
     const weather=replay?recording.conditions:conditions;
     const screen=gpuFrameScreen;
-    screen.clip=boardReplay(actor);screen.build=boardSkier;screen.x=boardX*hillScale-.12;
+    screen.clip=boardReplay(actor);screen.build=boardSkier;screen.x=boardX*hillScale-.15;
     screen.y=(boardY+2.72)*hillHeight+3.26*hillWidth;screen.width=11.6*hillWidth;
     screen.name=appearance.name||activeHill.name;
     screen.result=actor.state==='result'&&Number.isFinite(actor.points)?
