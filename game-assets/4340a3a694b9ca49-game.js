@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.7.17'.startsWith('__')?'1.7.17':'1.7.17';
+const gameVersion='1.7.18'.startsWith('__')?'1.7.18':'1.7.18';
 const globalRecordsRawUrl='https://raw.githubusercontent.com/DanielWolf91/skoki-2027/main/records.json';
 let globalRecords={};
 let globalRecordsLoaded=false,globalRecordsBusy=false,recordsScope='global',recordsApiUrl=null;
@@ -7433,7 +7433,7 @@ function buildHillGeometry(hill,staged) {
   const baseFaces=staged?.faces??venueFaces(hill,venueInrun(hill));
   buildResort(hill,baseFaces);
   if(hillScale!==1||hillHeight!==1){
-    const prepared=staged?.processed??0,skipLegacy=Boolean(gpu?.usesRig);
+    const prepared=staged?.processed??0,skipLegacy=Boolean(window.Podmuch3D);
     for(let i=0;i<baseFaces.length;i++){
       const f=baseFaces[i];
       if((i<prepared&&!f.motion&&!f.supporter)||(skipLegacy&&(f.legacyTree||f.fallbackFan)))continue;
