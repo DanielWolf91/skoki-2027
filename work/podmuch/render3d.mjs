@@ -7,6 +7,7 @@ import {venueLighting} from './venue-light.mjs';
 import {makeCrew} from "./crew3d.mjs";
 import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
+import {makeSceneryModels} from './scenery-models.mjs';
 import {
   AgXToneMapping, BackSide, BatchedMesh, CanvasTexture, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, Frustum, HemisphereLight, InstancedMesh, Matrix4, Mesh,
@@ -911,7 +912,7 @@ function stadiumCulling(scene) {
 function worldGroups(faces) {
   const groups=new Map();
   for(const face of faces) {
-    if(face.motion||face.fallbackFan||face.legacyTree) continue;
+    if(face.motion||face.fallbackFan||face.legacyTree||face.scenery) continue;
     const type=face.material===8?8:face.finish>=10?7:clamp(face.material,0,6),x=face.list[0][0],z=face.list[0][2];
     const nearby=x>-265&&x<566&&Math.abs(z)<200&&type!==3;
     if(type===4){
@@ -1240,6 +1241,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   const stadiumDepthMaterial=new MeshStandardMaterial({side:DoubleSide});
   const setCullingWorld=stadiumCulling(scene);
   const forest=makeForest(scene);
+  const sceneryModels=makeSceneryModels(scene);
   const crew=makeCrew(scene);
   const staff=makeStaff(scene),facilities=makeFacilities(scene);
   const flags=await makePodiumFlags(scene,window.PodmuchFlags);
@@ -1799,6 +1801,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     for(const other of podiumAthletes) other.model.traverse(o=>{if(o.isMesh) o.material.dispose();});
     history.dispose();
     forest.dispose();
+    sceneryModels.dispose();
     staff.dispose();facilities.dispose();
     crew.dispose();
     flags.dispose();

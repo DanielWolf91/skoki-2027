@@ -25,7 +25,7 @@ function project(top,a,b,c){
 function bake(faces,lamps){
   const top=new Float32Array(width*height).fill(-Infinity);
   for(const face of faces){
-    if(face.motion||face.fallbackFan||face.detail||face.legacyTree||face.material===3||face.material===8)continue;
+    if(face.motion||face.fallbackFan||face.detail||face.legacyTree||face.scenery||face.material===3||face.material===8)continue;
     const p=face.list;
     for(let i=2;i<p.length;i++)project(top,p[0],p[i-1],p[i]);
   }

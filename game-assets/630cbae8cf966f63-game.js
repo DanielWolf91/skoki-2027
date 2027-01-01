@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.4'.startsWith('__')?'1.8.4':'1.8.4';
+const gameVersion='1.8.5'.startsWith('__')?'1.8.5':'1.8.5';
 const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
 function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
 function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}
@@ -7331,50 +7331,50 @@ function slopeDetails(hill) {
     box(x-.70,y+.82,z-.60,.06,.06,1.20,wood,worldFaces,finishes.oak);
   }
 
-  // 5) Elevated TV camera platform + broadcast tripod camera near K-8 on -z embankment.
+  // 5) New Blender 5.3.1 Steel TV Tower with access ladder, safety railing, camera & TV sign.
   const camX=xAtDistance(Math.max(hill.k*.65,hill.k-8));
   if(camX>startSlopeX+4&&camX<maxSlopeX-6) {
-    const camZ=-(wAt(camX)+7.6*hillWidth),camBase=snowfield(camX,camZ)-.35,deckY=camBase+3.2;
-    for(const dx of [-1.25,1.25]) for(const dz of [-1.25,1.25]) {
-      box(camX+dx-.06,camBase-.2,camZ+dz-.06,.12,deckY-camBase+.2,.12,galv,worldFaces,finishes.coated);
-    }
-    box(camX-1.4,deckY-.12,camZ-1.4,2.8,.16,2.8,galv,worldFaces,finishes.coated);
-    for(const h of [.52,.98]) {
-      box(camX-1.4,deckY+h,camZ-1.4,2.8,.05,.05,galv,worldFaces,finishes.coated);
-      box(camX-1.4,deckY+h,camZ+1.35,2.8,.05,.05,galv,worldFaces,finishes.coated);
-      box(camX-1.4,deckY+h,camZ-1.4,.05,.05,2.8,galv,worldFaces,finishes.coated);
-      box(camX+1.35,deckY+h,camZ-1.4,.05,.05,2.8,galv,worldFaces,finishes.coated);
-    }
-    // Tripod + broadcast camera body facing the landing slope
-    box(camX-.12,deckY+.04,camZ-.12,.24,1.15,.24,dark,worldFaces,finishes.coated);
-    box(camX-.30,deckY+1.18,camZ-.20,.60,.36,.40,dark,worldFaces,finishes.coated);
-    box(camX-.14,deckY+1.24,camZ+.20,.28,.22,.34,dark,worldFaces,finishes.coated);
+    const camZ=-(wAt(camX)+7.6*hillWidth),camBase=snowfield(camX,camZ)-.22;
+    worldFaces.push({scenery:{kind:'tv_tower',pos:[camX,camBase,camZ],rotY:0,scale:1.05}});
   }
 
-  // Compact blue/white technical & rescue tent tucked neatly near the finish exit gate.
+  // 5b) New Blender 5.3.1 RACE SERVICE canopy tent with paired skis near the finish exit gate.
   const tentX=(baseExitX-10)*hillScale;
   if(tentX>runoutEnd-28*hillScale) {
-    const tentZ=wAt(tentX)+4.1*hillWidth,tentY=snowfield(tentX,tentZ)-.15;
-    for(const dx of [-1.8,1.8]) for(const dz of [-1.5,1.5]) {
-      box(tentX+dx-.05,tentY,tentZ+dz-.05,.10,2.25,.10,galv,worldFaces,finishes.coated);
-    }
-    box(tentX-1.85,tentY+.05,tentZ-1.55,3.7,2.15,3.1,['#edf2f7','#dce4ec','#c8d4e0'],worldFaces,finishes.fabric);
-    // Sloped blue canopy roof
-    const e=tentY+2.2,peak=tentY+3.05;
-    face([[tentX-2.0,e,tentZ-1.7],[tentX+2.0,e,tentZ-1.7],[tentX+2.0,peak,tentZ],[tentX-2.0,peak,tentZ]],'#1e5599',worldFaces,0,null,finishes.fabric);
-    face([[tentX-2.0,peak,tentZ],[tentX+2.0,peak,tentZ],[tentX+2.0,e,tentZ+1.7],[tentX-2.0,e,tentZ+1.7]],'#1a4a85',worldFaces,0,null,finishes.fabric);
+    const tentZ=wAt(tentX)+4.4*hillWidth,tentY=snowfield(tentX,tentZ)-.10;
+    worldFaces.push({scenery:{kind:'service_tent',pos:[tentX,tentY,tentZ],rotY:Math.PI,scale:1.05}});
+    worldFaces.push({scenery:{kind:'alpine_bench',pos:[tentX-3.4,snowfield(tentX-3.4,tentZ-1.2)-.05,tentZ-1.2],rotY:Math.PI,scale:1.0}});
   }
 
-  // 6) Snow-dusted dark alpine boulders & low pushed snowdrifts along both embankments.
+  // 5c) New Blender 5.3.1 FIS TIMING booth near the outrun side embankment.
+  const boothX=(baseExitX-24)*hillScale;
+  if(boothX>startSlopeX+6) {
+    const boothZ=-(wAt(boothX)+4.8*hillWidth),boothY=snowfield(boothX,boothZ)-.18;
+    worldFaces.push({scenery:{kind:'fis_booth',pos:[boothX,boothY,boothZ],rotY:0,scale:1.08}});
+  }
+
+  // 5d) New Blender 5.3.1 Alpine Timber Chalet with warm-lit mullioned windows overlooking the outrun.
+  const chaletX=Math.min(maxSlopeX-4,(baseExitX-4)*hillScale);
+  const chaletZ=-(wAt(chaletX)+16.5*hillWidth),chaletY=snowfield(chaletX,chaletZ)-.25;
+  worldFaces.push({scenery:{kind:'alpine_chalet',pos:[chaletX,chaletY,chaletZ],rotY:-0.28,scale:1.15}});
+  worldFaces.push({scenery:{kind:'alpine_bench',pos:[chaletX+2.4,snowfield(chaletX+2.4,chaletZ+4.4)-.06,chaletZ+4.4],rotY:-0.28,scale:1.0}});
+
+  // 6) New Blender 5.3.1 Snow-dusted sculpted granite boulders along both embankments (replacing boxy rocks).
   for(let i=0;i<18;i++) {
     const side=i%2?-1:1;
     const x=mix(startSlopeX+2,maxSlopeX-5,(i+.5)/18);
     if(side>0&&Math.abs(x-judgeRef)<9*hillScale) continue;
     const z=side*(wAt(x)+(4.6+(i*3.7%5.8))*hillWidth);
-    const y=snowfield(x,z)-.25,rx=.65+(i*1.3%1.1),ry=.42+(i*.9%.75),rz=.58+(i*1.7%.9);
-    box(x-rx,y,z-rz,rx*2,ry,rz*2,rock,worldFaces);
-    // Snow cap resting on top of the boulder
-    box(x-rx*.86,y+ry,z-rz*.86,rx*1.72,.14,rz*1.72,['#e8f0f6','#d4e1ec','#c2d3e1'],worldFaces,1);
+    const y=snowfield(x,z)-.18;
+    const s=.72+(i*0.37%0.85);
+    worldFaces.push({scenery:{
+      kind:'alpine_boulder',
+      pos:[x,y,z],
+      rotY:(i*2.17)%(Math.PI*2),
+      scaleX:s*(.90+(i*0.19%0.28)),
+      scaleY:s*(.78+(i*0.23%0.32)),
+      scaleZ:s*(.88+(i*0.13%0.26))
+    }});
   }
 
   // 7) Row of 6 tall slender flagpoles with waving national flags along the -z embankment ridge.
