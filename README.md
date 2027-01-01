@@ -2,7 +2,7 @@
 
 Przeglądarkowa gra w skoki narciarskie z karierą od młodzika do mistrzostw świata, treningiem, konkursami, Pucharem Świata i Turniejem Czterech Skoczni.
 
-[Zagraj w SKOKI 2027](https://danielwolf91.github.io/skoki-2027/)
+[Zagraj w SKOKI 2027](https://danielwolf91.github.io/skoki-2027/) · [Historia zmian (CHANGELOG)](CHANGELOG.md)
 
 ## Uruchomienie i rozwój
 
