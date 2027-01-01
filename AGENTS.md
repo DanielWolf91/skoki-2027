@@ -10,4 +10,6 @@
 - Ukończone zmiany w SKOKACH 2027 zapisuj w commicie i wysyłaj bezpośrednio na `main`. Gałąź podglądową lub PR twórz na wyraźną prośbę użytkownika. Jeśli użytkownik chce najpierw obejrzeć wizualizację albo zatwierdzić konkretną zmianę, odczekaj z publikacją do akceptacji.
 - Jeżeli zmiana ma trafić do gry na GitHub Pages, zbuduj grę, uruchom testy i dołącz zaktualizowany `index.html` w głównym katalogu. Instrukcja budowania jest w `README.md`. Sprawdź wynik publikacji.
 - Wersjonowanie gry: bieżąca wersja znajduje się w `work/podmuch/version.json` i wyświetla się w prawym dolnym rogu ekranu ładowania (`#launch-version` w `work/podmuch/web/splash.html`). Zaczynamy od `1.5.0`; każda kolejna publikowana zmiana zwiększa trzecią cyfrę (`patch`) o `+1`, a po osiągnięciu `20` (na 21. punkcie) druga cyfra (`minor`) rośnie o `+1` i `patch` wraca do `0` (np. `1.5.20` → `1.6.0`).
+- Przy każdej publikowanej wersji dopisuj wpis na górze `CHANGELOG.md` (numer wersji, data, zwięzły opis zmian i link do commita).
+- Nie przebudowuj i nie nadpisuj pliku `.exe` (`npm run build:exe`) domyślnie — rób to wyłącznie na wyraźną prośbę użytkownika.
 - W podsumowaniu podaj link do commita lub pull requesta. Jeżeli wysłanie zmian się nie powiedzie, podaj przyczynę i informację, gdzie zapisano zmiany.
