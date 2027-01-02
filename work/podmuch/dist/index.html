@@ -1703,7 +1703,12 @@ const v27Athlete={...defaultAthlete,name:'Skoczek V27',model:'v27',suit:'#dc0935
   helmet:'#f5faff',skis:'#d8fc24',boots:'#f6faff',goggles:'#ff790f',bindings:'#101d36',gloves:'#101d36'};
 const v28Athlete={...defaultAthlete,name:'Skoczek V28',model:'v28',suit:'#cd1035',legs:'#18263c',
   helmet:'#f5f2ee',skis:'#e8d071',boots:'#27364d',goggles:'#8ab8e5',bindings:'#27364d',gloves:'#19283b',beard:0};
-const athleteModelPresets={v27:v27Athlete,v28:v28Athlete};
+const v29Athlete={...defaultAthlete,name:'29gpt',model:'v29',suit:'#254859',legs:'#254859',
+  helmet:'#f3f4ef',skis:'#276281',boots:'#171c22',goggles:'#142938',bindings:'#17202b',gloves:'#17202b',beard:0};
+const v29Chestnut={...v29Athlete,v29Palette:'chestnut',suit:'#6e352a',legs:'#6e352a',
+  skis:'#d0e22b',boots:'#e6e9eb',goggles:'#0d4963'};
+const v29Colors=palette=>palette==='chestnut'?v29Chestnut:v29Athlete;
+const athleteModelPresets={v27:v27Athlete,v28:v28Athlete,v29:v29Athlete};
 const teamAthlete={
   ...defaultAthlete,name:'Skoczek 27',livery:'team27',
   suit:'#303b50',legs:'#161d2a',helmet:'#293345',skis:'#ffa814',goggles:'#1684e2'
@@ -1778,7 +1783,7 @@ storedHill=stored('podmuch-active-hill','zakopane');
 const outfitStore=stored('podmuch-athlete-v1',{...teamAthlete,name:defaultAthlete.name});
 function normalizeAthlete(value) {
   const team=value?.livery===teamAthlete.livery;
-  const profile={...(team?teamAthlete:defaultAthlete)};
+  const profile={...(value?.model==='v29'?v29Colors(value.v29Palette):team?teamAthlete:defaultAthlete)};
   if(Object.hasOwn(athleteModelPresets,value?.model)) profile.model=value.model;
   if(typeof value?.name==='string'&&value.name.trim()) profile.name=value.name.trim().slice(0,28);
   if(Object.hasOwn(countries,value?.country)) profile.country=value.country;
@@ -11352,7 +11357,7 @@ function prepareRenderer() {
     return;
   }
   const creatingWorld=worldFaces;
-  return window.PodmuchGraphics.create({asset:window.PodmuchAthlete,v27Asset:window.PodmuchV27,v28Asset:window.PodmuchV28,bootAsset:window.PodmuchBoot,
+  return window.PodmuchGraphics.create({asset:window.PodmuchAthlete,v27Asset:window.PodmuchV27,v28Asset:window.PodmuchV28,v29Asset:window.PodmuchV29,bootAsset:window.PodmuchBoot,
     gogglesAsset:window.PodmuchGoggles,faceAsset:window.PodmuchFace,helmetAsset:window.PodmuchHelmet,
     skyMaps:window.PodmuchSkies,surfaceAsset:window.PodmuchSurfaceTiles,venueAsset:window.PodmuchVenueTiles,insertArt,sponsorArt,
     skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality,refresh:()=>{texturesChanged=true;}})
@@ -13230,7 +13235,7 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
         ${profile?'':`<div class="settings-row"><label for="athlete-roster">Zapisany profil</label><select id="athlete-roster"></select></div>`}
         <div class="settings-row${profile?' span-2':''}"><label for="athlete-name">Nazwa zawodnika</label><input id="athlete-name" maxlength="28" required></div>
         <div class="settings-row"><label for="athlete-model">Model 3D</label><select id="athlete-model">
-          <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option></select></div>
+          <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option><option value="v29">29gpt</option></select></div>
         <div class="settings-row"><label for="athlete-country">Kraj zawodnika</label><select id="athlete-country" ${careerProfile?'disabled':''}>
           ${Object.entries(countries).map(([code,country])=>`<option value="${code}">${country}</option>`).join('')}</select></div>
         <div class="settings-row"><label for="face-id">Rysy twarzy</label><select id="face-id">${Array.from({length:16},(_,i)=>`<option value="${i}">Profil ${String(i+1).padStart(2,'0')}</option>`).join('')}</select></div>
@@ -13238,6 +13243,11 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
       </div>
     </section>
     <section id="athlete-view-equipment" hidden>
+      <div class="settings-row" id="athlete-v29-palette-row" hidden>
+        <label for="athlete-v29-palette">Strój 29gpt</label><select id="athlete-v29-palette">
+          <option value="steel">Stalowy błękit</option><option value="chestnut">Kasztan</option>
+        </select>
+      </div>
       <div class="athlete-palette">${athleteColors.map(([id,label])=>`<label for="color-${id}">${label}<input id="color-${id}" type="color"></label>`).join('')}</div>
       ${careerProfile?`<label class="athlete-paint-choice"><input id="athlete-own-skis" type="checkbox">Używaj własnego koloru nart w karierze</label>`:''}
       <div class="athlete-palette-actions">
@@ -13280,12 +13290,28 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     athletePosePresets[phase].forEach(([,preset],i)=>$('athlete-preset-'+phase+'-'+i)
       .setAttribute('aria-pressed',String(preset.every((value,index)=>value===values[index]))));
   }
+  function showV29Palette() {
+    $('athlete-v29-palette-row').hidden=draftOutfit.model!=='v29';
+    $('athlete-v29-palette').value=draftOutfit.v29Palette??'steel';
+  }
+  function applyV29Palette(palette) {
+    const colors=v29Colors(palette);
+    if(colors.v29Palette)draftOutfit.v29Palette=colors.v29Palette;
+    else delete draftOutfit.v29Palette;
+    for(const [id] of athleteColors) {
+      if(id==='skis'&&careerProfile&&!draftOutfit.customSkiPaint)continue;
+      $('color-'+id).value=draftOutfit[id]=colors[id];
+    }
+    showV29Palette();
+    athletePreview.dirty=true;
+  }
   function showDraft(profile) {
     const normalized=normalizeAthlete(profile);
     draftOutfit={...normalized,technique:{...normalized.technique}};
     $('athlete-name').value=profile.name;
     $('athlete-country').value=normalized.country;
     $('athlete-model').value=normalized.model;
+    showV29Palette();
     $('face-id').value=String(normalized.faceId??0);
     $('beard').value=normalized.beard===.5?'.5':String(normalized.beard??'');
     $('outfit-error').textContent='';
@@ -13296,9 +13322,15 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
   }
   $('athlete-model').addEventListener('change',event=>{
     draftOutfit.model=event.target.value;
+    if(draftOutfit.model==='v29')applyV29Palette('steel');
+    else {
+      delete draftOutfit.v29Palette;
+      showV29Palette();
+    }
     athletePreview.dirty=true;
     cameraReset=true;
   });
+  $('athlete-v29-palette').addEventListener('change',event=>applyV29Palette(event.target.value));
   for(const id of ['face-id','beard']) $(id).addEventListener('change',()=>{
     draftOutfit.faceId=Number($('face-id').value);
     draftOutfit.beard=$('beard').value===''?undefined:Number($('beard').value);
@@ -13348,7 +13380,7 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
       option.textContent=`${profile.name} · ${profile.country}`;
       picker.append(option);
     }
-    for(const [value,name] of [['team27','Skoczek 27 · Carbon Pro'],['v27','V27 · Polska'],['v28','V28 · Polska'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
+    for(const [value,name] of [['team27','Skoczek 27 · Carbon Pro'],['v27','V27 · Polska'],['v28','V28 · Polska'],['v29','29gpt · Stalowy błękit'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
       const option=document.createElement('option');
       option.value=value;option.textContent=name;
       picker.append(option);
@@ -13384,7 +13416,7 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
     athletePreview.dirty=true;
   });
   $('outfit-reset').addEventListener('click',()=>{
-    const palette=athleteModelPresets[draftOutfit.model]??defaultAthlete;
+    const palette=draftOutfit.model==='v29'?v29Colors(draftOutfit.v29Palette):athleteModelPresets[draftOutfit.model]??defaultAthlete;
     for(const [id] of athleteColors) {
       const color=id==='suit'?careerProfile?.suit:id==='skis'?stockSkis:null;
       $('color-'+id).value=draftOutfit[id]=color??palette[id];

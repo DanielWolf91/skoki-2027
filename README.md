@@ -33,7 +33,7 @@ Polecenie `npm run build:exe` buduje przenośny, jednoplikowy program `desktop/d
 ## Oprawa zawodów i trofea
 
 - Przed pierwszą serią na danym obiekcie gra pokazuje stadion i strefę przygotowań. Kliknięcie, dotknięcie, spacja, Enter lub Escape pomijają wprowadzenie. Odliczanie na belce i skok rywala ruszają dopiero po nim. Systemowe ograniczenie animacji wyłącza wprowadzenie.
-- W zakładce **Profil → Model 3D** wybierz skoczka klasycznego lub V27. Starsze profile korzystają z modelu klasycznego. Oba modele obsługują rysy twarzy, zarost i osiem kolorów w zakładce **Sprzęt**. Gotowy biało-czerwony zestaw znajdziesz na liście zapisanych profili jako **V27 · Polska**.
+- W kreatorze w zakładce **Profil → Model 3D** wybierz model klasyczny, V27, V28 albo 29gpt. Dla 29gpt w zakładce **Sprzęt → Strój 29gpt** możesz przełączyć się między Stalowym błękitem i Kasztanem. Starsze profile zachowują swój model. Rysy twarzy, zarost i kolory stroju można edytować niezależnie.
 - W konkursach lokalnych pogoda mieszana korzysta z ziarna zawodów. Pora dnia jest stała w obrębie konkursu. Siła opadów, czas od początku opadów i pozycja w kolejce wpływają na opór torów. Przed kolejną serią tory są czyszczone.
 - W karierze otwórz **Sezon → Trofea**. Przeciągnij model lub ustaw na nim fokus i użyj strzałek. Moduł `career-cabinet.mjs` renderuje tylko przy otwarciu widoku i interakcji. Gablotka korzysta z historii kariery. Do wyliczenia Kryształowej Kuli potrzeba wyników rywali z pełnego sezonu Pucharu Świata.
 - Od tej wersji po 1,55 s oglądania ceremonii z własnym zawodnikiem na podium gra zapisuje zdjęcie w tej przeglądarce. Album przechowuje do ośmiu ujęć na karierę w IndexedDB. Bez tej bazy zdjęcia pozostają w pamięci do odświeżenia strony. Reset kariery usuwa też album.

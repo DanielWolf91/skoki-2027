@@ -265,14 +265,20 @@ for(const {name,rig,skis} of shots) {
   assert(dims.every(v=>v>.16&&v<2.45),`${name}: ${dims}`);
   console.log(name, dims.map(v=>v.toFixed(2)).join(' × '));
 }
-const selectable=await loadAthlete(...['Athlete','Boot','Goggles','Face','Helmet','V27','V28'].map(embeddedModel));
+const selectable=await loadAthlete(...['Athlete','Boot','Goggles','Face','Helmet','V27','V28','V29'].map(embeddedModel));
 const rival=selectable.copy();
 const palette={suit:'#008ad1',legs:'#8716e0',gloves:'#a2be04',helmet:'#b91b36',boots:'#f2f60a'};
-for(const variant of ['v27','v28']) {
+const standardFace=selectable.model.getObjectByName('FaceScan');
+const v29Face=selectable.model.getObjectByName('FaceScanV29');
+assert(v29Face.isSkinnedMesh&&v29Face.geometry!==standardFace.geometry);
+assert.equal(v29Face.skeleton,standardFace.skeleton);
+for(const variant of ['v27','v28','v29']) {
   const tinted=new Set();
   for(const {rig} of shots) {
     selectable.update(rig,{...palette,model:variant});
     rival.update(rig,{model:variant==='v27'?'v28':'v27'});
+    assert.equal(v29Face.visible,variant==='v29');
+    assert.equal(standardFace.visible,variant!=='v29');
     selectable.model.updateMatrixWorld(true);
     selectable.model.traverse(part=>{
       if(!part.isMesh||!part.userData.variant)return;
@@ -295,8 +301,20 @@ for(const variant of ['v27','v28']) {
   }
   assert.equal(tinted.size,5);
 }
+let v29Bib;
+selectable.model.traverse(part=>{
+  if(part.userData.variant==='v29'&&part.material.userData.channel==='bib')v29Bib=part.material;
+});
+const bibShader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+v29Bib.onBeforeCompile(bibShader);
+assert.equal(bibShader.uniforms.podmuchV29.value,1);
+selectable.update(shots[0].rig,{model:'v29',v29Palette:'chestnut'});
+assert.deepEqual(bibShader.uniforms.podmuchBib.value.toArray(),[29,1]);
+selectable.update(shots[0].rig,{model:'v29',bibNumber:41});
+assert.deepEqual(bibShader.uniforms.podmuchBib.value.toArray(),[41,0]);
 selectable.update(shots[0].rig,{});
+assert(standardFace.visible&&!v29Face.visible);
 selectable.model.traverse(part=>{
   if(part.userData.variant) assert.equal(part.visible,part.userData.variant==='classic');
 });
-console.log('Klasyczny, V27 i V28, 15 kości, 7 ujęć pozy oraz niezależne kolory.');
+console.log('Klasyczny, V27, V28 i V29: wspólny szkielet, plastrony V29 i niezależne kolory.');
