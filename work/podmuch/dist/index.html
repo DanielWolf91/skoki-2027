@@ -1194,12 +1194,21 @@ dialog[data-kind^="round-"] button{border-radius:999px}
 [data-phone-result] .tv-result-actions{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px;padding:6px 8px;align-items:center}
 [data-phone-result] .tv-result-actions button{min-height:40px;padding:6px 10px;font-size:.75rem;min-width:0}
 [data-phone-result] .phone-result-more summary{
-  min-height:40px;padding:4px 10px;border-radius:999px;background:#113d46;border:1px solid #0b2d34;color:#f1fffd;
-  font-size:.75rem;font-weight:750;list-style:none
+  min-height:40px;padding:4px 12px;border-radius:999px;background:#113d46;border:1px solid #0b2d34;color:#f1fffd;
+  font-size:.75rem;font-weight:750;list-style:none;white-space:nowrap
 }
 [data-phone-result] .phone-result-more summary::-webkit-details-marker{display:none}
-[data-phone-result] .phone-result-menu{border-radius:14px;padding:6px;gap:5px}
-[data-phone-result] .phone-result-menu button{min-height:40px;background:#113d46;border:1px solid #0b2d34;color:#f1fffd;padding:6px 12px}
+[data-phone-result] .phone-result-menu{
+  z-index:6;border-radius:16px;padding:7px;gap:6px;
+  width:max-content;min-width:190px;max-width:calc(100vw - 36px);
+  overflow-x:hidden;overflow-y:auto;box-shadow:0 12px 28px rgba(4,24,32,.34)
+}
+[data-phone-result] .phone-result-menu button{
+  width:100%;min-height:42px;min-width:0;
+  background:#113d46;border:1px solid #0b2d34;color:#f1fffd;
+  padding:8px 16px;text-align:left;white-space:nowrap;
+  display:flex;align-items:center;justify-content:flex-start
+}
 .game[data-touch-controls] .touch button{
   border-radius:999px;background:var(--pill-bg);border:1px solid var(--pill-border);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(3,10,18,.42)
