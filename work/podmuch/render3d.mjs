@@ -8,6 +8,7 @@ import {makeCrew} from "./crew3d.mjs";
 import {makePodiumFlags,makeTrackMap,makeVideoBoard,makeForest,makeFireworks} from './stadium3d.mjs';
 import {makeSupporters} from './supporters.mjs';
 import {makeSceneryModels} from './scenery-models.mjs';
+import {makeMountainRing} from './mountains-models.mjs';
 import {
   AgXToneMapping, BackSide, BatchedMesh, CanvasTexture, BufferAttribute, BufferGeometry, Color,
   DirectionalLight, DoubleSide, DynamicDrawUsage, Frustum, HemisphereLight, InstancedMesh, Matrix4, Mesh,
@@ -1252,6 +1253,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
   const history=makeTrackMap();
   const shadows={trackSnow:{value:0},tracks:{value:history.texture},surface:{value:new Vector2()},sun:{value:new Vector3(0,1,0)},cloud:{value:new Vector2()},scene:{value:new Vector2(1,0)},contact:new Vector4(),skis:[new Vector4(),new Vector4()],landing:new Vector4()};
   const materials=materialSet(tiles.sample,shadows,mountainMap);
+  const mountainRing=makeMountainRing(scene,materials[3]);
   const venueWeather={value:new Vector2()};
   materials.push(makeVenueMaterial(venueTiles.sample,boardPrints,venueWeather));
   materials.push(new MeshStandardMaterial({color:0xb6dfef,metalness:.24,roughness:.13,
@@ -1802,6 +1804,7 @@ export async function create({faces,asset,v27Asset,v28Asset,bootAsset,gogglesAss
     history.dispose();
     forest.dispose();
     sceneryModels.dispose();
+    mountainRing.dispose();
     staff.dispose();facilities.dispose();
     crew.dispose();
     flags.dispose();
