@@ -433,7 +433,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.6'.startsWith('__')?'1.8.6':'1.8.6';
+const gameVersion='1.8.7'.startsWith('__')?'1.8.7':'1.8.7';
 const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
 function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
 function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}
@@ -3247,9 +3247,17 @@ function rivalWind(row,approach,flight,end) {
 }
 function cpuActor(time=cpuShow.time) {
   const {row,end,approach,flight,appearance,takeoffSpeed,angle,startX,gate}=cpuShow;
-  const launchSpeed=end/flight,base={gate,gatePoints:row.gatePoints,tick:time,...cpuShow.drift(time),pitch:idealFlightPitch,
+  const npcTiming=clamp(row.timing??mix(0.74,0.95,clamp((row.distance-activeHill.k*0.72)/Math.max(10,activeHill.hs-activeHill.k*0.72),0,1)),0.62,0.99);
+  const flightQ=clamp(row.flightQuality??mix(0.55,0.95,clamp((row.distance-activeHill.k*0.70)/Math.max(10,activeHill.hs-activeHill.k*0.70),0,1)),0.45,1.0);
+  const pitchBias=row.flightPitchBias??0;
+  const launchSpeed=end/flight;
+  const uFlight=time<approach?0:clamp((time-approach)/flight,0,1);
+  // Subtle organic flight pitch: settles from lip into glide angle, with visible wobble on lower flightQuality.
+  const wobble=(1-flightQ)*2.4*Math.sin(uFlight*Math.PI*2.4+(row.bib??1)*1.7);
+  const dynPitch=time<approach?8:idealFlightPitch+pitchBias*smooth(.08,.45,uFlight)+wobble*smooth(.12,.82,uFlight);
+  const base={gate,gatePoints:row.gatePoints,tick:time,...cpuShow.drift(time),pitch:dynPitch,
     appearance,landingTime:null,windTarget:cpuShow.windTarget,
-    timing:1,takeoffTime:approach-.02,takeoffAngle:angle,lipTime:approach,flightStart:approach};
+    timing:npcTiming,takeoffTime:approach-.02,takeoffAngle:angle,lipTime:approach,flightStart:approach};
   if(time<approach) {
     const u=clamp(time/approach,0,1),x=mix(startX,0,u**1.64);
     const vx=(-startX/approach)*1.64*u**.64;
@@ -3257,8 +3265,11 @@ function cpuActor(time=cpuShow.time) {
   }
   if(time<approach+flight) {
     const u=(time-approach)/flight,x=end*u;
+    // Lower, realistic takeoff loft scaled by actual npcTiming, while high flightQ carries forward smoothly.
+    const loft=(3.6+end*.015)*(0.66+0.34*npcTiming)*(0.86+0.18*flightQ);
+    const exp=mix(1.06,1.30,flightQ);
     const fly=t=>terrain(end*t)+(ramp(0)-terrain(0))*(1-t)**3+
-      (6.6+end*.018)*Math.sin(Math.PI*t)**1.18;
+      loft*Math.sin(Math.PI*t)**exp;
     const vy=(fly(Math.min(1,u+.001))-fly(Math.max(0,u-.001)))/(.002*flight);
     return {...base,state:'flight',x,y:fly(u),vx:launchSpeed,vy,v:launchSpeed,
       takeoffSpeed,
