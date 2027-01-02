@@ -585,44 +585,46 @@ function planView(s,hillName) {
   const training=Object.keys(drills).filter(id=>hasDrill(s,id)).map(id=>action(drills[id],'jump',id));
   const upcoming=scheduleFor(s).slice(s.week+1,s.week+4);
   const nextResults=jumpReport(s);
-  const updates=story||upcoming.length||latest;
-  return `<div class="career-dashboard">
-    <div class="career-main-column">${nextRaceView(s,hillName)}${nextResults}</div>
-    <div class="career-side-column">
-      ${card(`<div class="career-card-title"><h4>Przygotowanie</h4><strong>${s.readiness}%</strong></div>
-        <progress max="100" value="${s.readiness}" aria-label="Gotowość"></progress>
-        <p>${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
-        ${!pending&&!report?`<p>Bloki treningowe: ${s.remaining}</p>${s.remaining?`<div class="career-actions">${training.join('')}${action('Regeneracja','rest')}</div>`:''}`:''}`)}
-${formView(s,hillName)}
-      ${card(`<h4>Cel sezonu</h4><p>${(s.calendarVersion?chapter:legacyChapters[s.chapter]).goal}</p>${s.chapter===5?'':promotionCard(s)}
-        ${chapter.rivals?`<details class="career-compact-details"><summary>Źródło składu rywali</summary>${sourceLink(chapter.rivals)}</details>`:''}`)}
-    </div>
-    <div class="career-dashboard-extras">
-      ${adventureSummaryCard(s,current(s),action)}
-      ${story?card(`<div class="career-card-title"><div><span class="career-kicker">${story.theme}</span><h4>${story.title}</h4></div>
-        ${action('Otwórz dziennik','tab','stories')}</div>`):''}
-      ${latest?card(`<div class="career-card-title"><h4>Wiadomości</h4>${action('Otwórz portal','tab','news')}</div><p>${escapeHTML(latest.title)}</p>`):''}
-      ${upcoming.length?card(`<div class="career-card-title"><h4>Kolejne starty</h4>${action('Otwórz kalendarz','tab','calendar')}</div>
-        <ol class="career-list career-upcoming">${upcoming.map(event=>`<li><strong>${event.title}</strong>${raceDate(event)?`<span>${raceDate(event)}</span>`:''}</li>`).join('')}</ol>`):''}</div>
-  </div>`;
-}
-function formView(s,hillName) {
   const {score,phase,ahead,fitness,fatigue,confidence}=careerForm(s);
   const target=s.world.form.target;
   const calendar=scheduleFor(s);
   const locked=Boolean(s.pending||s.report?.contest||target?.season===s.season);
   const candidates=calendar.flatMap((race,week)=>week>=s.week?[[race,week]]:[]);
-  return card(`<div class="career-card-title"><h4>Forma sportowa</h4><strong>${score}/100</strong></div>
-    <p><strong>${phase}</strong> · Kondycja ${fitness} · Zmęczenie ${fatigue} · Pewność ${confidence}</p>
-    <p>Forma wpływa na balans w torach, tolerancję wybicia i stabilność w locie.</p>
-    ${ahead!==null&&target? `<p>Szczyt formy · ${escapeHTML(calendar[target.week]?.title)} · ${hillName(calendar[target.week]?.hill??current(s).hill)}
-      · ${ahead===0?'Teraz':ahead>0?`Za ${ahead} startów`:'Po starcie'}.</p>`:''}
-    ${locked?'':`<details class="career-compact-details"><summary>Zaplanuj szczyt formy</summary>
-      <p>Wybierz jeden cel w sezonie. Pod obciążeniem zmęczenie obniża formę. Regeneracja tuż przed celem pomaga wykorzystać przygotowanie.</p>
-      <label>Konkurs docelowy<select id="career-peak-target">
+  const quickChips=[
+    story?`<button type="button" class="career-chip career-chip-accent" data-command="tab" data-value="stories">Dziennik · 1</button>`:'',
+    latest?`<button type="button" class="career-chip" data-command="tab" data-value="news">Portal</button>`:'',
+    `<button type="button" class="career-chip" data-command="tab" data-value="adventure">Przygoda</button>`,
+    upcoming.length?`<button type="button" class="career-chip" data-command="tab" data-value="calendar">Kalendarz</button>`:''
+  ].filter(Boolean).join('');
+  const statusCard=card(`<div class="career-bars">
+      <div class="career-bar-row"><div class="career-card-title"><span>Gotowość</span><strong>${s.readiness}%</strong></div>
+        <div class="career-bar" role="progressbar" aria-label="Gotowość" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${s.readiness}"><i style="width:${s.readiness}%"></i></div></div>
+      <div class="career-bar-row"><div class="career-card-title"><span>Forma · <em>${phase}</em></span><strong>${score}/100</strong></div>
+        <div class="career-bar career-bar-cyan" role="progressbar" aria-label="Forma sportowa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}"><i style="width:${score}%"></i></div></div>
+    </div>
+    <p class="career-status-meta">${staffFor(s)&&!staffPending?staffFor(s).name:coaches[s.coach].name} · ${gear[s.equipment].name}</p>
+    ${!pending&&!report?`<div class="career-train-block">
+      <div class="career-card-title"><span>Trening przed startem</span><strong>${s.remaining} ${s.remaining===1?'blok':s.remaining>=2&&s.remaining<=4?'bloki':'bloków'}</strong></div>
+      ${s.remaining?`<div class="career-actions career-train-grid">${training.join('')}<button type="button" class="career-rest-btn" data-command="rest" data-value="">Regeneracja</button></div>`:'<p class="career-sub">Wszystkie bloki wykorzystane przed tym startem.</p>'}
+    </div>`:''}
+    <details class="career-compact-details"><summary>Szczegóły formy${ahead!==null&&target?` · Szczyt ${ahead===0?'teraz':ahead>0?`za ${ahead}`:'po starcie'}`:''}</summary>
+      <p>Kondycja ${fitness} · Zmęczenie ${fatigue} · Pewność ${confidence}. Forma wpływa na balans w torach, tolerancję wybicia i stabilność w locie.</p>
+      ${ahead!==null&&target?`<p>Cel formy: ${escapeHTML(calendar[target.week]?.title)} (${hillName(calendar[target.week]?.hill??current(s).hill)}).</p>`:''}
+      ${locked?'':`<label>Zaplanuj szczyt formy<select id="career-peak-target">
         <option value="">Wybierz start</option>
         ${candidates.map(([race,week])=>`<option value="${week}">${week+1}. ${escapeHTML(race.title)} · ${escapeHTML(raceDate(race)??'')}</option>`).join('')}
-      </select></label></details>`}`);
+      </select></label>`}</details>`,false);
+  const weekBrief=card(`<div class="career-card-title"><h4>Tydzień w skrócie</h4><div class="career-chip-row">${quickChips}</div></div>
+    ${story?`<p class="career-brief-note"><strong>${escapeHTML(story.theme)}:</strong> ${escapeHTML(story.title)}</p>`:latest?`<p class="career-brief-note"><strong>Portal:</strong> ${escapeHTML(latest.title)}</p>`:''}
+    ${upcoming.length?`<ol class="career-list career-upcoming">${upcoming.map(event=>`<li><strong>${event.title}</strong>${raceDate(event)?`<span>${raceDate(event)}</span>`:''}</li>`).join('')}</ol>`:''}`);
+  return `<div class="career-dashboard">
+    <div class="career-main-column">${nextRaceView(s,hillName)}${nextResults}${weekBrief}</div>
+    <div class="career-side-column">
+      ${statusCard}
+      ${card(`<div class="career-card-title"><h4>Cel sezonu</h4></div><p>${(s.calendarVersion?chapter:legacyChapters[s.chapter]).goal}</p>${s.chapter===5?'':promotionCard(s)}
+        ${chapter.rivals?`<details class="career-compact-details"><summary>Źródło składu rywali</summary>${sourceLink(chapter.rivals)}</details>`:''}`)}
+    </div>
+  </div>`;
 }
 
 function newsView(s) {
@@ -1182,11 +1184,8 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
     const titles=[['olympic','Mistrz olimpijski'],['world','Mistrz świata'],['flying','Mistrz świata w lotach']];
     const title=state&&titles.find(([id])=>titleEarned(state,id))?.[1];
     const awards=page==='cabinet'&&state&&!resetView?careerAwards(state):null;
-    const content=resetView??(state?`<div class="career-profile">
-       <div><h3>${escapeHTML(state.profile.name)}</h3><p>${clubs[state.club].name} · ${chapter.name} · Sezon ${state.season}${title?' · '+title:''}</p></div>
-       <dl><div><dt>Budżet</dt><dd>${money(state.budget)}</dd></div><div><dt>Pkt umiejętności</dt><dd>${state.xp}</dd></div>
-         <div><dt>Medialność</dt><dd>${state.media}/100</dd></div></dl></div>
-       <div class="career-layout"><nav class="career-sections" aria-label="Sekcje kariery">${careerSections.map(([label,pages])=>
+    const initials=state?state.profile.name.trim().split(/\s+/).slice(0,2).map(w=>w[0]??'').join('').toUpperCase()||'SK':'';
+    const content=resetView??(state?`<div class="career-layout"><nav class="career-sections" aria-label="Sekcje kariery">${careerSections.map(([label,pages])=>
          `<button type="button" data-command="section" data-value="${pages[0]}" aria-pressed="${pages===active}">${label}</button>`).join('')}</nav>
        <div class="career-content">${active?`<nav class="career-pages" aria-label="Widoki sekcji">${active.map(id=>
          `<button type="button" data-command="tab" data-value="${id}"${id===page?' aria-current="page"':''}>${pageNames[id]}</button>`).join('')}</nav>`:''}
@@ -1196,8 +1195,26 @@ export function mountCareer({openPanel,closePanel,readProfile,preloadVenue,findH
            <label class="settings-row"><span id="career-difficulty-label">Poziom trudności</span><select id="career-difficulty" aria-labelledby="career-difficulty-label"${state.pending?' disabled':''}>${difficultyOptions(state.difficulty)}</select></label>
            <p>Łatwy osłabia rywali. Na Trudnym skaczą dalej, zdobywają lepsze noty i rzadziej upadają. Zmiana obowiązuje od następnego startu.</p>
            <p>Gra zapisuje postęp w tej przeglądarce.</p><div class="career-save">${action('Resetuj karierę','ask-reset')}</div>`)})[page]()}</div></div>`:setupView());
-    const html=`<div class="career-shell"><header class="career-top"><strong>Kariera skoczka</strong>
-      <div class="career-actions">${state&&!resetView?`<button type="button" data-command="tab" data-value="save"${page==='save'?' aria-current="page"':''}>Ustawienia</button>`:''}${action('Menu gry','close')}</div></header>
+    const topHeader=state&&!resetView
+      ?`<header class="career-top career-profile">
+          <div class="career-id">
+            <span class="career-avatar" aria-hidden="true">${escapeHTML(initials)}</span>
+            <div class="career-id-text">
+              <div class="career-id-line"><h3>${escapeHTML(state.profile.name)}</h3><span class="career-stage-pill">${chapter.name} · Sezon ${state.season}</span></div>
+              <p>${clubs[state.club].name}${title?' · '+title:''}</p>
+            </div>
+          </div>
+          <div class="career-top-right">
+            <dl class="career-resources-pill">
+              <div><dt>Budżet</dt><dd>${money(state.budget)}</dd></div>
+              <div><dt>Pkt</dt><dd class="career-xp-val">${state.xp}</dd></div>
+              <div><dt>Media</dt><dd>${state.media}</dd></div>
+            </dl>
+            <div class="career-actions"><button type="button" data-command="tab" data-value="save"${page==='save'?' aria-current="page"':''}>Ustawienia</button>${action('Menu gry','close')}</div>
+          </div>
+        </header>`
+      :`<header class="career-top"><strong>Kariera skoczka</strong><div class="career-actions">${action('Menu gry','close')}</div></header>`;
+    const html=`<div class="career-shell">${topHeader}
       <p class="career-notice" role="status">${escapeHTML(notice)}</p>${content}</div>`;
     const focus=document.activeElement?.dataset;
     const top=['tab','section'].includes(focus?.command)?0:panel.scrollTop;
