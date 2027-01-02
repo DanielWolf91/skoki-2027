@@ -440,7 +440,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.13'.startsWith('__')?'1.8.7':'1.8.13';
+const gameVersion='1.8.14'.startsWith('__')?'1.8.7':'1.8.14';
 const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
 function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
 function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}

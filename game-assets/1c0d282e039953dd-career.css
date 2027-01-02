@@ -435,6 +435,38 @@
 #career-review-controls button[aria-pressed="true"]{background:#9ef0db;border-color:#9ef0db;color:#07222b;font-weight:800}
 .career-setup input,.career-setup select{border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18)}
 
+/* Clean Broadcast Gear Showroom */
+.career-loadout{
+  border-radius:20px;border:1px solid rgba(255,255,255,.11);padding:clamp(12px,1.8vw,18px);gap:14px;
+  background:radial-gradient(110% 90% at 50% 0%,rgba(28,82,102,.22),rgba(10,22,33,.72) 68%)
+}
+.career-loadout :is(.career-gear-slot,.career-gear-option){
+  border-radius:14px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);
+  transition:background .15s,border-color .15s,box-shadow .15s
+}
+.career-loadout :is(.career-gear-slot,.career-gear-option):hover{
+  background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.20)
+}
+.career-loadout :is(.career-gear-slot,.career-gear-option)[aria-pressed="true"]{
+  border-color:rgba(158,240,219,.62);background:rgba(158,240,219,.12);
+  box-shadow:inset 0 0 0 1px rgba(158,240,219,.35),0 6px 18px rgba(4,16,24,.28)
+}
+.career-gear-stage{
+  border-radius:18px;border:1px solid rgba(255,255,255,.12);
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 52%,color-mix(in srgb,var(--gear-accent) 26%,rgba(20,44,58,.65)),transparent 76%),
+    linear-gradient(180deg,rgba(14,32,45,.88),rgba(8,20,30,.95))
+}
+.career-gear-display{min-height:clamp(186px,22vw,270px);padding:8px}
+.career-gear-display .career-gear-art{
+  width:min(96%,460px);filter:drop-shadow(0 14px 20px rgba(2,10,16,.68))
+}
+.career-gear-stage figcaption{
+  padding:12px 15px;border-top:1px solid rgba(255,255,255,.10);background:rgba(8,19,29,.72)
+}
+.career-gear-option .career-gear-art{background-color:transparent;filter:drop-shadow(0 4px 6px rgba(2,10,16,.55))}
+.career-gear-alternatives h4{font-size:.82rem;font-weight:750;color:#9cb8c7;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+
 @media(max-width:850px){
   .career-layout{grid-template-columns:minmax(0,1fr);gap:12px}
   .career-sections{
@@ -457,5 +489,5 @@
 }
 
 .career-cover{--career-image:url(b3aa851a57ffa7ec-career-hill.webp)}
-.career-loadout{--career-gear-image:url(10b44f672abb96ea-career-gear-variants.webp)}
+.career-loadout{--career-gear-image:url(7e8fbec41dfa3c40-career-gear-variants.webp)}
 .career-story-art{--story-image:url(001a8bad3e61fb7a-career-story-scenes.webp)}
