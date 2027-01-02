@@ -624,7 +624,13 @@ function rigAthlete(model,ownMaterials=false,print=racePrint()) {
     }
     updateHeadgear(rig);
   }
-  return {model,bindings,update,print,copy:()=>rigAthlete(cloneSkeleton(model),true,print)};
+  const headParts=[...new Set([shell,visor,face,v29Face,chinstrap].filter(Boolean))];
+  function hideHeadForView() {
+    const visible=headParts.filter(part=>part.visible);
+    for(const part of visible)part.visible=false;
+    return ()=>{for(const part of visible)part.visible=true;};
+  }
+  return {model,bindings,update,print,hideHeadForView,copy:()=>rigAthlete(cloneSkeleton(model),true,print)};
 }
 
 const skyGeometry=new SphereGeometry(1600,40,22);
@@ -1821,28 +1827,33 @@ export async function create({faces,asset,v27Asset,v28Asset,v29Asset,bootAsset,g
         if(rig?.joints)athlete.update(rig,hill.athlete);
       }
     });
-    const useEffects=canUsePost&&currentQuality>0&&(currentQuality>=2||skyConditions.darkness);
-    const reducedEffects=settings.adaptive&&(renderRatio<.8||settings.renderScale<.8);
-    if(useEffects) {
-      try {
-        postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
-        const goggles=skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
-          athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
-        postFrame.actor=actor;postFrame.still=settings.still;postFrame.viewId=hill.view;
-        postFrame.day=selection.day;postFrame.weather=selection.weather;postFrame.sun=skyConditions.sun;postFrame.time=time;
-        postFrame.replayDirected=Boolean(hill.replayDirected);
-        postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,postFrame);
-        return;
-      } catch(error) {
-        console.warn('Efekty transmisji zostały wyłączone:',error);
-        canUsePost=false;
-        postEffects?.dispose();
-        postEffects=null;
-        renderer.setRenderTarget(null);
-        renderer.autoClear=true;
+    // The main helmet camera may sit inside the face. Keep the stadium screen's
+    // external shot intact by applying this only after its pass.
+    const restoreHead=hill.firstPerson?athlete.hideHeadForView():null;
+    try {
+      const useEffects=canUsePost&&currentQuality>0&&(currentQuality>=2||skyConditions.darkness);
+      const reducedEffects=settings.adaptive&&(renderRatio<.8||settings.renderScale<.8);
+      if(useEffects) {
+        try {
+          postEffects??=makeBroadcastEffects(renderer,scene,camera,skyConditions.bloomSources);
+          const goggles=!hill.firstPerson&&skyConditions.darkness&&!actor.hidden&&rig?.joints?.head?
+            athlete.model.localToWorld(visor.fromArray(rig.joints.head[1]).add(visorOffset)):null;
+          postFrame.actor=actor;postFrame.still=settings.still;postFrame.viewId=hill.view;
+          postFrame.day=selection.day;postFrame.weather=selection.weather;postFrame.sun=skyConditions.sun;postFrame.time=time;
+          postFrame.replayDirected=Boolean(hill.replayDirected);
+          postEffects.render(view,renderHeight,currentQuality,skyConditions.darkness,goggles,reducedEffects,postFrame);
+          return;
+        } catch(error) {
+          console.warn('Efekty transmisji zostały wyłączone:',error);
+          canUsePost=false;
+          postEffects?.dispose();
+          postEffects=null;
+          renderer.setRenderTarget(null);
+          renderer.autoClear=true;
+        }
       }
-    }
-    renderer.render(scene,camera);
+      renderer.render(scene,camera);
+    } finally {restoreHead?.();}
   }
   reference.after(layer);
   return {layer,resize,frame,planFinish,clearView,setWorld,setWorldAsync,prepared:()=>shaderReady,usesRig:true,

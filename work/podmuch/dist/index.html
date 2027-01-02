@@ -10512,7 +10512,7 @@ function looseFallSki(actor,side) {
     return [px,terrain(px)+lift+v*up+w*edge+.022,z+(u-binding[0])*sin+across*cos];
   }};
 }
-function skier(actor=s,rig=null,skiTips=null,cache=null) {
+function skier(actor=s,rig=null,skiTips=null,cache=null,firstPerson=false) {
   const geometry=[];
   const outfit=actor.appearance||(replay?recording.athlete:draftOutfit||currentJumper());
   const pose={...jumperPose(actor,outfit.technique)};
@@ -10852,6 +10852,7 @@ function skier(actor=s,rig=null,skiTips=null,cache=null) {
     limb(sh,elbow,.073,team?outfit.legs:outfit.suit,outfit.suit);limb(elbow,end,.052,team?outfit.legs:outfit.suit,team?outfit.legs:outfit.suit);
     limb(end,subtract(end,normalize(subtract(elbow,end)).map(v=>v*.095)),.042,outfit.gloves??'#283745',outfit.gloves??'#4c6372');
   }
+  if(firstPerson)return geometry;
   const collar=shoulder.map((coordinate,i)=>mix(coordinate,neckTop[i],.19));
   limb(shoulder,collar,.077,'#31444c','#4b626c');
   limb(collar,neckTop,.061,'#cfaa91','#ae7f65');
@@ -11638,6 +11639,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const panorama=menuPanorama();
   const tvCPU=!openingFilm&&cpuShow&&!cpuShow.summary&&!ceremony&&!replay&&broadcastCPU&&!reducedArcMotion?.matches;
   const shot=tvCPU?directedShot(cpuShow.time,cpuShow.approach,cpuShow.approach+cpuShow.flight,cpuShow.duration):replay?.shot;
+  const firstPerson=shot==='FPS'&&!!replay?.fps;
   if(tvCPU&&cpuShow.shot!==shot) {
     cpuShow.shot=shot;
     cameraReset=true;
@@ -11806,7 +11808,7 @@ function render(elapsed,blend=1,visualTime=0) {
     finishSkier({...actor,appearance:actor.appearance||currentJumper()},'interview',finishZone.time,0,!!reducedArcMotion?.matches):null;
   const rig=interviewModel?.rig??(gpu?.usesRig?{}:null);
   const balanceActive=!replay&&!cpuShow&&!ceremony&&!onlineLive&&!$('panel').open;
-  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,null,sceneSkis));
+  const model=interviewModel?.faces??(actor.hidden?[]:skier(actor,rig,null,sceneSkis,firstPerson));
   const viewFrame={eye,aim,right,up,forward,focal,centerX,centerY};
   if(controls.sound)flightAudio?.arena?.update(actor,viewFrame);
   if(balanceActive&&actor.state==='inrun') renderInrunArc(actor,elapsed);
@@ -11884,6 +11886,7 @@ function render(elapsed,blend=1,visualTime=0) {
     hillFrame.athlete=appearance;hillFrame.podium=podium;hillFrame.overlays=overlays;hillFrame.startParts=startParts;
     hillFrame.cheer=crowdReaction(actor);hillFrame.contact=contact;hillFrame.shadow=shadow;
     hillFrame.laserPulse=laserPulseState;hillFrame.replayDirected=Boolean((replay?.directed&&!replay?.fps)||tvCPU);
+    hillFrame.firstPerson=firstPerson;
     try {
       if(gpu.isContextLost?.())throw Error('Utracony kontekst WebGL');
       gpu.frame(viewFrame,model,actor,rig,gpuFrameSettings,weather,visualTime,hillFrame);
@@ -11898,6 +11901,7 @@ function render(elapsed,blend=1,visualTime=0) {
   const polygons=[];
   const paintShadow=shadow&&canvasShadow(shadow,viewFrame);
   for(const [index,{list,color,material}] of [...worldFaces,...model].entries()) {
+    if(!list)continue; // Model placement descriptors are consumed only by WebGL.
     const projected=list.map(p=>{const v=p.map((n,i)=>n-eye[i]);return [dot(v,right),dot(v,up),dot(v,forward)];});
     const near=.35;
     if(projected.every(p=>p[2]<near)) continue;

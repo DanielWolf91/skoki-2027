@@ -272,6 +272,16 @@ const standardFace=selectable.model.getObjectByName('FaceScan');
 const v29Face=selectable.model.getObjectByName('FaceScanV29');
 assert(v29Face.isSkinnedMesh&&v29Face.geometry!==standardFace.geometry);
 assert.equal(v29Face.skeleton,standardFace.skeleton);
+const fpsHeadwear=['helmet','goggles'].map(name=>selectable.model.getObjectByName(name).parent);
+for(const variant of ['classic','v27','v28','v29']) {
+  selectable.update(shots[0].rig,{model:variant});
+  const restore=selectable.hideHeadForView();
+  assert([standardFace,v29Face,...fpsHeadwear].every(part=>!part.visible));
+  restore();
+  assert(fpsHeadwear.every(part=>part.visible));
+  assert.equal(standardFace.visible,variant!=='v29');
+  assert.equal(v29Face.visible,variant==='v29');
+}
 for(const variant of ['v27','v28','v29']) {
   const tinted=new Set();
   for(const {rig} of shots) {
