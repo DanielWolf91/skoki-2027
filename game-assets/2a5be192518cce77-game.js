@@ -98,7 +98,9 @@ const v29Athlete={...defaultAthlete,name:'29gpt',model:'v29',suit:'#254859',legs
 const v29Chestnut={...v29Athlete,v29Palette:'chestnut',suit:'#6e352a',legs:'#6e352a',
   skis:'#d0e22b',boots:'#e6e9eb',goggles:'#0d4963'};
 const v29Colors=palette=>palette==='chestnut'?v29Chestnut:v29Athlete;
-const athleteModelPresets={v27:v27Athlete,v28:v28Athlete,v29:v29Athlete};
+const v29GeminiAthlete={...defaultAthlete,name:'29gemini',model:'v29gemini',suit:'#d84b4b',legs:'#1e2a3b',
+  helmet:'#1e2430',skis:'#1f2a3d',boots:'#1b2230',goggles:'#1d2533',bindings:'#17202b',gloves:'#1e2430',beard:0};
+const athleteModelPresets={v27:v27Athlete,v28:v28Athlete,v29:v29Athlete,v29gemini:v29GeminiAthlete};
 const teamAthlete={
   ...defaultAthlete,name:'Skoczek 27',livery:'team27',
   suit:'#303b50',legs:'#161d2a',helmet:'#293345',skis:'#ffa814',goggles:'#1684e2'
@@ -438,7 +440,7 @@ function roundGate(hill,stage,rows) {
 function totalJumpPoints(distance,style,wind,gate=0) {
   return Math.max(0,tenth(distance+style+wind+gate));
 }
-const gameVersion='1.8.9'.startsWith('__')?'1.8.7':'1.8.9';
+const gameVersion='1.8.10'.startsWith('__')?'1.8.7':'1.8.10';
 const isDesktopApp=typeof location==='object'&&new URLSearchParams(location.search||'').get('desktop')==='1';
 function fullscreenActive(){return Boolean(typeof document==='object'&&(document.fullscreenElement||document.webkitFullscreenElement));}
 function fullscreenSupported(){return Boolean(typeof document==='object'&&(document.fullscreenEnabled||document.webkitFullscreenEnabled));}
@@ -9748,7 +9750,7 @@ function prepareRenderer() {
     return;
   }
   const creatingWorld=worldFaces;
-  return window.PodmuchGraphics.create({asset:window.PodmuchAthlete,v27Asset:window.PodmuchV27,v28Asset:window.PodmuchV28,v29Asset:window.PodmuchV29,bootAsset:window.PodmuchBoot,
+  return window.PodmuchGraphics.create({asset:window.PodmuchAthlete,v27Asset:window.PodmuchV27,v28Asset:window.PodmuchV28,v29Asset:window.PodmuchV29,v29GeminiAsset:window.PodmuchV29Gemini,bootAsset:window.PodmuchBoot,
     gogglesAsset:window.PodmuchGoggles,faceAsset:window.PodmuchFace,helmetAsset:window.PodmuchHelmet,
     skyMaps:window.PodmuchSkies,surfaceAsset:window.PodmuchSurfaceTiles,venueAsset:window.PodmuchVenueTiles,insertArt,sponsorArt,
     skiMap:window.PodmuchSkiMap,mountainDiffuse:window.PodmuchMountainDiffuse,faces:worldFaces,reference:canvas,lamps:worldLamps,terrain,quality:cameraSettings.quality,refresh:()=>{texturesChanged=true;}})
@@ -11629,7 +11631,7 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
         ${profile?'':`<div class="settings-row"><label for="athlete-roster">Zapisany profil</label><select id="athlete-roster"></select></div>`}
         <div class="settings-row${profile?' span-2':''}"><label for="athlete-name">Nazwa zawodnika</label><input id="athlete-name" maxlength="28" required></div>
         <div class="settings-row"><label for="athlete-model">Model 3D</label><select id="athlete-model">
-          <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option><option value="v29">29gpt</option></select></div>
+          <option value="classic">Klasyczny</option><option value="v27">V27</option><option value="v28">V28</option><option value="v29">29gpt</option><option value="v29gemini">29gemini</option></select></div>
         <div class="settings-row"><label for="athlete-country">Kraj zawodnika</label><select id="athlete-country" ${careerProfile?'disabled':''}>
           ${Object.entries(countries).map(([code,country])=>`<option value="${code}">${country}</option>`).join('')}</select></div>
         <div class="settings-row"><label for="face-id">Rysy twarzy</label><select id="face-id">${Array.from({length:16},(_,i)=>`<option value="${i}">Profil ${String(i+1).padStart(2,'0')}</option>`).join('')}</select></div>
@@ -11774,7 +11776,7 @@ function athletePanel({profile,local=false,stockSkis,onSave,onClose}={}) {
       option.textContent=`${profile.name} · ${profile.country}`;
       picker.append(option);
     }
-    for(const [value,name] of [['team27','Skoczek 27 · Carbon Pro'],['v27','V27 · Polska'],['v28','V28 · Polska'],['v29','29gpt · Stalowy błękit'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
+    for(const [value,name] of [['team27','Skoczek 27 · Carbon Pro'],['v27','V27 · Polska'],['v28','V28 · Polska'],['v29','29gpt · Stalowy błękit'],['v29gemini','29gemini · Czerwono-granatowy'],['falcon','Sokół · proponowany strój'],['new','Nowy profil']]) {
       const option=document.createElement('option');
       option.value=value;option.textContent=name;
       picker.append(option);

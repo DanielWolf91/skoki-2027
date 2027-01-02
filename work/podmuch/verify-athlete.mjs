@@ -265,7 +265,7 @@ for(const {name,rig,skis} of shots) {
   assert(dims.every(v=>v>.16&&v<2.45),`${name}: ${dims}`);
   console.log(name, dims.map(v=>v.toFixed(2)).join(' × '));
 }
-const selectable=await loadAthlete(...['Athlete','Boot','Goggles','Face','Helmet','V27','V28','V29'].map(embeddedModel));
+const selectable=await loadAthlete(...['Athlete','Boot','Goggles','Face','Helmet','V27','V28','V29','V29Gemini'].map(embeddedModel));
 const rival=selectable.copy();
 const palette={suit:'#008ad1',legs:'#8716e0',gloves:'#a2be04',helmet:'#b91b36',boots:'#f2f60a'};
 const standardFace=selectable.model.getObjectByName('FaceScan');
@@ -273,7 +273,7 @@ const v29Face=selectable.model.getObjectByName('FaceScanV29');
 assert(v29Face.isSkinnedMesh&&v29Face.geometry!==standardFace.geometry);
 assert.equal(v29Face.skeleton,standardFace.skeleton);
 const fpsHeadwear=['helmet','goggles'].map(name=>selectable.model.getObjectByName(name).parent);
-for(const variant of ['classic','v27','v28','v29']) {
+for(const variant of ['classic','v27','v28','v29','v29gemini']) {
   selectable.update(shots[0].rig,{model:variant});
   const restore=selectable.hideHeadForView();
   assert([standardFace,v29Face,...fpsHeadwear].every(part=>!part.visible));
@@ -281,6 +281,21 @@ for(const variant of ['classic','v27','v28','v29']) {
   assert(fpsHeadwear.every(part=>part.visible));
   assert.equal(standardFace.visible,variant!=='v29');
   assert.equal(v29Face.visible,variant==='v29');
+}
+for(const {rig} of shots) {
+  selectable.update(rig,{model:'v29gemini'});
+  let geminiParts=0;
+  selectable.model.traverse(part=>{
+    if(!part.isMesh||part.userData.variant!=='v29gemini')return;
+    assert(part.visible);
+    geminiParts++;
+    if(part.isSkinnedMesh) {
+      assert.equal(part.skeleton.bones[0],selectable.bindings.get('torso').object);
+      part.getVertexPosition(0,vertex);
+      assert(vertex.toArray().every(Number.isFinite));
+    }
+  });
+  assert(geminiParts>=3,`Expected v29gemini meshes, got ${geminiParts}`);
 }
 for(const variant of ['v27','v28','v29']) {
   const tinted=new Set();

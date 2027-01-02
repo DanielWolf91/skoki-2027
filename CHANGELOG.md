@@ -7,6 +7,7 @@ Zasada wersjonowania: `major.minor.patch` — od `v1.5.0` każda publikowana zmi
 
 ## Seria 1.8 — Detale zeskoku, grafika PC i desktop
 
+- **`v1.8.10`** *(2027-01-02)* — Dodano model skoczka **`29gemini`** (`v29gemini`) jako opcjonalny wariant w edytorze zawodnika i na liście profili (obok `Klasycznego`, `V27`, `V28` i `29gpt`): źródłowy rig **57 kości** w Blenderze 5.3.1 (`work/podmuch/29gemini.blend`), runtime'owy `work/podmuch/athlete-kit/v29gemini.glb` (**407 KB**, WebP + meshopt) z dwustronną matową teksturą kombinezonu (przód z plastronem `24`, tył V-burst bez odbicia).
 - **`v1.8.9`** *(2027-01-02)* — Naprawa powtórki FPS: twarz, kask i gogle nie zasłaniają obrazu z kamery w głowie skoczka. Tryb zgodności 2D pomija obiekty dostępne wyłącznie w WebGL. ([`7e5c1d1`](https://github.com/DanielWolf91/skoki-2027/commit/7e5c1d10b74bded495963b5167ae639e7f088c52))
 - **`v1.8.8`** *(2027-01-02)* — Model skoczka **29gpt** z Blendera, z poprawionymi proporcjami, matową tkaniną i strojami **Stalowy błękit** oraz **Kasztan** w kreatorze ([`d269c00`](https://github.com/DanielWolf91/skoki-2027/commit/d269c002f735d192b20659ef1b442174558229b0)).
 - **`v1.8.7`** *(2027-01-01)* — Urealniona fizyka skoku NPC w karierze i zawodach (`simulatedJump`, `cpuActor`): usunięcie sztywnego `timing: 1` (zbyt mocne wybicie u każdego rywala) oraz idealnego `idealFlightPitch`. Dystans zależy teraz głównie od jakości lotu (~65%) zamiast samego odbicia (~35%), niższy i płynniejszy łuk parabolowy nad bulą, naturalna praca kąta lotu i lekkie wahania u słabszych skoczków.

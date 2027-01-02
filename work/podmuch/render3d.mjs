@@ -461,10 +461,10 @@ function attachOutfits(model,items,helmet,goggles) {
   }
 }
 
-export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset,v28Asset,v29Asset) {
+export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmetAsset,v27Asset,v28Asset,v29Asset,v29GeminiAsset) {
   const loader=new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const [file,boot,goggles,face,helmet,v27,v28,v29]=await Promise.all([
+  const [file,boot,goggles,face,helmet,v27,v28,v29,v29Gemini]=await Promise.all([
     loader.parseAsync(binary,''),
     bootAsset?loader.parseAsync(bootAsset,''):null,
     gogglesAsset?loader.parseAsync(gogglesAsset,''):null,
@@ -472,7 +472,8 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
     helmetAsset?loader.parseAsync(helmetAsset,''):null,
     v27Asset?loader.parseAsync(v27Asset,''):null,
     v28Asset?loader.parseAsync(v28Asset,''):null,
-    v29Asset?loader.parseAsync(v29Asset,''):null
+    v29Asset?loader.parseAsync(v29Asset,''):null,
+    v29GeminiAsset?loader.parseAsync(v29GeminiAsset,''):null
   ]);
   const model=file.scene;
   // Equipment is authored in the rig's resting coordinates.
@@ -490,7 +491,7 @@ export async function loadAthlete(binary,bootAsset,gogglesAsset,faceAsset,helmet
   if(face) attachFace(model,face.scene,!!v29);
   if(helmet) mount(helmet.scene,'head');
   if(goggles) mount(goggles.scene,'head');
-  if(v27||v28||v29) attachOutfits(model,[['v27',v27?.scene],['v28',v28?.scene],['v29',v29?.scene]].filter(([,scene])=>scene),helmet.scene,goggles.scene);
+  if(v27||v28||v29||v29Gemini) attachOutfits(model,[['v27',v27?.scene],['v28',v28?.scene],['v29',v29?.scene],['v29gemini',v29Gemini?.scene]].filter(([,scene])=>scene),helmet.scene,goggles.scene);
   return rigAthlete(model);
 }
 function rigAthlete(model,ownMaterials=false,print=racePrint()) {
@@ -1212,7 +1213,7 @@ function makeCrowd(faces,scene,tiles) {
   }};
 }
 
-export async function create({faces,asset,v27Asset,v28Asset,v29Asset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
+export async function create({faces,asset,v27Asset,v28Asset,v29Asset,v29GeminiAsset,bootAsset,gogglesAsset,faceAsset,helmetAsset,surfaceAsset,skyMaps,venueAsset,insertArt,sponsorArt,skiMap,mountainDiffuse,reference,lamps,terrain,quality,refresh}) {
   const renderer=new WebGLRenderer({alpha:false,antialias:true,powerPreference:'high-performance',reversedDepthBuffer:true});
   const layer=renderer.domElement;
   const budget=gpuBudget(renderer.getContext());
@@ -1268,7 +1269,7 @@ export async function create({faces,asset,v27Asset,v28Asset,v29Asset,bootAsset,g
   const boardPrints=makeBoardPrints(insertArt,sponsorArt,anisotropy);
   const [athlete,skiPrint,mountainMap,...panoramas]=await Promise.all([
     loadAthlete(fromBase64(asset),fromBase64(bootAsset),fromBase64(gogglesAsset),fromBase64(faceAsset),fromBase64(helmetAsset),
-      v27Asset&&fromBase64(v27Asset),v28Asset&&fromBase64(v28Asset),v29Asset&&fromBase64(v29Asset)),
+      v27Asset&&fromBase64(v27Asset),v28Asset&&fromBase64(v28Asset),v29Asset&&fromBase64(v29Asset),v29GeminiAsset&&fromBase64(v29GeminiAsset)),
     skiMap?new TextureLoader().loadAsync(skiMap).catch(()=>null):null,
     mountainDiffuse?new TextureLoader().loadAsync(mountainDiffuse).catch(()=>null):null,
     ...skyMaps.map(src=>new TextureLoader().loadAsync(src).catch(()=>null))
