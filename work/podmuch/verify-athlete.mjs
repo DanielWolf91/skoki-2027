@@ -282,20 +282,34 @@ for(const variant of ['classic','v27','v28','v29','v29gemini']) {
   assert.equal(standardFace.visible,variant!=='v29');
   assert.equal(v29Face.visible,variant==='v29');
 }
-for(const {rig} of shots) {
-  selectable.update(rig,{model:'v29gemini'});
-  let geminiParts=0;
-  selectable.model.traverse(part=>{
-    if(!part.isMesh||part.userData.variant!=='v29gemini')return;
-    assert(part.visible);
-    geminiParts++;
-    if(part.isSkinnedMesh) {
-      assert.equal(part.skeleton.bones[0],selectable.bindings.get('torso').object);
-      part.getVertexPosition(0,vertex);
-      assert(vertex.toArray().every(Number.isFinite));
-    }
-  });
-  assert(geminiParts>=3,`Expected v29gemini meshes, got ${geminiParts}`);
+for(const {name,rig} of shots) {
+  const measureVariant=variant=>{
+    selectable.update(rig,{model:variant});
+    selectable.model.updateMatrixWorld(true);
+    const b=new Box3();
+    let parts=0;
+    selectable.model.traverse(part=>{
+      if(!part.isMesh||part.userData.variant!==variant)return;
+      parts++;
+      const pos=part.geometry.getAttribute('position');
+      for(let i=0;i<pos.count;i+=8) {
+        if(part.isSkinnedMesh) {
+          assert.equal(part.skeleton.bones[0],selectable.bindings.get('torso').object);
+          part.getVertexPosition(i,vertex);
+        } else vertex.fromBufferAttribute(pos,i);
+        assert(vertex.toArray().every(Number.isFinite));
+        vertex.applyMatrix4(part.matrixWorld);
+        b.expandByPoint(vertex);
+      }
+    });
+    return {b,parts};
+  };
+  const m28=measureVariant('v28');
+  const mGem=measureVariant('v29gemini');
+  assert(mGem.parts>=3,`Expected v29gemini meshes, got ${mGem.parts}`);
+  const dMin=m28.b.min.distanceTo(mGem.b.min);
+  const dMax=m28.b.max.distanceTo(mGem.b.max);
+  assert(dMin<0.12&&dMax<0.12,`v29gemini pose mismatch on ${name}: minΔ=${dMin.toFixed(3)} maxΔ=${dMax.toFixed(3)}`);
 }
 for(const variant of ['v27','v28','v29']) {
   const tinted=new Set();

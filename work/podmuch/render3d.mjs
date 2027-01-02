@@ -446,6 +446,7 @@ function attachFace(model,face,hasV29) {
 // Outfit variants share one animated skeleton, face and removable headgear mounts.
 function attachOutfits(model,items,helmet,goggles) {
   const reference=model.getObjectByProperty('isSkinnedMesh',true);
+  const refIndex=new Map(reference.skeleton.bones.map((bone,index)=>[bone.name,index]));
   model.traverse(part=>{
     if(part.isMesh&&!['FaceScan','FaceScanV29'].includes(part.name)&&part.material.name!=='Pasek kasku') part.userData.variant='classic';
   });
@@ -453,7 +454,21 @@ function attachOutfits(model,items,helmet,goggles) {
     for(const [parent,node] of [[model,'V27Body'],[helmet,'V27Shell'],[goggles,'V27Visor']]) {
       const group=scene.getObjectByName(node);
       group.traverse(part=>{
-        if(part.isSkinnedMesh) part.bind(reference.skeleton,reference.bindMatrix);
+        if(part.isSkinnedMesh) {
+          const ownBones=part.skeleton?.bones??[];
+          const mismatch=ownBones.length!==reference.skeleton.bones.length||ownBones.some((b,i)=>b.name!==reference.skeleton.bones[i]?.name);
+          if(mismatch) {
+            const remap=ownBones.map(b=>refIndex.get(b.name)??0);
+            const joints=part.geometry.getAttribute('skinIndex');
+            if(joints) {
+              for(let i=0;i<joints.count;i++) {
+                joints.setXYZW(i,remap[joints.getX(i)]??0,remap[joints.getY(i)]??0,remap[joints.getZ(i)]??0,remap[joints.getW(i)]??0);
+              }
+              joints.needsUpdate=true;
+            }
+          }
+          part.bind(reference.skeleton,reference.bindMatrix);
+        }
         if(part.isMesh) part.userData.variant=id;
       });
       parent.add(group);
